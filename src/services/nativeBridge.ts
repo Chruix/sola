@@ -1,5 +1,7 @@
 import { useEffect } from 'react'
 import { closeMobileSider, openMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
+import { useConversationSearch } from '../components/sider/conversationSearchState.js'
+import { useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { newChat, useChatStore } from './chat/store.js'
 import { setAutoRead, useSettings } from './settings.js'
 
@@ -23,6 +25,9 @@ export const useNativeBridge = () => {
   const autoRead = useSettings((state) => state.autoRead)
   const sidebarOpen = useMobileSider((state) => state.open)
   const activeId = useChatStore((state) => state.activeId)
+  const settingsOpen = useSettingsDialog((state) => state.open)
+  const conversationSearchOpen = useConversationSearch((state) => state.open)
+  const topBarVisible = !settingsOpen && !conversationSearchOpen
   const title = useChatStore((state) => {
     if (state.activeId === null) {
       return ''
@@ -69,6 +74,7 @@ export const useNativeBridge = () => {
       autoRead,
       sidebarOpen,
       title,
+      topBarVisible,
     })
-  }, [autoRead, sidebarOpen, title, activeId])
+  }, [autoRead, sidebarOpen, title, activeId, topBarVisible])
 }

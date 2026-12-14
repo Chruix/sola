@@ -17,13 +17,13 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             WebView(model: bridge)
                 .ignoresSafeArea()
-            if bridge.nativeReady {
+            if bridge.nativeReady && bridge.topBarVisible {
                 NativeTopBar(model: bridge)
                     .padding(.top, 2)
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.18), value: bridge.nativeReady)
+        .animation(.easeInOut(duration: 0.18), value: bridge.nativeReady && bridge.topBarVisible)
     }
 }
 
@@ -33,6 +33,7 @@ final class NativeBridgeModel: ObservableObject {
     @Published var autoRead = false
     @Published var sidebarOpen = false
     @Published var title = ""
+    @Published var topBarVisible = true
 
     weak var webView: WKWebView?
 
