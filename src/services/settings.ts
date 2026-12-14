@@ -252,8 +252,8 @@ export const useSettings = create<Settings>(() => ({
   themePreference: initialThemePreference(),
   location: initialLocation(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === null ? true : read(KEYS.thinking) === 'true',
-  search: read(KEYS.search) === null ? true : read(KEYS.search) === 'true',
+  thinking: read(KEYS.thinking) === 'true',
+  search: read(KEYS.search) === 'true',
   autoRead: read(KEYS.autoRead) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))

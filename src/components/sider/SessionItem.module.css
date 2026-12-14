@@ -59,28 +59,22 @@
   outline: none;
 }
 
-@media (hover: none) {
-  .action {
-    display: flex;
-  }
-}
-
 @media not all and (min-width: 768px) {
   .item {
-    height: 44px;
-    padding: 11px 6px 11px 12px;
-    border-radius: 16px;
-    font-size: 16px;
+    height: 46px;
+    padding: 12px 0 10px;
+    border-radius: 12px;
+    font-size: 18px;
   }
 
   .title {
-    line-height: 22px;
+    line-height: 24px;
   }
 
   .renameInput {
-    height: 44px;
-    padding: 0 12px;
-    border-radius: 16px;
-    font-size: 16px;
+    height: 46px;
+    padding: 0 8px;
+    border-radius: 12px;
+    font-size: 18px;
   }
 }

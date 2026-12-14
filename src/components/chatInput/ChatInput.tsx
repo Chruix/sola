@@ -1,13 +1,22 @@
 import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  IconCloseOutline16,
-  IconGlobeLanguageOutline14,
-  IconPaperclipOutline16,
-  IconSendOutline16,
   IconStopFill16,
-  IconThinkOutline14,
 } from '../base/icons.js'
+import { LottieToggleIcon } from '../base/OfficialLottie.js'
+import {
+  globeAnimation,
+  thinkAnimation,
+} from '../base/officialLotties.js'
+import {
+  NativeIconic_add_outline_26,
+  NativeIconic_close_outline_24,
+  NativeIconic_keyboard_outline_26,
+  NativeIconic_send_fill_20,
+  NativeIconic_stop_fill_20,
+  NativeIconic_voice_outline_26,
+} from '../base/officialNativeIcons.js'
+import { WebIconNH, WebIconjL } from '../base/officialWebIcons.js'
 import {
   getActiveApiKey,
   setSearch,
@@ -41,19 +50,6 @@ import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import { AttachmentSheet, type AttachmentPick } from './AttachmentSheet.js'
 import styles from './ChatInput.module.css'
-
-const PlusIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-)
-
-const KeyboardIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <rect x="3" y="6" width="18" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
-    <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-)
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
@@ -197,7 +193,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   return (
     <div
-      className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
+      className={clsx(
+        styles.wrapper,
+        sessionId === null ? styles.home : styles.session,
+        isMobile && attachmentSheetOpen && styles.sheetOpen
+      )}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           textareaRef.current?.focus({ preventScroll: true })
@@ -274,7 +274,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-pressed={thinking}
               onClick={() => setThinking(!thinking)}
             >
-              <IconThinkOutline14 />
+              <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
               <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
             </button>
           </Tooltip>
@@ -286,7 +286,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-pressed={search}
               onClick={() => setSearch(!search)}
             >
-              <IconGlobeLanguageOutline14 />
+              <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
               <span className={styles.toggleLabel}>{t('search')}</span>
             </button>
           </Tooltip>
@@ -296,64 +296,88 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             <>
               <button
                 type="button"
-                className={styles.voiceCtrl}
-                aria-label={t('close')}
+                className={styles.nativeIconButton}
+                aria-label={t('uploadFile')}
                 onClick={() => {
-                  voice.cancel()
-                  setVoiceMode(false)
+                  if (ensureApiKey()) {
+                    setAttachmentSheetOpen(true)
+                  }
                 }}
               >
-                <IconCloseOutline16 />
+                <NativeIconic_add_outline_26 />
               </button>
               <button
                 type="button"
-                className={styles.voiceCtrl}
-                aria-label={t('voiceInput')}
+                className={styles.nativeIconButton}
+                aria-label={t('switchToKeyboard')}
                 onClick={() => {
                   voice.cancel()
                   setVoiceMode(false)
                   requestAnimationFrame(() => textareaRef.current?.focus())
                 }}
               >
-                <KeyboardIcon />
+                <NativeIconic_keyboard_outline_26 />
               </button>
             </>
           ) : (
             <>
               {isMobile ? (
+                attachmentSheetOpen ? (
+                  <button
+                    type="button"
+                    className={styles.closeAttachmentButton}
+                    aria-label={t('close')}
+                    onClick={() => setAttachmentSheetOpen(false)}
+                  >
+                    <span className={styles.closeAttachmentCircle}>
+                      <NativeIconic_close_outline_24 />
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.nativeIconButton}
+                    aria-label={t('uploadFile')}
+                    onClick={() => ensureApiKey() && setAttachmentSheetOpen(true)}
+                  >
+                    <NativeIconic_add_outline_26 />
+                  </button>
+                )
+              ) : null}
+              {isMobile ? (
                 <button
                   type="button"
-                  className={styles.plusButton}
-                  aria-label={t('uploadFile')}
-                  onClick={() => ensureApiKey() && setAttachmentSheetOpen(true)}
-                >
-                  <PlusIcon />
-                </button>
-              ) : null}
-              <VoiceButton
-                status={voice.status}
-                disabled={!voice.available}
-                seconds={voice.seconds}
-                onClick={() => {
-                  if (isMobile) {
-                    if (voice.status === 'idle' && ensureApiKey()) {
+                  className={styles.nativeIconButton}
+                  aria-label={t('voiceInput')}
+                  aria-disabled={!voice.available}
+                  onClick={() => {
+                    if (voice.available && voice.status === 'idle' && ensureApiKey()) {
                       setVoiceMode(true)
                     }
-                    return
-                  }
-                  if (
-                    voice.status !== 'idle' ||
-                    (!useChatStore.getState().importingHistory && ensureApiKey())
-                  ) {
-                    void voice.toggle()
-                  }
-                }}
-              />
+                  }}
+                >
+                  <NativeIconic_voice_outline_26 />
+                </button>
+              ) : (
+                <VoiceButton
+                  status={voice.status}
+                  disabled={!voice.available}
+                  seconds={voice.seconds}
+                  onClick={() => {
+                    if (
+                      voice.status !== 'idle' ||
+                      (!useChatStore.getState().importingHistory && ensureApiKey())
+                    ) {
+                      void voice.toggle()
+                    }
+                  }}
+                />
+              )}
               {!isMobile ? (
                 <IconButton
                   size="m"
                   tone="primary"
-                  icon={<IconPaperclipOutline16 />}
+                  icon={<WebIconjL />}
                   tooltip={t('uploadFile')}
                   disabled={importingHistory}
                   onClick={() => ensureApiKey() && fileInputRef.current?.click()}
@@ -382,9 +406,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 stopReply(sessionId)
               }}
             >
-              <IconStopFill16 />
+              {isMobile ? <NativeIconic_stop_fill_20 /> : <IconStopFill16 />}
             </button>
-          ) : !voiceMode ? (
+          ) : !voiceMode && (!isMobile || canSend) ? (
             <button
               type="button"
               className={clsx(styles.sendButton, !canSend && styles.disabled)}
@@ -392,7 +416,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-disabled={!canSend}
               onClick={send}
             >
-              <IconSendOutline16 />
+              {isMobile ? <NativeIconic_send_fill_20 /> : <WebIconNH />}
             </button>
           ) : null}
         </div>

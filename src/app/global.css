@@ -1,6 +1,8 @@
 :root {
   --message-list-max-width: 840px;
   --message-list-padding-horizontal: 44px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 @media (max-width: 1023px) {
@@ -41,6 +43,30 @@ body.change-theme *,
 body.change-theme *::before,
 body.change-theme *::after {
   transition: none !important;
+}
+
+/* 官方 Lottie 图标：和官方网页 .ds-lottie-toggle-icon 相同的着色规则。 */
+.official-lottie {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  color: inherit;
+}
+
+.official-lottie > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.official-lottie svg path[fill] {
+  fill: currentColor;
+}
+
+.official-lottie svg path[stroke] {
+  stroke: currentColor;
 }
 
 @media not all and (min-width: 768px) {

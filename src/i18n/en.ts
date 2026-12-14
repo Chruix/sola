@@ -223,6 +223,8 @@ export const en = {
   attachmentChoosePhoto: 'Photos',
   attachmentChooseFile: 'Files',
   holdToTalk: 'Hold to talk',
+  switchToKeyboard: 'Switch to keyboard',
+  settingsThemeSystemShort: 'System',
   searchConversations: 'Search chats...',
   conversationSearchNoResult: 'No matching chats',
   conversationSearchLoading: 'Searching...',

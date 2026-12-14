@@ -364,6 +364,57 @@
   cursor: pointer;
 }
 
+/* 原生面板里的图标按钮：44px 横向触控区，图标按官方资源原始尺寸显示。 */
+.nativeIconButton,
+.closeAttachmentButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nativeIconButton svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.nativeIconButton[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.nativeIconButton:active,
+.closeAttachmentButton:active {
+  opacity: 0.72;
+}
+
+.closeAttachmentCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 1.8px solid currentColor;
+  border-radius: 50%;
+}
+
+.closeAttachmentCircle svg {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
 .plusButton {
   box-sizing: border-box;
   width: 30px;
@@ -403,26 +454,68 @@
 }
 
 @media not all and (min-width: 768px) {
+  .wrapper {
+    --line-height: 24px;
+    --input-padding-top: 16px;
+    font-size: 17px;
+  }
+
+  .sheetOpen {
+    margin-bottom: calc(270px - var(--safe-bottom));
+  }
+
   .modelButton {
     display: none;
   }
 
   .textarea,
   .mirror {
-    padding-left: 16px;
-    padding-right: 16px;
+    min-height: 65px;
+    padding-left: 18px;
+    padding-right: 18px;
   }
 
   .functionRow {
-    gap: 6px;
-    padding: 10px 12px 12px;
+    gap: 0;
+    margin-top: 0;
+    padding: 1px 7px 11px 12px;
   }
 
   .toggles {
     gap: 8px;
+    margin-left: -1px;
+  }
+
+  .toggles > :first-child {
+    display: none;
   }
 
   .right {
-    gap: 6px;
+    gap: 0;
+  }
+
+  .toggle {
+    height: 32px;
+    padding: 0 12px;
+    gap: 4px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 20px;
+    transition-property: border-color, background-color, color;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+  }
+
+  .sendButton {
+    width: 30px;
+    height: 30px;
+    margin-left: 2px;
+    margin-right: 5px;
+  }
+
+  .sendButton svg {
+    display: block;
+    width: 16px;
+    height: 16px;
   }
 }

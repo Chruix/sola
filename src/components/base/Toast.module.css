@@ -59,3 +59,33 @@
     transform: translateY(-8px);
   }
 }
+
+@media not all and (min-width: 768px) {
+  .toast {
+    top: 50%;
+    right: auto;
+    left: 50%;
+    width: max-content;
+    max-width: calc(100vw - 48px);
+    margin: 0;
+    padding: 14px 12px;
+    border: none;
+    border-radius: 22px;
+    background-color: rgba(0, 0, 0, 0.725);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    color: #fff;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 500;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+    animation: toast-mobile-in 0.22s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+}
+
+@keyframes toast-mobile-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+}

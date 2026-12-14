@@ -212,6 +212,8 @@ export const zh = {
   attachmentChoosePhoto: '相册',
   attachmentChooseFile: '文件',
   holdToTalk: '按住说话',
+  switchToKeyboard: '切换至键盘',
+  settingsThemeSystemShort: '系统',
   searchConversations: '搜索对话内容...',
   conversationSearchNoResult: '没有找到相关对话',
   conversationSearchLoading: '正在搜索...',

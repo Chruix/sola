@@ -8,7 +8,24 @@ import {
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
-import { IconDataOutline16 } from '../base/icons.js'
+import {
+  NativeIconic_check_outline_20,
+  NativeIconic_chevron_expand_vertical_outline_20,
+  NativeIconic_chevron_left_outline_20,
+  NativeIconic_chevron_right_outline_20_small,
+  NativeIconic_close_outline_24,
+  NativeIconic_data_regular,
+  NativeIconic_exit_out_regular,
+  NativeIconic_globe_language_regular,
+  NativeIconic_help_outline,
+  NativeIconic_info_outline,
+  NativeIconic_list_pen_regular,
+  NativeIconic_play_media_outline_20,
+  NativeIconic_size_regular,
+  NativeIconic_sun_regular,
+  NativeIconic_user_regular,
+  NativeIconic_wand,
+} from '../base/officialNativeIcons.js'
 import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
 import { showToast } from '../base/toastState.js'
@@ -16,98 +33,44 @@ import styles from './MobileSettingsSheet.module.css'
 
 type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal'
 
-const Chevron = () => (
-  <svg className={styles.chevron} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="m9 5 7 7-7 7" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
+// 所有图标均取自官方 App（DeepSeek 2.10.1）的矢量资源，按原尺寸绘制。
+const Chevron = ({ expand = false }: { expand?: boolean }) =>
+  expand ? (
+    <NativeIconic_chevron_expand_vertical_outline_20 className={styles.chevron} />
+  ) : (
+    <NativeIconic_chevron_right_outline_20_small className={styles.chevron} />
+  )
 
-const Back = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="m14.5 5-7 7 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const PersonIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="8" r="3.3" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M5 20a7 7 0 0 1 14 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
-const GlobeIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M3.8 9.5h16.4M3.8 14.5h16.4M12 3.5c2.1 2.2 3.2 5.1 3.2 8.5S14.1 18.3 12 20.5C9.9 18.3 8.8 15.4 8.8 12S9.9 5.7 12 3.5Z" stroke="currentColor" strokeWidth="1.4" />
-  </svg>
-)
-
-const SunIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
-const FontIcon = () => <span className={styles.aaIcon}>AA</span>
-
-const SparkleIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M12 3.5c.6 4.6 2.4 6.4 6.9 7-4.5.6-6.3 2.4-6.9 7-.6-4.6-2.4-6.4-6.9-7 4.5-.6 6.3-2.4 6.9-7Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <path d="M18.5 16.5c.3 2 1.1 2.8 3.1 3.1-2 .3-2.8 1.1-3.1 3.1-.3-2-1.1-2.8-3.1-3.1 2-.3 2.8-1.1 3.1-3.1Z" fill="currentColor" />
-  </svg>
-)
-
-const SpeakerIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M11 5 6.5 8.7h-3v6.6h3L11 19V5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-    <path d="M15 9a4.3 4.3 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-  </svg>
-)
-
-const InfoIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="8.6" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M12 10.5v5M12 7.5h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-)
-
-const TermsIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M6 3.5h8l4 4v13H6v-17Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-    <path d="M14 3.5v4h4M9 12h6M9 16h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
-const HelpIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="8.6" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M9.8 9.3a2.4 2.4 0 1 1 3.3 2.2c-.7.3-1.1.9-1.1 1.7v.3M12 17h.01" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
-const LogoutIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M13 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H13M10 12h11M17.5 8.5 21 12l-3.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
+const Back = () => <NativeIconic_chevron_left_outline_20 />
+const PersonIcon = () => <NativeIconic_user_regular />
+const GlobeIcon = () => <NativeIconic_globe_language_regular />
+const SunIcon = () => <NativeIconic_sun_regular />
+const FontIcon = () => <NativeIconic_size_regular />
+const SparkleIcon = () => <NativeIconic_wand />
+const SpeakerIcon = () => <NativeIconic_play_media_outline_20 />
+const InfoIcon = () => <NativeIconic_info_outline />
+const TermsIcon = () => <NativeIconic_list_pen_regular />
+const HelpIcon = () => <NativeIconic_help_outline />
+const LogoutIcon = () => <NativeIconic_exit_out_regular />
 
 const Row = ({
   icon,
   label,
   value,
   onClick,
+  expand = false,
 }: {
   icon: ReactNode
   label: string
   value?: string
   onClick?: () => void
+  expand?: boolean
 }) => (
   <button type="button" className={styles.row} onClick={onClick}>
     <span className={styles.rowIcon}>{icon}</span>
     <span className={styles.rowLabel}>{label}</span>
     {value ? <span className={styles.rowValue}>{value}</span> : null}
-    <Chevron />
+    <Chevron expand={expand} />
   </button>
 )
 
@@ -186,7 +149,7 @@ export const MobileSettingsSheet = () => {
           )}
           <div className={styles.title}>{title}</div>
           <button type="button" className={styles.close} aria-label={t('close')} onClick={closeSettings}>
-            <span aria-hidden="true">×</span>
+            <NativeIconic_close_outline_24 />
           </button>
         </div>
 
@@ -195,18 +158,18 @@ export const MobileSettingsSheet = () => {
             <div className={styles.groupLabel}>{t('settingsAccountGroup')}</div>
             <div className={styles.group}>
               <Row icon={<PersonIcon />} label={t('settingsAccountManage')} onClick={() => setPage('api')} />
-              <Row icon={<IconDataOutline16 />} label={t('settingsDataManage')} onClick={() => setPage('data')} />
+              <Row icon={<NativeIconic_data_regular />} label={t('settingsDataManage')} onClick={() => setPage('data')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsAppGroup')}</div>
             <div className={styles.group}>
               <Row icon={<GlobeIcon />} label={t('settingsLocalePreference')} value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')} onClick={() => setPage('language')} />
-              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => setPage('appearance')} />
-              <Row icon={<FontIcon />} label={t('settingsFontSize')} value={t('settingsFontStandard')} onClick={() => setPage('font')} />
-              <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} value={t('settingsPersonalizationDefault')} onClick={() => setPage('personal')} />
+              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => setPage('appearance')} expand />
+              <Row icon={<FontIcon />} label={t('settingsFontSize')} onClick={() => setPage('font')} />
+              <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} onClick={() => setPage('personal')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsVoiceGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<SpeakerIcon />} label={t('settingsTtsVoice')} value={ttsVoice === 'stella' ? t('settingsTtsVoiceStella') : t('settingsTtsVoiceTide')} onClick={() => setPage('voice')} />
+              <Row icon={<SpeakerIcon />} label={t('settingsTtsVoice')} onClick={() => setPage('voice')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsAboutGroup')}</div>
             <div className={styles.group}>
@@ -305,11 +268,15 @@ const themeLabel = (
     ? t('avatarMenuSettingsDialogThemeSelectLightOption')
     : preference === 'dark'
       ? t('avatarMenuSettingsDialogThemeSelectDarkOption')
-      : t('avatarMenuSettingsDialogThemeSelectSystemOption')
+      : t('settingsThemeSystemShort')
 
 const ChoiceRow = ({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) => (
   <button type="button" className={styles.choiceRow} onClick={onClick}>
     <span>{label}</span>
-    {selected ? <span className={styles.check}>✓</span> : null}
+    {selected ? (
+      <span className={styles.check}>
+        <NativeIconic_check_outline_20 />
+      </span>
+    ) : null}
   </button>
 )

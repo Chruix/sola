@@ -6,6 +6,12 @@ import type { Message, Session, SessionSummary } from '../../services/chat/types
 import styles from './ConversationSearch.module.css'
 import { closeConversationSearch, useConversationSearch } from './conversationSearchState.js'
 import { closeMobileSider } from './mobileSiderState.js'
+import {
+  NativeIconic_chevron_left_outline_20,
+  NativeIconic_close_outline_20,
+  NativeIconic_ds_new_chat_outline_20,
+  NativeIconic_ds_search_outline_16,
+} from '../base/officialNativeIcons.js'
 
 type SearchResult = {
   key: string
@@ -81,44 +87,6 @@ const searchSession = (session: Session, query: string): SearchResult[] => {
   return results
 }
 
-const BackIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="m14.5 5-7 7 7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const SearchIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.7" />
-    <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-  </svg>
-)
-
-const ClearIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.18" />
-    <path d="m9 9 6 6m0-6-6 6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
-const ResultIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path
-      d="M5 6.5h9.5a3 3 0 0 1 0 6H9"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-    />
-    <path
-      d="M5 12.5h6.5a3 3 0 0 1 0 6H5"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-    />
-    <path d="M5 6.5v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
-
 export const ConversationSearch = () => {
   const t = useTranslate()
   const open = useConversationSearch((state) => state.open)
@@ -181,11 +149,11 @@ export const ConversationSearch = () => {
           aria-label={t('close')}
           onClick={closeConversationSearch}
         >
-          <BackIcon />
+          <NativeIconic_chevron_left_outline_20 />
         </button>
         <div className={styles.searchBox}>
           <span className={styles.searchIcon}>
-            <SearchIcon />
+            <NativeIconic_ds_search_outline_16 />
           </span>
           <input
             className={styles.input}
@@ -201,7 +169,7 @@ export const ConversationSearch = () => {
               aria-label={t('close')}
               onClick={() => setQuery('')}
             >
-              <ClearIcon />
+              <NativeIconic_close_outline_20 />
             </button>
           ) : null}
         </div>
@@ -223,7 +191,7 @@ export const ConversationSearch = () => {
             }}
           >
             <span className={styles.resultIcon}>
-              <ResultIcon />
+              <NativeIconic_ds_new_chat_outline_20 />
             </span>
             <span className={styles.resultMain}>
               <span className={styles.resultTitleRow}>

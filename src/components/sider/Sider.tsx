@@ -2,11 +2,15 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
-  IconEllipsisOutline16,
-  IconPanelLeftOutline16,
-  IconSearchOutline16,
   NewChatIcon,
 } from '../base/icons.js'
+import {
+  NativeIconic_checklist_outline_16,
+  NativeIconic_ds_search_outline_16,
+  NativeIconic_ellipsis_outline,
+  NativeIconic_profile,
+} from '../base/officialNativeIcons.js'
+import { WebIconFG, WebIconee } from '../base/officialWebIcons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
@@ -21,13 +25,6 @@ import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import { DeepSeekWordmark } from './DeepSeekWordmark.js'
 import styles from './Sider.module.css'
-
-const UserIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="8" r="3.4" stroke="currentColor" strokeWidth="1.6" />
-    <path d="M4.8 20a7.2 7.2 0 0 1 14.4 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-  </svg>
-)
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
@@ -72,14 +69,14 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         <div className={styles.topActions}>
           <IconButton
             size="m"
-            icon={<IconSearchOutline16 />}
+            icon={<WebIconFG />}
             tooltip={t('searchConversations')}
             tooltipPlacement="bottom"
             onClick={openConversationSearch}
           />
           <IconButton
             size="m"
-            icon={<IconPanelLeftOutline16 />}
+            icon={<WebIconee />}
             tooltip={t('collapseSiderbarButton')}
             tooltipPlacement="bottom"
             onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
@@ -94,7 +91,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           openConversationSearch()
         }}
       >
-        <IconSearchOutline16 />
+        <NativeIconic_ds_search_outline_16 />
         <span>{t('searchConversations')}</span>
       </button>
       <button
@@ -114,7 +111,14 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         <div className={styles.list}>
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
-              <div className={styles.sectionHeader}>{group.label}</div>
+              <div className={styles.sectionHeader}>
+                <span>{group.label}</span>
+                {mobile ? (
+                  <span className={styles.sectionSort} aria-hidden="true">
+                    <NativeIconic_checklist_outline_16 />
+                  </span>
+                ) : null}
+              </div>
               {group.sessions.map((session) => (
                 <SessionItem
                   key={session.id}
@@ -135,11 +139,11 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           onClick={() => openSettings('general')}
         >
           <span className={styles.avatar}>
-            <UserIcon />
+            <NativeIconic_profile />
           </span>
           <span className={styles.accountName}>{t('localUser')}</span>
           <span className={styles.accountMore}>
-            <IconEllipsisOutline16 />
+            <NativeIconic_ellipsis_outline />
           </span>
         </button>
       </div>
