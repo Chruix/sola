@@ -28,6 +28,7 @@ import {
 } from '../base/officialNativeIcons.js'
 import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
+import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
@@ -253,8 +254,8 @@ export const MobileSettingsSheet = () => {
           </div>
         ) : null}
 
-        {page === 'font' ? <div className={styles.pageContent}><ChoiceRow label={t('settingsFontStandard')} selected onClick={() => back()} /></div> : null}
-        {page === 'personal' ? <div className={styles.pageContent}><ChoiceRow label={t('settingsPersonalizationDefault')} selected onClick={() => back()} /></div> : null}
+        {page === 'font' ? <div className={styles.pageContent}><FontSizeSetting /></div> : null}
+        {page === 'personal' ? <div className={styles.pageContent}><PersonalizationSettings /></div> : null}
       </div>
     </div>
   )

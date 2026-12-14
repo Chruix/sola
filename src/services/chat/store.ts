@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
-import { ApiError, streamMessage } from '../api/client.js'
+import { ApiError, streamChatMessage } from '../api/client.js'
 import type { CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import {
@@ -11,7 +11,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -42,6 +42,15 @@ import {
 
 /** 所有生成请求统一携带的助手身份说明 */
 const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
+
+/** 自定义系统提示词优先；未填写时 DeepSeek 原生协议沿用官方提示词，其他协议不默认带身份说明 */
+const effectiveSystemPrompt = () => {
+  const custom = useSettings.getState().systemPrompt.trim()
+  if (custom) {
+    return custom
+  }
+  return getActiveApiConfig().protocol === 'deepseek' ? SYSTEM_PROMPT : ''
+}
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 安全审核固定开启，所有请求都走扩展模式 */
@@ -1020,11 +1029,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           initial.thinking ?? false,
           latestReminder
         )
-        const events = streamMessage(
+        const events = streamChatMessage(
           getActiveApiKey(),
           {
             model: initial.model ?? getActiveModel(),
-            system: SYSTEM_PROMPT,
+            system: effectiveSystemPrompt(),
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,

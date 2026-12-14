@@ -49,6 +49,7 @@ import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import { AttachmentSheet, type AttachmentPick } from './AttachmentSheet.js'
+import { getProtocolCapabilities } from '../../services/api/protocols.js'
 import styles from './ChatInput.module.css'
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
@@ -67,6 +68,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const thinking = useSettings((state) => state.thinking)
+  const apiConfigs = useSettings((state) => state.apiConfigs)
+  const activeApiId = useSettings((state) => state.activeApiId)
+  const activeConfig = apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
+  const capabilities = getProtocolCapabilities(activeConfig.protocol)
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
@@ -95,6 +100,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
+      return
+    }
+    if (!capabilities.files) {
+      showToast({ key: 'attachmentUnsupportedProtocol', type: 'error' })
       return
     }
     const error = addDraftFiles(sessionId, files, getActiveApiKey())
@@ -266,46 +275,52 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         {/* 模型切换 / 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
         <div ref={togglesRef} className={styles.toggles}>
           <ModelSwitcher disabled={streaming || importingHistory} />
-          <Tooltip content={t('deactivatedThinkTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, thinking && styles.selected)}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking}
-              onClick={() => setThinking(!thinking)}
-            >
-              <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-            </button>
-          </Tooltip>
-          <Tooltip content={t('deactivatedSearchTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, search && styles.selected)}
-              aria-label={t('search')}
-              aria-pressed={search}
-              onClick={() => setSearch(!search)}
-            >
-              <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
-              <span className={styles.toggleLabel}>{t('search')}</span>
-            </button>
-          </Tooltip>
+          {capabilities.thinking ? (
+            <Tooltip content={t('deactivatedThinkTooltip')}>
+              <button
+                type="button"
+                className={clsx(styles.toggle, thinking && styles.selected)}
+                aria-label={t('thinkingSwitch')}
+                aria-pressed={thinking}
+                onClick={() => setThinking(!thinking)}
+              >
+                <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
+                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+              </button>
+            </Tooltip>
+          ) : null}
+          {capabilities.search ? (
+            <Tooltip content={t('deactivatedSearchTooltip')}>
+              <button
+                type="button"
+                className={clsx(styles.toggle, search && styles.selected)}
+                aria-label={t('search')}
+                aria-pressed={search}
+                onClick={() => setSearch(!search)}
+              >
+                <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
+                <span className={styles.toggleLabel}>{t('search')}</span>
+              </button>
+            </Tooltip>
+          ) : null}
         </div>
         <div className={styles.right}>
           {isMobile && voiceMode ? (
             <>
-              <button
-                type="button"
-                className={styles.nativeIconButton}
-                aria-label={t('uploadFile')}
-                onClick={() => {
-                  if (ensureApiKey()) {
-                    setAttachmentSheetOpen(true)
-                  }
-                }}
-              >
-                <NativeIconic_add_outline_26 />
-              </button>
+              {capabilities.files ? (
+                <button
+                  type="button"
+                  className={styles.nativeIconButton}
+                  aria-label={t('uploadFile')}
+                  onClick={() => {
+                    if (ensureApiKey()) {
+                      setAttachmentSheetOpen(true)
+                    }
+                  }}
+                >
+                  <NativeIconic_add_outline_26 />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={styles.nativeIconButton}
@@ -321,7 +336,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </>
           ) : (
             <>
-              {isMobile ? (
+              {isMobile && capabilities.files ? (
                 attachmentSheetOpen ? (
                   <button
                     type="button"
@@ -373,7 +388,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   }}
                 />
               )}
-              {!isMobile ? (
+              {!isMobile && capabilities.files ? (
                 <IconButton
                   size="m"
                   tone="primary"

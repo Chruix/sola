@@ -16,3 +16,8 @@ tmp/
 # iOS: generated web assets copied from dist/ at build time
 ios/ChatDemo/www/*
 !ios/ChatDemo/www/.gitkeep
+# Android: generated web assets copied from dist/ at build time
+android/app/src/main/assets/www/*
+!android/app/src/main/assets/www/.gitkeep
+android/.gradle/
+android/app/build/

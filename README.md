@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A static chat demo powered by the DeepSeek API. No application backend is required: the browser connects directly to the configured API service.
+A multi-model AI client built on the official DeepSeek chat-demo. No application backend is required: the browser connects directly to the configured API service.
 
 You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Add an API in Settings before your first chat. Settings → API lets you save multiple API configurations and pick the model from the input box.
 
@@ -29,7 +29,9 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 
 ## Features
 
-- Multiple API configurations with separate addresses, keys, and model lists; fetch available models from the service and switch the active model directly from the input box.
+- Multiple API configurations with separate addresses, keys, model lists, and protocol; fetch available models from the service and switch the active model directly from the input box.
+- Multi-model: DeepSeek native, OpenAI-compatible (OpenAI, OpenRouter, SiliconFlow, Groq, ...), Anthropic native, and local Ollama / LM Studio; apply provider presets from the API editor.
+- Simple personalization: custom system prompt, chat background, and message font size.
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
 - Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
 - Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
@@ -52,11 +54,12 @@ Settings → Data → Delete all chats clears all local conversations, original 
 | `pnpm build`  | Build into `dist/`           |
 | `pnpm type`   | Run TypeScript type checks   |
 | `pnpm lint`   | Lint with oxlint             |
+| `pnpm test`   | Adapter unit tests           |
 | `pnpm format` | Format with oxfmt            |
 
 [rspack.config.ts](rspack.config.ts) uses `https://api.deepseek.com` as the build-time default. Use `createConfig({ apiOrigin, devServer })` to customize the API origin and development server proxy. At runtime, Settings → API can override the address and save multiple configurations; custom services must allow cross-origin requests from the app and implement compatible endpoints. Testing the connection and fetching available models both use `GET /models`.
 
-Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. Each API configuration can list several models, and the active model is switched from the input box. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
+Chat uses `deepseek-flash` by default through Anthropic-compatible Messages / Files APIs. The API configuration's protocol selects the request path: DeepSeek native keeps all existing capabilities; OpenAI-compatible uses Chat Completions `/v1/chat/completions` (OpenAI, OpenRouter, SiliconFlow, Ollama, LM Studio, ...); Anthropic native uses `/v1/messages`. Non-DeepSeek protocols hide unsupported switches via the capability matrix. See [architecture](docs/ARCHITECTURE.md). Each API configuration can list several models, and the active model is switched from the input box. Speech features use ASR / TTS endpoints. Requests include extensions for search, link reading, titles, and `latest_reminder`, so the configured service must support the corresponding capabilities. Supported attachment formats are determined by server-side validation.
 
 ```text
 src/

@@ -35,6 +35,7 @@ import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiSettings } from './ApiSettings.js'
+import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
 import { MobileSettingsSheet } from './MobileSettingsSheet.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
@@ -110,6 +111,8 @@ const SettingsContent = ({
               <LocaleSetting />
               <TtsVoiceSetting />
               <LocationSetting />
+              <FontSizeSetting />
+              <PersonalizationSettings />
             </>
           ) : section === 'api' ? (
             <ApiSettings />

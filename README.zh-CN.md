@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-基于 DeepSeek API 的静态聊天示例。无需应用后端，浏览器直接请求配置的 API 服务。
+基于 DeepSeek 官方 chat-demo 二次开发的多模型 AI 客户端。无需应用后端，浏览器直接请求配置的 API 服务。
 
 点击 [在线体验](https://deepseek-ai.github.io/chat-demo/) 即可使用，也可以前往 [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases) 下载压缩包，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置中配置 API。设置 → API 管理可保存多套 API 配置，并在输入框中切换模型。
 
@@ -29,7 +29,9 @@ pnpm build
 
 ## 功能
 
-- 保存多套 API 配置（地址、Key、模型列表），可从服务端获取可用模型，在输入框直接切换当前模型和 API。
+- 保存多套 API 配置（地址、Key、模型列表、接口协议），可从服务端获取可用模型，在输入框直接切换当前模型和 API。
+- 多模型接入：DeepSeek 原生、OpenAI 兼容（OpenAI、OpenRouter、硅基流动、Groq 等）、Anthropic 原生，以及 Ollama / LM Studio 本地模型；API 编辑页可一键套用供应商模板。
+- 简单个性化：自定义系统提示词、聊天背景与正文字号。
 - 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
 - 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
 - 附件上传、粘贴与拖拽，语音输入和回复朗读；移动端录音时输入框首行显示实时频谱。
@@ -52,11 +54,12 @@ API 配置（地址、Key、模型）和设置保存在浏览器 localStorage，
 | `pnpm build`  | 构建到 `dist/`      |
 | `pnpm type`   | TypeScript 类型检查 |
 | `pnpm lint`   | oxlint 检查         |
+| `pnpm test`   | 适配层单元测试      |
 | `pnpm format` | oxfmt 格式化        |
 
 [rspack.config.ts](rspack.config.ts) 构建时默认连接 `https://api.deepseek.com`。`createConfig({ apiOrigin, devServer })` 支持自定义 API 地址和开发服务器代理；运行时也可在设置 → API 管理中覆盖地址并保存多套配置，自定义服务需允许页面的跨域请求并实现兼容的接口。测试连接和获取可用模型都使用 `GET /models`。
 
-聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信。每套 API 可配置多个模型，输入框可切换当前模型。语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
+聊天默认使用 `deepseek-flash`，通过 Anthropic 兼容的 Messages / Files API 通信。API 配置的「接口协议」决定请求路径：DeepSeek 原生沿用现有能力；OpenAI 兼容使用 Chat Completions `/v1/chat/completions`（可接 OpenAI、OpenRouter、硅基流动、Ollama、LM Studio 等）；Anthropic 原生使用 `/v1/messages`。非 DeepSeek 协议按能力矩阵隐藏不支持的开关，详见 [architecture](docs/ARCHITECTURE.md)。每套 API 可配置多个模型，输入框可切换当前模型。语音使用 ASR / TTS 接口。请求使用搜索、链接阅读、标题和 `latest_reminder` 等扩展，接入服务需支持相应能力。附件实际支持的格式以服务端校验为准。
 
 ```text
 src/

@@ -1,12 +1,19 @@
 import { create } from 'zustand'
 import { createId } from '../utils/id.js'
 import type { TtsVoice } from './api/speech.js'
+import { DEFAULT_API_PROTOCOL, isApiProtocol, type ApiProtocol } from './api/protocols.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
+
+/** 聊天正文字号 */
+export type FontSizePreference = 'standard' | 'large' | 'xlarge'
+
+/** 聊天背景：默认、三种浅色渐变，或用户自选的图片 */
+export type ChatBackgroundPreference = 'default' | 'warm' | 'mist' | 'sage' | 'image'
 
 /** 构建期注入的默认 API 地址 */
 export const DEFAULT_API_ORIGIN = __API_ORIGIN__.replace(/\/+$/, '')
@@ -16,6 +23,8 @@ export type ApiConfig = {
   id: string
   /** 设置里展示的名称 */
   name: string
+  /** 该配置使用的模型服务协议；旧数据没有该字段时按 deepseek 处理 */
+  protocol: ApiProtocol
   /** API 根地址，不含末尾斜杠；请求时在其后拼接接口路径 */
   origin: string
   apiKey: string
@@ -42,6 +51,14 @@ type Settings = {
   /** 自动朗读：每次回答完成后自动用朗读音色朗读 */
   autoRead: boolean
   siderCollapsed: boolean
+  /** 全局自定义系统提示词；为空时使用协议默认提示词 */
+  systemPrompt: string
+  /** 聊天背景 */
+  chatBackground: ChatBackgroundPreference
+  /** 自定义背景图片（data URL）；仅 chatBackground === 'image' 时使用 */
+  chatBackgroundImage: string
+  /** 聊天正文字号 */
+  fontSize: FontSizePreference
 }
 
 const KEYS = {
@@ -58,6 +75,10 @@ const KEYS = {
   search: 'chat-demo:search',
   autoRead: 'chat-demo:auto-read',
   siderCollapsed: 'chat-demo:sider-collapsed',
+  systemPrompt: 'chat-demo:system-prompt',
+  chatBackground: 'chat-demo:chat-background',
+  chatBackgroundImage: 'chat-demo:chat-background-image',
+  fontSize: 'chat-demo:font-size',
 } as const
 
 /** 新建 API 与默认配置使用的常用模型 */
@@ -151,6 +172,7 @@ const normalizeApiConfig = (value: unknown): ApiConfig | null => {
   return {
     id: typeof record.id === 'string' && record.id ? record.id : createId(),
     name,
+    protocol: isApiProtocol(record.protocol) ? record.protocol : DEFAULT_API_PROTOCOL,
     origin: normalizeOrigin(record.origin),
     apiKey: typeof record.apiKey === 'string' ? record.apiKey.trim() : '',
     models,
@@ -164,6 +186,7 @@ const createDefaultApiConfig = (): ApiConfig => {
   return {
     id: 'default',
     name: 'DeepSeek',
+    protocol: DEFAULT_API_PROTOCOL,
     origin: normalizeOrigin(legacyOrigin),
     apiKey: read(KEYS.legacyApiKey) ?? '',
     models: [...DEFAULT_API_MODELS],
@@ -245,6 +268,12 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+export const normalizeFontSize = (value: string | null): FontSizePreference =>
+  value === 'large' || value === 'xlarge' ? value : 'standard'
+
+export const normalizeChatBackground = (value: string | null): ChatBackgroundPreference =>
+  value === 'warm' || value === 'mist' || value === 'sage' || value === 'image' ? value : 'default'
+
 export const useSettings = create<Settings>(() => ({
   apiConfigs: initialConfigs,
   activeApiId: initialActiveApiId(),
@@ -256,6 +285,10 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   autoRead: read(KEYS.autoRead) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
+  systemPrompt: read(KEYS.systemPrompt) ?? '',
+  chatBackground: normalizeChatBackground(read(KEYS.chatBackground)),
+  chatBackgroundImage: read(KEYS.chatBackgroundImage) ?? '',
+  fontSize: normalizeFontSize(read(KEYS.fontSize)),
 }))
 
 const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
@@ -318,6 +351,7 @@ export const addApiConfig = (input: ApiConfigInput): ApiConfig => {
   const config: ApiConfig = {
     ...input,
     id: createId(),
+    protocol: isApiProtocol(input.protocol) ? input.protocol : DEFAULT_API_PROTOCOL,
     origin: normalizeOrigin(input.origin),
     apiKey: input.apiKey.trim(),
     models,
@@ -343,6 +377,7 @@ export const updateApiConfig = (id: string, input: ApiConfigInput) => {
         ? {
             ...config,
             name: input.name.trim(),
+            protocol: isApiProtocol(input.protocol) ? input.protocol : DEFAULT_API_PROTOCOL,
             origin: normalizeOrigin(input.origin),
             apiKey: input.apiKey.trim(),
             models,
@@ -402,4 +437,28 @@ export const setAutoRead = (autoRead: boolean) => {
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
   write(KEYS.siderCollapsed, String(siderCollapsed))
   useSettings.setState({ siderCollapsed })
+}
+
+export const setSystemPrompt = (systemPrompt: string) => {
+  write(KEYS.systemPrompt, systemPrompt)
+  useSettings.setState({ systemPrompt })
+}
+
+export const setChatBackground = (chatBackground: ChatBackgroundPreference) => {
+  write(KEYS.chatBackground, chatBackground)
+  useSettings.setState({ chatBackground })
+}
+
+export const setChatBackgroundImage = (chatBackgroundImage: string) => {
+  if (chatBackgroundImage) {
+    write(KEYS.chatBackgroundImage, chatBackgroundImage)
+  } else {
+    write(KEYS.chatBackgroundImage, null)
+  }
+  useSettings.setState({ chatBackgroundImage })
+}
+
+export const setFontSize = (fontSize: FontSizePreference) => {
+  write(KEYS.fontSize, fontSize)
+  useSettings.setState({ fontSize })
 }

@@ -78,3 +78,36 @@ body.change-theme *::after {
     overscroll-behavior-y: none;
   }
 }
+
+/* 聊天正文字号：只放大消息正文与 Markdown，不动控件与侧栏。 */
+body[data-chat-font-size='large'] {
+  --dsw-font-markdown-base: 17px/30px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 17px/30px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 700 26px/36px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 24px/34px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 22px/32px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 18px/30px var(--dsw-font-family);
+  --dsw-font-markdown-table: 16px/26px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 500 16px/26px var(--dsw-font-family);
+  --dsw-font-markdown-small: 15px/25px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 15px/25px var(--dsw-font-family);
+  --dsw-font-markdown-code: 15px/23px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 14px/23px var(--ds-font-family-code);
+  --ds-font-size-m: 15px;
+}
+
+body[data-chat-font-size='xlarge'] {
+  --dsw-font-markdown-base: 18px/32px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 18px/32px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 700 28px/38px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 26px/36px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 24px/34px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 20px/32px var(--dsw-font-family);
+  --dsw-font-markdown-table: 17px/27px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 500 17px/27px var(--dsw-font-family);
+  --dsw-font-markdown-small: 16px/26px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 16px/26px var(--dsw-font-family);
+  --dsw-font-markdown-code: 16px/24px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 15px/24px var(--ds-font-family-code);
+  --ds-font-size-m: 16px;
+}

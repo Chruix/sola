@@ -1,10 +1,12 @@
-import { translate, type TranslationMessage } from '../../i18n/index.js'
+import { ApiError, isErrorBody, readErrorResponse, request } from './http.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
-import { getApiOrigin } from '../settings.js'
+import { getActiveApiConfig, getApiOrigin } from '../settings.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
+import { apiModelsUrl, type ApiProtocol } from './protocols.js'
+import { streamAnthropicMessage } from './anthropic.js'
+import { streamOpenAIMessage } from './openai.js'
 import type {
-  ApiErrorBody,
   CreateMessageRequest,
   FileObject,
   FilePurpose,
@@ -16,72 +18,8 @@ const anthropicBaseUrl = () => `${getApiOrigin()}/anthropic/v1`
 /** 引用 Files API 上传的图片、调用 Anthropic 兼容 Files API 时必须携带 */
 const FILES_BETA = 'files-api-2025-04-14'
 
-export type ApiErrorKind =
-  /** 非 2xx 响应 */
-  | 'http'
-  /** 流中返回的错误帧（如等待生成超时），随后连接关闭 */
-  | 'stream'
-  /** 请求没有到达服务端（断网、跨域被拦截等） */
-  | 'network'
-  /** 流在 message_stop 之前结束 */
-  | 'interrupted'
-  /** 响应不符合协议（如非 SSE 响应） */
-  | 'protocol'
-
-export class ApiError extends Error {
-  readonly localMessage?: TranslationMessage
-
-  constructor(
-    readonly kind: ApiErrorKind,
-    message: string | TranslationMessage,
-    readonly status?: number
-  ) {
-    super(typeof message === 'string' ? message : translate(message.key, message.params))
-    this.name = 'ApiError'
-    this.localMessage = typeof message === 'string' ? undefined : message
-  }
-}
-
-const isErrorBody = (value: unknown): value is ApiErrorBody =>
-  typeof value === 'object' &&
-  value !== null &&
-  'error' in value &&
-  typeof (value as ApiErrorBody).error?.message === 'string'
-
-const readErrorResponse = async (
-  response: Response,
-  kind: 'http' | 'protocol' = 'http',
-  fallback = response.statusText
-): Promise<ApiError> => {
-  const text = await response.text().catch(() => '')
-  let message = text || fallback
-  try {
-    const body: unknown = JSON.parse(text)
-    if (isErrorBody(body)) {
-      message = body.error.message
-    }
-  } catch {
-    // 非 JSON 响应体直接展示原文
-  }
-  return new ApiError(kind, message, response.status)
-}
-
-export const request = async (url: string, init: RequestInit): Promise<Response> => {
-  let response: Response
-  try {
-    response = await fetch(url, init)
-  } catch (error) {
-    if (init.signal?.aborted) {
-      throw error
-    }
-    throw new ApiError('network', error instanceof Error ? error.message : String(error))
-  }
-  if (!response.ok) {
-    throw await readErrorResponse(response)
-  }
-  return response
-}
-
+export { ApiError, request } from './http.js'
+export type { ApiErrorKind } from './http.js'
 const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string> => ({
   // DeepSeek 兼容接口的鉴权方式，也可使用 Authorization: Bearer。
   'x-api-key': apiKey,
@@ -89,15 +27,28 @@ const anthropicHeaders = (apiKey: string, beta: boolean): Record<string, string>
   ...(beta ? { 'anthropic-beta': FILES_BETA } : {}),
 })
 
-/** 用 GET /models 校验 API Key（不产生费用）；可指定地址用于保存前测试自定义 API */
+/** 各协议获取模型列表 / 测试连接使用的请求头。Anthropic 用 x-api-key + 版本头，其余用 Bearer。 */
+export const modelListHeaders = (apiKey: string, protocol: ApiProtocol): Record<string, string> => {
+  if (protocol === 'anthropic') {
+    return {
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    }
+  }
+  return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+}
+
+/** 用 GET /models 校验 API Key（不产生费用）；可指定地址和协议用于保存前测试自定义 API */
 export const verifyApiKey = async (
   apiKey: string,
   signal?: AbortSignal,
-  origin = getApiOrigin()
+  origin = getApiOrigin(),
+  protocol: ApiProtocol = 'deepseek'
 ): Promise<void> => {
-  await request(`${origin}/models`, {
+  await request(apiModelsUrl(protocol, origin), {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: modelListHeaders(apiKey, protocol),
     signal,
   })
 }
@@ -134,11 +85,12 @@ const readModelIds = (body: unknown): string[] => {
 export const fetchApiModels = async (
   apiKey: string,
   signal?: AbortSignal,
-  origin = getApiOrigin()
+  origin = getApiOrigin(),
+  protocol: ApiProtocol = 'deepseek'
 ): Promise<string[]> => {
-  const response = await request(`${origin}/models`, {
+  const response = await request(apiModelsUrl(protocol, origin), {
     method: 'GET',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: modelListHeaders(apiKey, protocol),
     signal,
   })
   let body: unknown = null
@@ -242,4 +194,25 @@ export async function* streamMessage(
   }
   // 服务端没有提供错误内容时保持为空，不推测断流原因。
   throw new ApiError('interrupted', '')
+}
+
+/**
+ * 统一入口：按当前 API 配置声明的协议分派到对应适配器，上层拿到的永远是同一套 MessageStreamEvent。
+ * 适配器只依赖 http.ts，不依赖本文件，避免循环依赖。
+ */
+export async function* streamChatMessage(
+  apiKey: string,
+  body: CreateMessageRequest,
+  signal: AbortSignal
+): AsyncGenerator<MessageStreamEvent> {
+  const config = getActiveApiConfig()
+  if (config.protocol === 'openai') {
+    yield* streamOpenAIMessage(apiKey, body, signal, config.origin)
+    return
+  }
+  if (config.protocol === 'anthropic') {
+    yield* streamAnthropicMessage(apiKey, body, signal, config.origin)
+    return
+  }
+  yield* streamMessage(apiKey, body, signal)
 }

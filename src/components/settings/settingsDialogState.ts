@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { getActiveApiKey } from '../../services/settings.js'
+import { getActiveApiConfig, getActiveApiKey } from '../../services/settings.js'
 
 /** 设置弹窗的分组：通用设置 / API 管理 / 数据管理 */
 export type SettingsSection = 'general' | 'api' | 'data'
@@ -17,7 +17,9 @@ export const closeSettings = () => useSettingsDialog.setState({ open: false })
 
 /** 当前 API 没有 Key 时打开设置并选中「API 管理」，返回是否已有 Key */
 export const ensureApiKey = () => {
-  if (getActiveApiKey()) {
+  const config = getActiveApiConfig()
+  // OpenAI 兼容协议允许不填 Key（Ollama / LM Studio 等本地服务）；是否可用由服务端校验决定。
+  if (getActiveApiKey() || config.protocol === 'openai') {
     return true
   }
   openSettings('api')

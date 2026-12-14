@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
@@ -29,10 +29,34 @@ import { useMobileSider } from '../components/sider/mobileSiderState.js'
 import { ConversationSearch } from '../components/sider/ConversationSearch.js'
 import styles from './App.module.css'
 
+const CHAT_BACKGROUND_GRADIENTS: Record<string, string> = {
+  warm: 'radial-gradient(1200px 640px at 50% 0%, rgba(255, 192, 120, 0.24), transparent 72%)',
+  mist: 'radial-gradient(1200px 640px at 50% 0%, rgba(101, 157, 255, 0.2), transparent 72%)',
+  sage: 'radial-gradient(1200px 640px at 50% 0%, rgba(111, 192, 135, 0.22), transparent 72%)',
+}
+
+/** 聊天背景只作用于主内容区的外框；图片用 cover 铺满，纯色预设用低透明度渐变，深浅主题都可用。 */
+const chatBackgroundStyle = (
+  background: string,
+  image: string
+): CSSProperties | undefined => {
+  const gradient = CHAT_BACKGROUND_GRADIENTS[background]
+  if (gradient) {
+    return { backgroundImage: gradient }
+  }
+  if (background === 'image' && image) {
+    return { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  }
+  return undefined
+}
+
 export const App = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
   const locale = useSettings((state) => state.locale)
+  const fontSize = useSettings((state) => state.fontSize)
+  const chatBackground = useSettings((state) => state.chatBackground)
+  const chatBackgroundImage = useSettings((state) => state.chatBackgroundImage)
   // 移动端侧边栏以独立抽屉管理开合状态
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const ready = useChatStore((state) => state.ready)
@@ -60,6 +84,10 @@ export const App = () => {
     document.documentElement.lang = locale
   }, [locale])
 
+  useEffect(() => {
+    document.body.dataset.chatFontSize = fontSize
+  }, [fontSize])
+
   // 文件数、存储空间达到上限时，附件上只显示「上传失败」，原因用 toast 说明
   useEffect(() => onUploadNotice(showToast), [])
   useEffect(bindChatPersistence, [])
@@ -79,7 +107,11 @@ export const App = () => {
 
   return (
     <>
-      <div ref={frameRef} className={styles.frame}>
+      <div
+        ref={frameRef}
+        className={styles.frame}
+        style={chatBackgroundStyle(chatBackground, chatBackgroundImage)}
+      >
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
         <main className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainDrawerOpen)}>
           {saveError ? (

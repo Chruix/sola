@@ -2,6 +2,11 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { ApiError, fetchApiModels, verifyApiKey } from '../../services/api/client.js'
+import {
+  API_PROTOCOLS,
+  type ApiProtocol,
+} from '../../services/api/protocols.js'
+import { API_PROVIDER_PRESETS } from '../../services/api/providers.js'
 import { classifyApiError } from '../../services/api/errors.js'
 import {
   addApiConfig,
@@ -22,6 +27,18 @@ import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
 
 const DEFAULT_MODELS = DEFAULT_API_MODELS.join(', ')
+
+/** 协议选择器上的名称与说明（i18n key） */
+const PROTOCOL_LABEL: Record<ApiProtocol, 'apiConfigProtocolDeepseek' | 'apiConfigProtocolOpenai' | 'apiConfigProtocolAnthropic'> = {
+  deepseek: 'apiConfigProtocolDeepseek',
+  openai: 'apiConfigProtocolOpenai',
+  anthropic: 'apiConfigProtocolAnthropic',
+}
+const PROTOCOL_HINT: Record<ApiProtocol, 'apiConfigProtocolHintDeepseek' | 'apiConfigProtocolHintOpenai' | 'apiConfigProtocolHintAnthropic'> = {
+  deepseek: 'apiConfigProtocolHintDeepseek',
+  openai: 'apiConfigProtocolHintOpenai',
+  anthropic: 'apiConfigProtocolHintAnthropic',
+}
 
 /** 模型列表允许用中英文逗号或换行分隔 */
 const parseModels = (value: string): string[] => [
@@ -74,7 +91,7 @@ export const ApiSettings = () => {
                   {active ? (
                     <span className={styles.apiBadge}>{t('apiConfigActive')}</span>
                   ) : null}
-                  {config.apiKey ? null : (
+                  {config.apiKey || config.protocol === 'openai' ? null : (
                     <span className={styles.apiKeyMissing}>{t('apiConfigKeyMissing')}</span>
                   )}
                 </span>
@@ -128,6 +145,7 @@ const ApiConfigEditor = ({
 }) => {
   const t = useTranslate()
   const [name, setName] = useState(config?.name ?? '')
+  const [protocol, setProtocol] = useState<ApiProtocol>(config?.protocol ?? 'deepseek')
   const [origin, setOrigin] = useState(config?.origin ?? DEFAULT_API_ORIGIN)
   const [apiKey, setApiKey] = useState(config?.apiKey ?? '')
   const [models, setModels] = useState(
@@ -147,7 +165,7 @@ const ApiConfigEditor = ({
     if (!parseApiOrigin(origin).ok) {
       return t('apiConfigOriginInvalid')
     }
-    if (!apiKey.trim()) {
+    if (!apiKey.trim() && protocol !== 'openai') {
       return t('apiConfigKeyRequired')
     }
     if (parseModels(models).length === 0) {
@@ -179,7 +197,8 @@ const ApiConfigEditor = ({
       await verifyApiKey(
         apiKey.trim(),
         undefined,
-        parsed.ok ? (parsed.origin ?? DEFAULT_API_ORIGIN) : DEFAULT_API_ORIGIN
+        parsed.ok ? (parsed.origin ?? DEFAULT_API_ORIGIN) : DEFAULT_API_ORIGIN,
+        protocol
       )
       setStatus({ kind: 'success', text: t('apiConfigTestSuccess') })
     } catch (cause) {
@@ -199,8 +218,10 @@ const ApiConfigEditor = ({
       return
     }
     if (!apiKey.trim()) {
-      setStatus({ kind: 'error', text: t('apiConfigKeyRequired') })
-      return
+      if (protocol !== 'openai') {
+        setStatus({ kind: 'error', text: t('apiConfigKeyRequired') })
+        return
+      }
     }
     setFetching(true)
     setStatus(null)
@@ -208,7 +229,8 @@ const ApiConfigEditor = ({
       const list = await fetchApiModels(
         apiKey.trim(),
         undefined,
-        parsed.origin ?? DEFAULT_API_ORIGIN
+        parsed.origin ?? DEFAULT_API_ORIGIN,
+        protocol
       )
       setAvailable(list)
       setStatus({
@@ -247,6 +269,7 @@ const ApiConfigEditor = ({
     const modelList = parseModels(models)
     const input = {
       name: name.trim(),
+      protocol,
       origin: parsed.origin ?? DEFAULT_API_ORIGIN,
       apiKey: apiKey.trim(),
       models: modelList,
@@ -292,6 +315,47 @@ const ApiConfigEditor = ({
       }
     >
       <div className={styles.apiForm}>
+        <div className={styles.apiField}>
+          <span className={styles.apiFieldLabel}>{t('apiConfigPreset')}</span>
+          <div className={styles.apiPresets}>
+            {API_PROVIDER_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className={styles.apiPresetChip}
+                onClick={() => {
+                  setName(preset.name)
+                  setProtocol(preset.protocol)
+                  setOrigin(preset.origin)
+                  setModels(preset.models.join(', '))
+                  setAvailable(null)
+                  setStatus(null)
+                }}
+              >
+                {preset.name}
+              </button>
+            ))}
+          </div>
+          <span className={styles.apiFieldHint}>{t('apiConfigPresetHint')}</span>
+        </div>
+        <label className={styles.apiField}>
+          <span className={styles.apiFieldLabel}>{t('apiConfigProtocol')}</span>
+          <select
+            className={styles.apiFieldInput}
+            value={protocol}
+            onChange={(event) => {
+              setProtocol(event.target.value as ApiProtocol)
+              setStatus(null)
+            }}
+          >
+            {API_PROTOCOLS.map((value) => (
+              <option key={value} value={value}>
+                {t(PROTOCOL_LABEL[value])}
+              </option>
+            ))}
+          </select>
+          <span className={styles.apiFieldHint}>{t(PROTOCOL_HINT[protocol])}</span>
+        </label>
         <label className={styles.apiField}>
           <span className={styles.apiFieldLabel}>{t('apiConfigName')}</span>
           <input
@@ -337,6 +401,9 @@ const ApiConfigEditor = ({
               setStatus(null)
             }}
           />
+          {protocol === 'openai' ? (
+            <span className={styles.apiFieldHint}>{t('apiConfigKeyOptional')}</span>
+          ) : null}
         </label>
         <div className={styles.apiField}>
           <div className={styles.apiFieldHeader}>

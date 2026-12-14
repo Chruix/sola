@@ -457,6 +457,28 @@
   line-height: 18px;
 }
 
+.apiPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.apiPresetChip {
+  padding: 2px 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 14px;
+  background-color: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.apiPresetChip:hover {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+}
+
 .apiModelChips {
   display: flex;
   flex-wrap: wrap;

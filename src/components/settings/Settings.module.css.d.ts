@@ -44,6 +44,8 @@ declare const styles: {
   readonly "apiFetchModels": string;
   readonly "apiFieldInput": string;
   readonly "apiFieldHint": string;
+  readonly "apiPresets": string;
+  readonly "apiPresetChip": string;
   readonly "apiModelChips": string;
   readonly "apiModelChip": string;
   readonly "apiModelChipSelected": string;
@@ -56,4 +58,3 @@ declare const styles: {
   readonly "deleteActions": string;
 };
 export = styles;
-

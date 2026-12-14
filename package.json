@@ -7,11 +7,13 @@
   "type": "module",
   "scripts": {
     "dev": "rspack serve -c rspack.config.ts",
-    "build": "rm -rf dist && NODE_ENV=production rspack build -c rspack.config.ts",
+    "build": "node scripts/build.mjs",
     "ios:sync": "node scripts/sync-ios.mjs",
     "type": "tsc -p tsconfig.json",
     "lint": "oxlint src rspack.config.ts",
-    "format": "oxfmt --write ."
+    "format": "oxfmt --write .",
+    "test": "node --import tsx --test src/services/api/__tests__/*.test.ts",
+    "android:sync": "node scripts/sync-android.mjs"
   },
   "dependencies": {
     "@types/katex": "^0.16.5",
@@ -44,6 +46,7 @@
     "@types/node": "~20.9.2",
     "oxfmt": "0.48.0",
     "oxlint": "1.63.0",
+    "tsx": "^4.23.16",
     "typescript": "7.0.2"
   }
 }
