@@ -51,9 +51,9 @@
 | 单元测试 | pnpm test | 6/6 pass |
 | Web E2E | PW_CHANNEL=chrome pnpm test:e2e (Windows Chrome) | 24/24 pass (24.6s) |
 | 构建 | pnpm build | rspack success |
-| CI Web E2E | GitHub Actions web-e2e.yml | 待推送后补 |
-| iOS simulator matrix | ios-simulator-matrix.yml | 待运行 |
-| Android emulator | android-emulator-test.yml | 待运行 |
+| CI Web E2E | GitHub Actions Web E2E Tests #49343122118 | success（24/24） |
+| iOS simulator matrix | GitHub Actions iOS Simulator Matrix #49343121984 | success；6 张截图+日志 |
+| Android emulator | GitHub Actions Android Emulator Test #49343121970 | 本轮结束时 in_progress，未确认通过（见限制） |
 
 ## 6. 设备适配矩阵（实测）
 
@@ -62,7 +62,7 @@
 | Web | Desktop 1280×800 Chrome | light | 24/24 pass；welcome 截图 |
 | Web | 390×844 dpr3 Chrome（iPhone 13 同尺寸） | light | 24/24 pass；截图 |
 | Web | 390×844 dpr3 Chrome | dark | 24/24 pass；截图 |
-| iOS Simulator | iPhone 16 Pro / iPhone 16 / iPhone SE 3rd × light/dark | light/dark | 待 GitHub Actions run |
-| Android Emulator | Pixel 6 API 35 | light/dark | 待 GitHub Actions run |
+| iOS Simulator | iPhone 16 Pro / iPhone 16 / iPhone SE 3rd × light/dark | light/dark | 通过；6 张截图（build/ios-matrix + docs/qa/screenshots/ios-*.png） |
+| Android Emulator | Pixel 6 API 35 | light/dark | 工作流 #49343121970 in_progress 未完成 |
 
-**未覆盖/限制**：无物理真机；无真实 API Key（仅 mock OpenAI）；未测真实设备键盘动画、系统权限弹窗、GPU 帧率；未做 a11y 读屏器与性能 profiling。待补项在完成前不宣称通过。
+**未覆盖/限制**：无物理真机；无真实 API Key（仅 mock OpenAI）；未测真实设备键盘动画、系统权限弹窗、GPU 帧率；未做 a11y 读屏器与性能 profiling。待补项在完成前不宣称通过。iOS Simulator Matrix #49343121984 成功：3 台设备 × 2 主题均截屏并保存日志；Android Emulator #49343121970 在报告时仍 in_progress（未确认通过，不能当作成功证据）。
