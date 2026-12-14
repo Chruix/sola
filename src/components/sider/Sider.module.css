@@ -34,6 +34,22 @@
   color: var(--dsw-alias-brand-primary);
 }
 
+.appName svg {
+  display: block;
+  width: 114px;
+  height: auto;
+}
+
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.searchBar {
+  display: none;
+}
+
 .newChat {
   position: relative;
   display: flex;
@@ -121,6 +137,55 @@
   display: flex;
   flex-shrink: 0;
   height: 64px;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  margin-block: auto;
+  padding: 6px 2px 6px 6px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.account:hover {
+  background-color: var(--dsw-specific-sidebar-nav-item-hover);
+}
+
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--dsw-static-neutral-bluish-200);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.accountName {
+  flex: 1;
+  min-width: 0;
+  margin-left: 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+
+.accountMore {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .settings {
@@ -211,7 +276,7 @@
   max-width: calc(100vw - 48px);
 
   .listWrap {
-    margin-top: 16px;
+    margin-top: 4px;
   }
 
   .sectionHeader {
@@ -222,26 +287,50 @@
 
   .bottom {
     height: auto;
-    padding: 12px 0;
+    padding: 8px 0 4px;
   }
 
-  .settings {
-    padding: 9px 10px;
+  .top {
+    display: none;
   }
 
-  .settingsIcon {
-    width: auto;
-    height: auto;
-
-    svg {
-      width: 20px;
-      height: 20px;
-    }
+  .newChat {
+    display: none;
   }
 
-  .settingsLabel {
-    margin-left: 10px;
+  .searchBar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 44px;
+    margin: 6px 0 16px;
+    padding: 0 14px;
+    border: 1px solid var(--dsw-alias-border-l2);
+    border-radius: 22px;
+    background: var(--dsw-alias-bg-base);
+    color: var(--dsw-alias-label-caption);
+    font: inherit;
     font-size: 16px;
-    line-height: 22px;
+    cursor: pointer;
+  }
+
+  .account {
+    padding: 8px 8px;
+  }
+
+  .avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .accountName {
+    margin-left: 12px;
+    font-size: 17px;
+  }
+
+  .accountMore {
+    margin-right: 4px;
   }
 }

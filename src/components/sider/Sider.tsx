@@ -1,7 +1,12 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { IconPanelLeftOutline16, IconSettingsOutline16, NewChatIcon } from '../base/icons.js'
+import {
+  IconEllipsisOutline16,
+  IconPanelLeftOutline16,
+  IconSearchOutline16,
+  NewChatIcon,
+} from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
@@ -11,9 +16,18 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openSettings } from '../settings/settingsDialogState.js'
+import { openConversationSearch } from './conversationSearchState.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
+import { DeepSeekWordmark } from './DeepSeekWordmark.js'
 import styles from './Sider.module.css'
+
+const UserIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="8" r="3.4" stroke="currentColor" strokeWidth="1.6" />
+    <path d="M4.8 20a7.2 7.2 0 0 1 14.4 0" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+  </svg>
+)
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
@@ -52,15 +66,37 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        <div className={styles.appName}>{t('appName')}</div>
-        <IconButton
-          size="m"
-          icon={<IconPanelLeftOutline16 />}
-          tooltip={t('collapseSiderbarButton')}
-          tooltipPlacement="bottom"
-          onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
-        />
+        <div className={styles.appName} aria-label={t('appName')}>
+          <DeepSeekWordmark />
+        </div>
+        <div className={styles.topActions}>
+          <IconButton
+            size="m"
+            icon={<IconSearchOutline16 />}
+            tooltip={t('searchConversations')}
+            tooltipPlacement="bottom"
+            onClick={openConversationSearch}
+          />
+          <IconButton
+            size="m"
+            icon={<IconPanelLeftOutline16 />}
+            tooltip={t('collapseSiderbarButton')}
+            tooltipPlacement="bottom"
+            onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
+          />
+        </div>
       </div>
+      <button
+        type="button"
+        className={styles.searchBar}
+        onClick={() => {
+          closeMobileSider()
+          openConversationSearch()
+        }}
+      >
+        <IconSearchOutline16 />
+        <span>{t('searchConversations')}</span>
+      </button>
       <button
         type="button"
         className={styles.newChat}
@@ -92,11 +128,19 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </div>
       </div>
       <div className={styles.bottom}>
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-          <span className={styles.settingsIcon}>
-            <IconSettingsOutline16 />
+        <button
+          type="button"
+          className={styles.account}
+          aria-label={t('settings')}
+          onClick={() => openSettings('general')}
+        >
+          <span className={styles.avatar}>
+            <UserIcon />
           </span>
-          <span className={styles.settingsLabel}>{t('settings')}</span>
+          <span className={styles.accountName}>{t('localUser')}</span>
+          <span className={styles.accountMore}>
+            <IconEllipsisOutline16 />
+          </span>
         </button>
       </div>
       {deleting ? (

@@ -22,6 +22,7 @@ import {
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
+import { toggleReadAloud } from '../speech/readAloud.js'
 import {
   applyEvent,
   canContinueReply,
@@ -1107,6 +1108,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)
+    if (reply.status === 'done' && useSettings.getState().autoRead) {
+      const text = reply.blocks
+        .filter((block) => block.type === 'text')
+        .map((block) => (block.type === 'text' ? block.text : ''))
+        .join('\n')
+        .trim()
+      if (text) {
+        toggleReadAloud(reply.id, text, () => {})
+      }
+    }
     set((state) => ({
       streaming: Object.fromEntries(
         Object.entries(state.streaming).filter(([id]) => id !== sessionId)

@@ -206,6 +206,31 @@
   visibility: hidden;
 }
 
+.holdToTalk {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.holdToTalkActive {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 @media not all and (min-width: 440px) {
   .textarea,
   .mirror {
@@ -323,6 +348,34 @@
   margin-left: auto;
 }
 
+.plusButton,
+.voiceCtrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.plusButton {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--dsw-alias-label-primary);
+}
+
+.voiceCtrl:active,
+.plusButton:active {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 .sendButton {
   display: flex;
   align-items: center;
@@ -346,5 +399,30 @@
   &.disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+}
+
+@media not all and (min-width: 768px) {
+  .modelButton {
+    display: none;
+  }
+
+  .textarea,
+  .mirror {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .functionRow {
+    gap: 6px;
+    padding: 10px 12px 12px;
+  }
+
+  .toggles {
+    gap: 8px;
+  }
+
+  .right {
+    gap: 6px;
   }
 }

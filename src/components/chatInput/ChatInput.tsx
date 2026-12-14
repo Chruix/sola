@@ -1,6 +1,7 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  IconCloseOutline16,
   IconGlobeLanguageOutline14,
   IconPaperclipOutline16,
   IconSendOutline16,
@@ -38,7 +39,21 @@ import { useVoiceInput } from './useVoiceInput.js'
 import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
+import { AttachmentSheet, type AttachmentPick } from './AttachmentSheet.js'
 import styles from './ChatInput.module.css'
+
+const PlusIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+)
+
+const KeyboardIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <rect x="3" y="6" width="18" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.7" />
+    <path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+  </svg>
+)
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
 export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
@@ -62,6 +77,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
+  const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
+  const [voiceMode, setVoiceMode] = useState(false)
 
   useLayoutEffect(() => {
     const toggles = togglesRef.current
@@ -88,6 +105,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (error) {
       showToast(error)
     }
+  }
+
+  /** 移动端附件面板：相机/相册/文件分别切换到对应的 accept 后复用同一个 file input。 */
+  const pickAttachment = (kind: AttachmentPick) => {
+    setAttachmentSheetOpen(false)
+    const input = fileInputRef.current
+    if (!input) {
+      return
+    }
+    if (kind === 'camera') {
+      input.setAttribute('accept', 'image/*')
+      input.setAttribute('capture', 'environment')
+    } else if (kind === 'photos') {
+      input.setAttribute('accept', 'image/*')
+      input.removeAttribute('capture')
+    } else {
+      input.setAttribute('accept', ACCEPT)
+      input.removeAttribute('capture')
+    }
+    input.click()
   }
   const retryFile = useCallback(
     (id: string) => {
@@ -171,8 +208,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
-          className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
-          placeholder={t('chatInputPlaceholderChat')}
+          className={clsx(styles.textarea, (recording || voiceMode) && isMobile && styles.textareaHidden)}
+          placeholder={isMobile ? t('chatInputPlaceholderMobile') : t('chatInputPlaceholderChat')}
           rows={2}
           // 移动端不自动聚焦，避免一打开就弹出键盘
           autoFocus={!isMobile}
@@ -200,6 +237,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }
           }}
         />
+        {voiceMode && isMobile ? (
+          <button
+            type="button"
+            className={clsx(styles.holdToTalk, voice.status === 'recording' && styles.holdToTalkActive)}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId)
+              void voice.start()
+            }}
+            onPointerUp={() => {
+              void voice.finish()
+              setVoiceMode(false)
+            }}
+            onPointerCancel={() => {
+              voice.cancel()
+              setVoiceMode(false)
+            }}
+          >
+            {t('holdToTalk')}
+          </button>
+        ) : null}
         {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
         <div className={styles.mirror} aria-hidden>
           {`${text}\n`}
@@ -235,27 +292,75 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </Tooltip>
         </div>
         <div className={styles.right}>
-          <VoiceButton
-            status={voice.status}
-            disabled={!voice.available}
-            seconds={voice.seconds}
-            onClick={() => {
-              if (
-                voice.status !== 'idle' ||
-                (!useChatStore.getState().importingHistory && ensureApiKey())
-              ) {
-                void voice.toggle()
-              }
-            }}
-          />
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
-            disabled={importingHistory}
-            onClick={() => ensureApiKey() && fileInputRef.current?.click()}
-          />
+          {isMobile && voiceMode ? (
+            <>
+              <button
+                type="button"
+                className={styles.voiceCtrl}
+                aria-label={t('close')}
+                onClick={() => {
+                  voice.cancel()
+                  setVoiceMode(false)
+                }}
+              >
+                <IconCloseOutline16 />
+              </button>
+              <button
+                type="button"
+                className={styles.voiceCtrl}
+                aria-label={t('voiceInput')}
+                onClick={() => {
+                  voice.cancel()
+                  setVoiceMode(false)
+                  requestAnimationFrame(() => textareaRef.current?.focus())
+                }}
+              >
+                <KeyboardIcon />
+              </button>
+            </>
+          ) : (
+            <>
+              {isMobile ? (
+                <button
+                  type="button"
+                  className={styles.plusButton}
+                  aria-label={t('uploadFile')}
+                  onClick={() => ensureApiKey() && setAttachmentSheetOpen(true)}
+                >
+                  <PlusIcon />
+                </button>
+              ) : null}
+              <VoiceButton
+                status={voice.status}
+                disabled={!voice.available}
+                seconds={voice.seconds}
+                onClick={() => {
+                  if (isMobile) {
+                    if (voice.status === 'idle' && ensureApiKey()) {
+                      setVoiceMode(true)
+                    }
+                    return
+                  }
+                  if (
+                    voice.status !== 'idle' ||
+                    (!useChatStore.getState().importingHistory && ensureApiKey())
+                  ) {
+                    void voice.toggle()
+                  }
+                }}
+              />
+              {!isMobile ? (
+                <IconButton
+                  size="m"
+                  tone="primary"
+                  icon={<IconPaperclipOutline16 />}
+                  tooltip={t('uploadFile')}
+                  disabled={importingHistory}
+                  onClick={() => ensureApiKey() && fileInputRef.current?.click()}
+                />
+              ) : null}
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -279,7 +384,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             >
               <IconStopFill16 />
             </button>
-          ) : (
+          ) : !voiceMode ? (
             <button
               type="button"
               className={clsx(styles.sendButton, !canSend && styles.disabled)}
@@ -289,9 +394,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             >
               <IconSendOutline16 />
             </button>
-          )}
+          ) : null}
         </div>
       </div>
+      <AttachmentSheet
+        open={attachmentSheetOpen}
+        onClose={() => setAttachmentSheetOpen(false)}
+        onPick={pickAttachment}
+      />
       {dragging ? <DragMask /> : null}
     </div>
   )

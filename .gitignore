@@ -10,6 +10,9 @@ build/
 !.env.example
 tmp/
 
+# 本地参考用的官方网页快照
+官方网页/
+
 # iOS: generated web assets copied from dist/ at build time
 ios/ChatDemo/www/*
 !ios/ChatDemo/www/.gitkeep

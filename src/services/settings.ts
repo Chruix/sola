@@ -39,6 +39,8 @@ type Settings = {
   ttsVoice: TtsVoice
   thinking: boolean
   search: boolean
+  /** 自动朗读：每次回答完成后自动用朗读音色朗读 */
+  autoRead: boolean
   siderCollapsed: boolean
 }
 
@@ -54,6 +56,7 @@ const KEYS = {
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
+  autoRead: 'chat-demo:auto-read',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
 
@@ -249,8 +252,9 @@ export const useSettings = create<Settings>(() => ({
   themePreference: initialThemePreference(),
   location: initialLocation(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === 'true',
-  search: read(KEYS.search) === 'true',
+  thinking: read(KEYS.thinking) === null ? true : read(KEYS.thinking) === 'true',
+  search: read(KEYS.search) === null ? true : read(KEYS.search) === 'true',
+  autoRead: read(KEYS.autoRead) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
 
@@ -388,6 +392,11 @@ export const setThinking = (thinking: boolean) => {
 export const setSearch = (search: boolean) => {
   write(KEYS.search, String(search))
   useSettings.setState({ search })
+}
+
+export const setAutoRead = (autoRead: boolean) => {
+  write(KEYS.autoRead, String(autoRead))
+  useSettings.setState({ autoRead })
 }
 
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
