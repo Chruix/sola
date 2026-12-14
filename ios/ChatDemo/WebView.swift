@@ -66,6 +66,33 @@ struct WebView: UIViewRepresentable {
         });
       }
 
+      function handleBlobDownload(href, filename) {
+        fetch(href)
+          .then(function (response) { return response.blob(); })
+          .then(function (blob) {
+            return blobToBase64(blob).then(function (base64) {
+              window.webkit.messageHandlers.appBridge.postMessage({
+                type: 'download',
+                filename: filename || 'download',
+                base64: base64
+              });
+            });
+          })
+          .catch(function () {});
+      }
+
+      // 聊天记录导出用的是未挂载到 DOM 的 <a download>，事件不会冒泡到 document，
+      // 因此同时拦截 HTMLAnchorElement.prototype.click。
+      var nativeClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        var href = this.href || '';
+        if (this.download && href.indexOf('blob:') === 0) {
+          handleBlobDownload(href, this.download);
+          return;
+        }
+        return nativeClick.apply(this, arguments);
+      };
+
       document.addEventListener('click', function (event) {
         var target = event.target;
         if (!(target instanceof Element)) return;
@@ -75,18 +102,7 @@ struct WebView: UIViewRepresentable {
         if (href.indexOf('blob:') !== 0) return;
         event.preventDefault();
         event.stopPropagation();
-        fetch(href)
-          .then(function (response) { return response.blob(); })
-          .then(function (blob) {
-            return blobToBase64(blob).then(function (base64) {
-              window.webkit.messageHandlers.appBridge.postMessage({
-                type: 'download',
-                filename: anchor.download || 'download',
-                base64: base64
-              });
-            });
-          })
-          .catch(function () {});
+        handleBlobDownload(href, anchor.download);
       }, true);
     })();
     """
