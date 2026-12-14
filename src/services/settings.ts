@@ -1,0 +1,396 @@
+import { create } from 'zustand'
+import { createId } from '../utils/id.js'
+import type { TtsVoice } from './api/speech.js'
+import { normalizeLocation, type UserLocation } from './location.js'
+
+export type Locale = 'zh-CN' | 'en-US'
+
+/** 主题偏好；默认跟随系统 */
+export type ThemePreference = 'light' | 'dark' | 'system'
+
+/** 构建期注入的默认 API 地址 */
+export const DEFAULT_API_ORIGIN = __API_ORIGIN__.replace(/\/+$/, '')
+
+/** 一套可切换的 API 配置：地址、Key 与可用模型；模型在输入框中切换 */
+export type ApiConfig = {
+  id: string
+  /** 设置里展示的名称 */
+  name: string
+  /** API 根地址，不含末尾斜杠；请求时在其后拼接接口路径 */
+  origin: string
+  apiKey: string
+  /** 该服务可用的模型 ID，至少一个 */
+  models: string[]
+  /** 当前选中的模型，始终属于 models */
+  model: string
+}
+
+/** 新建或编辑 API 时提交的内容 */
+export type ApiConfigInput = Omit<ApiConfig, 'id'>
+
+/** 本机设置，存 localStorage：API 配置、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
+type Settings = {
+  apiConfigs: ApiConfig[]
+  /** 当前使用的 API 配置 */
+  activeApiId: string
+  locale: Locale
+  themePreference: ThemePreference
+  location: UserLocation | null
+  ttsVoice: TtsVoice
+  thinking: boolean
+  search: boolean
+  siderCollapsed: boolean
+}
+
+const KEYS = {
+  /** 旧版单 API 设置，仅用于迁移 */
+  legacyApiKey: 'chat-demo:api-key',
+  legacyApiOrigin: 'chat-demo:api-origin',
+  apiConfigs: 'chat-demo:api-configs',
+  activeApiId: 'chat-demo:active-api-id',
+  locale: 'chat-demo:locale',
+  location: 'chat-demo:location',
+  themePreference: 'chat-demo:theme-preference',
+  ttsVoice: 'chat-demo:tts-voice',
+  thinking: 'chat-demo:thinking',
+  search: 'chat-demo:search',
+  siderCollapsed: 'chat-demo:sider-collapsed',
+} as const
+
+/** 新建 API 与默认配置使用的常用模型 */
+export const DEFAULT_API_MODELS: readonly string[] = ['deepseek-flash', 'deepseek-v4-pro']
+
+const read = (key: string) => {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+const write = (key: string, value: string | null) => {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key)
+    } else {
+      localStorage.setItem(key, value)
+    }
+  } catch {
+    // 存储不可用时只在内存中生效
+  }
+}
+
+/**
+ * 解析 API 地址：空输入表示使用默认地址，origin 为 null；只保留协议、主机与路径，
+ * 去掉末尾斜杠；非法地址（非 http(s)、带参数、锚点或账号密码）返回 ok: false。
+ */
+export const parseApiOrigin = (
+  input: string
+): { ok: true; origin: string | null } | { ok: false } => {
+  const value = input.trim()
+  if (!value) {
+    return { ok: true, origin: null }
+  }
+  try {
+    const url = new URL(value)
+    if (
+      (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    ) {
+      return { ok: false }
+    }
+    const path = url.pathname.replace(/\/+$/, '')
+    const origin = `${url.origin}${path === '/' ? '' : path}`
+    return { ok: true, origin: origin === DEFAULT_API_ORIGIN ? null : origin }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/** 去掉空项、首尾空白并去重；模型 ID 区分大小写 */
+const normalizeModels = (models: unknown): string[] => {
+  if (!Array.isArray(models)) {
+    return []
+  }
+  return [
+    ...new Set(
+      models
+        .filter((model): model is string => typeof model === 'string')
+        .map((model) => model.trim())
+        .filter(Boolean)
+    ),
+  ]
+}
+
+const normalizeOrigin = (value: unknown): string => {
+  const parsed = parseApiOrigin(typeof value === 'string' ? value : '')
+  return parsed.ok ? (parsed.origin ?? DEFAULT_API_ORIGIN) : DEFAULT_API_ORIGIN
+}
+
+/** 校验并规范化一套配置；名称或模型缺失时视为无效 */
+const normalizeApiConfig = (value: unknown): ApiConfig | null => {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const record = value as Record<string, unknown>
+  const name = typeof record.name === 'string' ? record.name.trim() : ''
+  const models = normalizeModels(record.models)
+  if (!name || models.length === 0) {
+    return null
+  }
+  const model =
+    typeof record.model === 'string' && models.includes(record.model)
+      ? record.model
+      : models[0]
+  return {
+    id: typeof record.id === 'string' && record.id ? record.id : createId(),
+    name,
+    origin: normalizeOrigin(record.origin),
+    apiKey: typeof record.apiKey === 'string' ? record.apiKey.trim() : '',
+    models,
+    model,
+  }
+}
+
+/** 首次使用时的默认配置；沿用旧版单 API 设置里已保存的地址与 Key */
+const createDefaultApiConfig = (): ApiConfig => {
+  const legacyOrigin = read(KEYS.legacyApiOrigin)
+  return {
+    id: 'default',
+    name: 'DeepSeek',
+    origin: normalizeOrigin(legacyOrigin),
+    apiKey: read(KEYS.legacyApiKey) ?? '',
+    models: [...DEFAULT_API_MODELS],
+    model: DEFAULT_API_MODELS[0],
+  }
+}
+
+/** 读取已保存的多 API 配置；没有或全部无效时回退到默认配置 */
+const initialApiConfigs = (): ApiConfig[] => {
+  const raw = read(KEYS.apiConfigs)
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        const seen = new Set<string>()
+        const configs = parsed
+          .map(normalizeApiConfig)
+          .filter((config): config is ApiConfig => {
+            if (!config || seen.has(config.id)) {
+              return false
+            }
+            seen.add(config.id)
+            return true
+          })
+        if (configs.length > 0) {
+          return configs
+        }
+      }
+    } catch {
+      // 配置损坏时回退到默认配置
+    }
+  }
+  return [createDefaultApiConfig()]
+}
+
+const initialConfigs = initialApiConfigs()
+
+const initialActiveApiId = (): string => {
+  const saved = read(KEYS.activeApiId)
+  return initialConfigs.some((config) => config.id === saved)
+    ? (saved as string)
+    : initialConfigs[0].id
+}
+
+/** 位置选择模式跟随浏览器语言，与应用内选择的界面语言无关。 */
+export const isChineseBrowser = (): boolean =>
+  (typeof navigator === 'undefined' ? 'zh' : navigator.language).toLowerCase().startsWith('zh')
+
+const initialLocale = (): Locale => {
+  const saved = read(KEYS.locale)
+  if (saved === 'zh-CN' || saved === 'en-US') {
+    return saved
+  }
+  return isChineseBrowser() ? 'zh-CN' : 'en-US'
+}
+
+const initialLocation = (): UserLocation | null => {
+  try {
+    const location = normalizeLocation(JSON.parse(read(KEYS.location) ?? 'null'))
+    if (!location) {
+      return null
+    }
+    return isChineseBrowser()
+      ? location.region === 'CN' && location.province
+        ? location
+        : null
+      : { region: location.region }
+  } catch {
+    return null
+  }
+}
+
+/** 未保存过时跟随系统 */
+const initialThemePreference = (): ThemePreference => {
+  const saved = read(KEYS.themePreference)
+  return saved === 'light' || saved === 'dark' ? saved : 'system'
+}
+
+/** 未保存过时使用服务端默认音色 stella（海星） */
+const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
+
+export const useSettings = create<Settings>(() => ({
+  apiConfigs: initialConfigs,
+  activeApiId: initialActiveApiId(),
+  locale: initialLocale(),
+  themePreference: initialThemePreference(),
+  location: initialLocation(),
+  ttsVoice: initialTtsVoice(),
+  thinking: read(KEYS.thinking) === 'true',
+  search: read(KEYS.search) === 'true',
+  siderCollapsed: read(KEYS.siderCollapsed) === 'true',
+}))
+
+const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
+  write(KEYS.apiConfigs, JSON.stringify(apiConfigs))
+  if (activeApiId !== undefined) {
+    write(KEYS.activeApiId, activeApiId)
+    useSettings.setState({ apiConfigs, activeApiId })
+  } else {
+    useSettings.setState({ apiConfigs })
+  }
+}
+
+/** 当前生效的 API 配置 */
+export const getActiveApiConfig = (): ApiConfig => {
+  const { apiConfigs, activeApiId } = useSettings.getState()
+  return apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
+}
+
+/** 当前生效的 API 地址；请求时读取，设置中切换后立即对后续请求生效 */
+export const getApiOrigin = (): string => getActiveApiConfig().origin
+
+/** 当前生效的 API Key */
+export const getActiveApiKey = (): string => getActiveApiConfig().apiKey
+
+/** 当前生效的模型 */
+export const getActiveModel = (): string => getActiveApiConfig().model
+
+/** 切换使用的 API 配置，沿用该配置上次选择的模型 */
+export const setActiveApi = (id: string) => {
+  const { apiConfigs, activeApiId } = useSettings.getState()
+  if (id === activeApiId || !apiConfigs.some((config) => config.id === id)) {
+    return
+  }
+  write(KEYS.activeApiId, id)
+  useSettings.setState({ activeApiId: id })
+}
+
+/** 选择某个配置下的模型；同时切换到该配置，供输入框的模型菜单使用 */
+export const selectModel = (configId: string, model: string) => {
+  const { apiConfigs } = useSettings.getState()
+  const config = apiConfigs.find((item) => item.id === configId)
+  if (!config || !config.models.includes(model)) {
+    return
+  }
+  if (config.id === useSettings.getState().activeApiId && config.model === model) {
+    return
+  }
+  commitApiConfigs(
+    apiConfigs.map((item) => (item.id === configId ? { ...item, model } : item)),
+    configId
+  )
+}
+
+/** 新增 API 配置；是否切换为当前使用由调用方决定 */
+export const addApiConfig = (input: ApiConfigInput): ApiConfig => {
+  const models = normalizeModels(input.models)
+  if (models.length === 0) {
+    throw new Error('API config requires at least one model')
+  }
+  const config: ApiConfig = {
+    ...input,
+    id: createId(),
+    origin: normalizeOrigin(input.origin),
+    apiKey: input.apiKey.trim(),
+    models,
+    model: models.includes(input.model) ? input.model : models[0],
+  }
+  commitApiConfigs([...useSettings.getState().apiConfigs, config])
+  return config
+}
+
+/** 更新 API 配置；模型列表变化后自动修正当前模型 */
+export const updateApiConfig = (id: string, input: ApiConfigInput) => {
+  const { apiConfigs } = useSettings.getState()
+  if (!apiConfigs.some((config) => config.id === id)) {
+    return
+  }
+  const models = normalizeModels(input.models)
+  if (models.length === 0) {
+    return
+  }
+  commitApiConfigs(
+    apiConfigs.map((config) =>
+      config.id === id
+        ? {
+            ...config,
+            name: input.name.trim(),
+            origin: normalizeOrigin(input.origin),
+            apiKey: input.apiKey.trim(),
+            models,
+            model: models.includes(input.model) ? input.model : models[0],
+          }
+        : config
+    )
+  )
+}
+
+/** 删除 API 配置；至少保留一套，删除当前配置时切换到第一套剩余配置 */
+export const deleteApiConfig = (id: string) => {
+  const { apiConfigs, activeApiId } = useSettings.getState()
+  if (apiConfigs.length <= 1 || !apiConfigs.some((config) => config.id === id)) {
+    return
+  }
+  const next = apiConfigs.filter((config) => config.id !== id)
+  commitApiConfigs(next, activeApiId === id ? next[0].id : activeApiId)
+}
+
+export const setLocale = (locale: Locale) => {
+  write(KEYS.locale, locale)
+  useSettings.setState({ locale })
+}
+
+export const setLocation = (value: UserLocation | null) => {
+  const location = normalizeLocation(value)
+  write(KEYS.location, location ? JSON.stringify(location) : null)
+  useSettings.setState({ location })
+}
+
+export const setThemePreference = (themePreference: ThemePreference) => {
+  write(KEYS.themePreference, themePreference)
+  useSettings.setState({ themePreference })
+}
+
+export const setTtsVoice = (ttsVoice: TtsVoice) => {
+  write(KEYS.ttsVoice, ttsVoice)
+  useSettings.setState({ ttsVoice })
+}
+
+export const setThinking = (thinking: boolean) => {
+  write(KEYS.thinking, String(thinking))
+  useSettings.setState({ thinking })
+}
+
+export const setSearch = (search: boolean) => {
+  write(KEYS.search, String(search))
+  useSettings.setState({ search })
+}
+
+export const setSiderCollapsed = (siderCollapsed: boolean) => {
+  write(KEYS.siderCollapsed, String(siderCollapsed))
+  useSettings.setState({ siderCollapsed })
+}
