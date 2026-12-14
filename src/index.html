@@ -4,7 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
-    <title>DeepSeek - 探索未至之境</title>
+    <meta name="description" content="Chat Demo 是本地优先的多模型 AI 客户端：支持自定义 API、模型切换、流式对话与 Markdown 渲染。" />
+    <title>Chat Demo · 多模型 AI 客户端</title>
+    <script>
+      // 首屏主题预加载：在任何样式表/脚本执行前读取主题偏好，避免深色模式首帧白屏。
+      (function () {
+        try {
+          var pref = localStorage.getItem('chat-demo:theme-preference')
+          var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+          document.documentElement.style.backgroundColor = dark ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)'
+          document.documentElement.dataset.themeBoot = dark ? 'dark' : 'light'
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)')
+        } catch (e) {}
+      })()
+    </script>
+    <style>
+      html[data-theme-boot='dark'] body { background-color: rgb(21, 21, 23); }
+      html[data-theme-boot='light'] body { background-color: rgb(255, 255, 255); }
+    </style>
   </head>
   <body>
     <div id="root"></div>

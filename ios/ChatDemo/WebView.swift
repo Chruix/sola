@@ -319,6 +319,11 @@ final class Coordinator: NSObject,
         }
 
         switch type {
+        case "theme":
+            if let theme = body["theme"] as? String {
+                let style: UIUserInterfaceStyle = theme == "dark" ? .dark : .light
+                webView?.window?.overrideUserInterfaceStyle = style
+            }
         case "download":
             guard let filename = body["filename"] as? String,
                   let base64 = body["base64"] as? String,

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { getActiveApiConfig, getActiveApiKey } from '../../services/settings.js'
 
 /** 设置弹窗的分组：通用设置 / API 管理 / 数据管理 */
-export type SettingsSection = 'general' | 'api' | 'data'
+export type SettingsSection = 'general' | 'api' | 'data' | 'about'
 
 /** 设置弹窗：侧边栏底部、没有 API Key 时的操作与 401 提示都可以打开；section 为打开时选中的分组 */
 export const useSettingsDialog = create(() => ({

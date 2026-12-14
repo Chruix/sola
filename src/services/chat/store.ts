@@ -11,7 +11,7 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -41,15 +41,15 @@ import {
 } from './types.js'
 
 /** 所有生成请求统一携带的助手身份说明 */
-const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
+const SYSTEM_PROMPT = '你是 Chat Demo，一个乐于助人的 AI 助手。'
 
-/** 自定义系统提示词优先；未填写时 DeepSeek 原生协议沿用官方提示词，其他协议不默认带身份说明 */
+/** 自定义系统提示词优先；未填写时使用 Chat Demo 的默认提示词 */
 const effectiveSystemPrompt = () => {
   const custom = useSettings.getState().systemPrompt.trim()
   if (custom) {
     return custom
   }
-  return getActiveApiConfig().protocol === 'deepseek' ? SYSTEM_PROMPT : ''
+  return SYSTEM_PROMPT
 }
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5

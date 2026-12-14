@@ -1,0 +1,68 @@
+name: iOS Simulator Matrix
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-matrix
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm ios:sync
+      - name: Build for Simulator
+        run: |
+          xcodebuild build -project ios/ChatDemo.xcodeproj -scheme ChatDemo -configuration Debug \
+            -sdk iphonesimulator -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      - name: Run simulator device x appearance matrix
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/ios
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" -print -quit)
+          echo "APP_PATH=$APP_PATH"
+          NAMES=("iPhone 16 Pro" "iPhone 16" "iPhone SE (3rd generation)")
+          for name in "${NAMES[@]}"; do
+            UDID=$(xcrun simctl list devices available | grep -F "$name (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/' || true)
+            if [ -z "$UDID" ]; then echo "skip missing device: $name"; continue; fi
+            echo "device $name -> $UDID"
+            xcrun simctl boot "$UDID" || true
+            xcrun simctl bootstatus "$UDID" -b
+            xcrun simctl install "$UDID" "$APP_PATH"
+            for appearance in light dark; do
+              xcrun simctl ui "$UDID" appearance "$appearance"
+              xcrun simctl launch "$UDID" com.chruix.chatdemo
+              sleep 6
+              safe=$(echo "$name" | tr ' ()' '___')
+              xcrun simctl io "$UDID" screenshot "artifacts/ios/ios-${safe}-${appearance}.png"
+              xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "ChatDemo"' > "artifacts/ios/ios-${safe}-${appearance}.log" || true
+              xcrun simctl terminate "$UDID" com.chruix.chatdemo || true
+            done
+            xcrun simctl shutdown "$UDID" || true
+          done
+          ls -l artifacts/ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-matrix
+          path: artifacts/ios
+          if-no-files-found: warn
+          retention-days: 30

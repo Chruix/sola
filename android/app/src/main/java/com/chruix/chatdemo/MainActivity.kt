@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
@@ -17,12 +18,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * DeepSeek Chat Demo 的 Android 封装：
+ * Chat Demo 的 Android 封装：
  * - WebViewAssetLoader 用 https://appassets.androidplatform.net 提供稳定 origin（localStorage / IndexedDB 正常）；
  * - DOM storage、JavaScript、混合内容（本地模型 http://localhost）与文件选择器；
  * - 页面由 scripts/sync-android.mjs 在构建时从 dist/ 同步到 assets/www。
@@ -86,6 +88,7 @@ class MainActivity : Activity() {
         }
 
         webView.addJavascriptInterface(SecureBridge(securePrefs), "chatDemoSecure")
+        webView.addJavascriptInterface(ThemeBridge(this), "chatDemoTheme")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
                 if (message == null) return false
@@ -168,5 +171,19 @@ private class SecureBridge(private val prefs: SharedPreferences) {
     @JavascriptInterface
     fun set(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
+    }
+}
+
+/** JS bridge：网页主题切换时同步 Android 状态栏/导航栏图标明暗，避免深色背景上的深色图标。 */
+private class ThemeBridge(private val activity: MainActivity) {
+    @JavascriptInterface
+    fun setTheme(dark: Boolean) {
+        activity.runOnUiThread {
+            val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+            activity.window.statusBarColor = Color.TRANSPARENT
+            activity.window.navigationBarColor = Color.TRANSPARENT
+        }
     }
 }

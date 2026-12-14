@@ -35,6 +35,7 @@ import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiSettings } from './ApiSettings.js'
+import { AboutSettings } from './AboutSettings.js'
 import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
 import { MobileSettingsSheet } from './MobileSettingsSheet.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
@@ -55,13 +56,14 @@ export const SettingsDialog = () => {
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
+  { value: 'api', label: 'settingDialogAsideApiOptionLabel', icon: <IconLinkOutline16 /> },
   {
     value: 'general',
     label: 'settingDialogAsideGeneralOptionLabel',
     icon: <IconSettingsOutline16 />,
   },
-  { value: 'api', label: 'settingDialogAsideApiOptionLabel', icon: <IconLinkOutline16 /> },
   { value: 'data', label: 'settingDialogAsideDataOptionLabel', icon: <IconDataOutline16 /> },
+  { value: 'about', label: 'settingsAboutGroup', icon: <IconSettingsOutline16 /> },
 ]
 
 const SettingsContent = ({
@@ -116,6 +118,8 @@ const SettingsContent = ({
             </>
           ) : section === 'api' ? (
             <ApiSettings />
+          ) : section === 'about' ? (
+            <AboutSettings />
           ) : (
             <>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />

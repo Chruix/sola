@@ -13,7 +13,9 @@
     "lint": "oxlint src rspack.config.ts",
     "format": "oxfmt --write .",
     "test": "node --import tsx --test src/services/api/__tests__/*.test.ts",
-    "android:sync": "node scripts/sync-android.mjs"
+    "android:sync": "node scripts/sync-android.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
     "@types/katex": "^0.16.5",
@@ -39,6 +41,7 @@
     "zustand": "4.4.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@rspack/cli": "2.0.2",
     "@rspack/core": "2.0.2",
     "@rspack/dev-server": "2.0.1",

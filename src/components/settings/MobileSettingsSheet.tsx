@@ -15,7 +15,6 @@ import {
   NativeIconic_chevron_right_outline_20_small,
   NativeIconic_close_outline_24,
   NativeIconic_data_regular,
-  NativeIconic_exit_out_regular,
   NativeIconic_globe_language_regular,
   NativeIconic_help_outline,
   NativeIconic_info_outline,
@@ -32,7 +31,7 @@ import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
-type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal'
+type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help'
 
 // 所有图标均取自官方 App（DeepSeek 2.10.1）的矢量资源，按原尺寸绘制。
 const Chevron = ({ expand = false }: { expand?: boolean }) =>
@@ -52,7 +51,6 @@ const SpeakerIcon = () => <NativeIconic_play_media_outline_20 />
 const InfoIcon = () => <NativeIconic_info_outline />
 const TermsIcon = () => <NativeIconic_list_pen_regular />
 const HelpIcon = () => <NativeIconic_help_outline />
-const LogoutIcon = () => <NativeIconic_exit_out_regular />
 
 const Row = ({
   icon,
@@ -105,6 +103,12 @@ export const MobileSettingsSheet = () => {
         return t('settingsFontSize')
       case 'personal':
         return t('settingsPersonalization')
+      case 'terms':
+        return t('settingsTerms')
+      case 'privacy':
+        return t('settingsPrivacy')
+      case 'help':
+        return t('settingsHelpFeedback')
       default:
         return t('settings')
     }
@@ -174,14 +178,14 @@ export const MobileSettingsSheet = () => {
             </div>
             <div className={styles.groupLabel}>{t('settingsAboutGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<InfoIcon />} label={t('settingsCheckUpdate')} value="0.1.4" onClick={() => showToast({ key: 'settingsUpToDate' })} />
-              <Row icon={<TermsIcon />} label={t('settingsTerms')} onClick={() => window.open('https://www.deepseek.com', '_blank', 'noopener')} />
-              <Row icon={<HelpIcon />} label={t('settingsHelpFeedback')} onClick={() => window.open('https://github.com/deepseek-ai/chat-demo', '_blank', 'noopener')} />
-              <Row icon={<LogoutIcon />} label={t('settingsLogout')} onClick={() => showToast({ key: 'settingsLocalOnly' })} />
+              <Row icon={<InfoIcon />} label={t('settingsCheckUpdate')} value={document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? '0.1.4'} onClick={() => window.open('https://github.com/Chruix/chat-demo-ios/releases', '_blank', 'noopener')} />
+              <Row icon={<TermsIcon />} label={t('settingsTerms')} onClick={() => setPage('terms')} />
+              <Row icon={<TermsIcon />} label={t('settingsPrivacy')} onClick={() => setPage('privacy')} />
+              <Row icon={<HelpIcon />} label={t('settingsHelpFeedback')} onClick={() => setPage('help')} />
             </div>
             <div className={styles.footer}>
-              <div>浙ICP备 2023025841号-3A</div>
-              <div>内容由 AI 生成，请仔细甄别，并合法使用</div>
+              <div>{t('settingsFooterTagline')}</div>
+              <div>{t('contentCaveat')}</div>
             </div>
           </div>
         ) : null}
@@ -256,6 +260,9 @@ export const MobileSettingsSheet = () => {
 
         {page === 'font' ? <div className={styles.pageContent}><FontSizeSetting /></div> : null}
         {page === 'personal' ? <div className={styles.pageContent}><PersonalizationSettings /></div> : null}
+        {page === 'terms' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsTermsContent')}</div></div> : null}
+        {page === 'privacy' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsPrivacyContent')}</div></div> : null}
+        {page === 'help' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsHelpContent')}</div></div> : null}
       </div>
     </div>
   )

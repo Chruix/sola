@@ -16,6 +16,15 @@
   padding: 0 32px 64px;
 }
 
+.brandLine {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .greeting {
   display: flex;
   align-items: center;

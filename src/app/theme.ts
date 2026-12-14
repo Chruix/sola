@@ -29,6 +29,19 @@ const syncPageBackground = () => {
 }
 
 /** 同步页面主题、根画布背景和支持 theme-color 的浏览器栏。 */
+const notifyNativeTheme = (theme: Theme) => {
+  try {
+    const scope = window as unknown as {
+      chatDemoTheme?: { setTheme?: (value: string) => void }
+      webkit?: { messageHandlers?: { appBridge?: { postMessage: (value: unknown) => void } } }
+    }
+    scope.chatDemoTheme?.setTheme?.(theme)
+    scope.webkit?.messageHandlers?.appBridge?.postMessage({ type: 'theme', theme })
+  } catch {
+    // 普通浏览器没有原生主题桥
+  }
+}
+
 const applyTheme = (theme: Theme) => {
   const body = document.body
   // 主题切换帧禁用过渡，使页面颜色同步更新
@@ -45,6 +58,7 @@ const applyTheme = (theme: Theme) => {
   if (document.readyState === 'complete') {
     syncPageBackground()
   }
+  notifyNativeTheme(theme)
   setTimeout(() => {
     body.classList.remove('change-theme')
   }, 0)

@@ -63,3 +63,17 @@
 - `7120682` iOS SwiftUI+WKWebView 封装与 IPA workflow；`3ce8502` iOS blob 下载修复；`e888e50` 模拟器 smoke workflow。Release v0.1.4-ios.1。
 - `38c5435` 移动端官方体验对齐（附件面板、语音、搜索、设置页）；`d5ba83a` 修复设置分组；`8f4f680` 官方 App 名/图标；`fb5ab1b` 官方 native 图标 159 个 + Lottie 5 个 + 像素校准（v0.1.4-ios.3，SHA256 7D26...C090，源码 fb5ab1b）。
 - 上游 deepseek-ai/chat-demo 至 2026-12-14 停在 v0.1.4 cdf9617，无更新。
+
+## 2026-12-14 22:35（安全存储补齐）
+
+- iOS Keychain + Android EncryptedSharedPreferences 桥（见 ARCHITECTURE §7）。
+- Build iOS IPA #49309114046 success；Build Android APK #49309113808 success（源码 ff0f7f99）。
+- Release v0.1.4-mobile.2：build/ios-round5/ChatDemo.ipa 2,154,315 B SHA256 1139...2905；build/android-apk-round2/app-debug.apk 4,332,638 B SHA256 AE4E...211E。
+- 仍限制：Web 端 Key 仍 localStorage（浏览器无法用系统安全存储）；Android 封装为 WebView 方案。
+- iOS Simulator Smoke Test #49309985880：success（最新 main，启动/截图）。
+
+## 2026-12-15 凌晨（工程质量审查与移动端测试）
+
+- 深色模式修复：移动端 Sider/ConversationSearch/AttachmentSheet 硬编码浅色→语义变量；index.html theme-boot 首屏防白闪；theme.ts 原生主题桥（Android WindowCompat / iOS overrideUserInterfaceStyle）。
+- 去品牌化：appName Chat Demo，title/description，删 WhaleLogo/DeepSeekWordmark，换 AppIcon + Android 图标，改 iOS/Android 显示名，删 ICP/官方链接/退出登录，新增应用内服务协议/隐私说明/使用帮助/开源许可，重排设置 IA（模型与 API 优先），默认提示词改中性 Chat Demo。
+- 测试：新增 Playwright 3 projects × 8 tests = 24/24 pass；docs/qa/screenshots；docs/QA_REPORT.md、docs/DEVICE_MATRIX.md；新增 workflows web-e2e.yml / ios-simulator-matrix.yml / android-emulator-test.yml。

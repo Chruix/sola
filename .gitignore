@@ -21,3 +21,7 @@ android/app/src/main/assets/www/*
 !android/app/src/main/assets/www/.gitkeep
 android/.gradle/
 android/app/build/
+
+.dsh-meow/
+scripts/magpie-proxy.mjs
+start.cmd

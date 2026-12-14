@@ -4,8 +4,8 @@
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  background: #fff;
-  color: #0f0f0f;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
   animation: conversation-search-in 0.24s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
 
@@ -37,7 +37,7 @@
   border: none;
   border-radius: 50%;
   background: transparent;
-  color: #0f0f0f;
+  color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }
 
@@ -55,9 +55,9 @@
   height: 48px;
   box-sizing: border-box;
   padding: 0 12px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 24px;
-  background: #fff;
+  background: var(--dsw-alias-bg-base);
   box-shadow:
     0 1px 2px rgba(0, 0, 0, 0.02),
     inset 0 1px 2px rgba(0, 0, 0, 0.02);
@@ -69,7 +69,7 @@
   align-items: center;
   justify-content: center;
   margin-right: 8px;
-  color: #8a8a8a;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .searchIcon svg {
@@ -85,15 +85,15 @@
   border: none;
   outline: none;
   background: transparent;
-  color: #0f0f0f;
+  color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 18px;
   line-height: 24px;
-  caret-color: #3964fe;
+  caret-color: var(--dsw-alias-brand-text);
 }
 
 .input::placeholder {
-  color: #868686;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .clear {
@@ -107,7 +107,7 @@
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: #b5b5b5;
+  background: var(--dsw-alias-border-l3);
   color: #fff;
   cursor: pointer;
 }
@@ -133,7 +133,7 @@
 .hint {
   padding: 40px 16px;
   text-align: center;
-  color: #868686;
+  color: var(--dsw-alias-label-tertiary);
   font-size: 15px;
 }
 
@@ -147,7 +147,7 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: #0f0f0f;
+  color: var(--dsw-alias-label-primary);
   text-align: left;
   font: inherit;
   cursor: pointer;
@@ -166,10 +166,10 @@
   width: 44px;
   height: 44px;
   box-sizing: border-box;
-  border: 1px solid #e2e2e2;
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 50%;
-  background: #fff;
-  color: #74777c;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .resultIcon svg {
@@ -203,12 +203,12 @@
   font-size: 18px;
   line-height: 25px;
   font-weight: 400;
-  color: #0f0f0f;
+  color: var(--dsw-alias-label-primary);
 }
 
 .resultDate {
   flex-shrink: 0;
-  color: #b1b1b1;
+  color: var(--dsw-alias-label-tertiary);
   font-size: 13px;
   line-height: 20px;
   font-weight: 400;
@@ -219,7 +219,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: #868686;
+  color: var(--dsw-alias-label-tertiary);
   font-size: 15px;
   line-height: 20px;
 }

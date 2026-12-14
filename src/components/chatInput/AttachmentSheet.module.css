@@ -16,7 +16,7 @@
   height: 100%;
   padding: 24px 20px calc(28px + var(--safe-bottom));
   border-radius: 24px 24px 0 0;
-  background: #f8f8f8;
+  background: var(--dsw-alias-bg-layer-2);
   pointer-events: auto;
   animation: attachment-sheet-in 0.32s cubic-bezier(0.32, 0.72, 0, 1) both;
 }
@@ -83,7 +83,7 @@
   box-sizing: border-box;
   width: 22px;
   height: 22px;
-  border: 3px solid #fff;
+  border: 3px solid var(--dsw-alias-bg-base);
   border-radius: 50%;
   background: #747474;
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.16);
@@ -106,9 +106,9 @@
   box-sizing: border-box;
   height: 84px;
   padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 24px;
-  background: #fff;
+  background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 17px;
@@ -120,7 +120,7 @@
 }
 
 .option:active {
-  background: #f4f4f4;
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .optionIcon {
