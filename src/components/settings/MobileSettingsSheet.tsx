@@ -9,7 +9,7 @@ import {
   type ThemePreference,
 } from '../../services/settings.js'
 import { IconDataOutline16 } from '../base/icons.js'
-import { closeSettings } from './settingsDialogState.js'
+import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
@@ -113,7 +113,10 @@ const Row = ({
 
 export const MobileSettingsSheet = () => {
   const t = useTranslate()
-  const [page, setPage] = useState<Page>('root')
+  const requestedSection = useSettingsDialog((state) => state.section)
+  const [page, setPage] = useState<Page>(() =>
+    requestedSection === 'api' ? 'api' : requestedSection === 'data' ? 'data' : 'root'
+  )
   const themePreference = useSettings((state) => state.themePreference)
   const locale = useSettings((state) => state.locale)
   const ttsVoice = useSettings((state) => state.ttsVoice)
