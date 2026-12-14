@@ -83,3 +83,5 @@
 - App.swift: SwiftUI NativeTopBar + NativeBridgeModel + LiquidGlassTopBar（iOS26 GlassEffectContainer/glassEffect/buttonStyle 原生） + LegacyTopBar(ultraThinMaterial)；SF Symbols 图标；accessibilityLabel。
 - Web 端：nativeBridge.ts（双向 JS bridge、nativeState 上送）；MobileHeader 在 nativeShell 下隐藏；--safe-top 加 native-top-extra 52px；WebView.swift bridgeScript 打 nativeShell 标记并接 nativeState。
 - Workflows: build-ios-ipa.yml / ios-simulator-matrix.yml 改 macos-26 + iPhone17 系列。
+
+- iOS 26 Liquid Glass 验证：Build iOS IPA #49350208343 success；iOS Simulator Matrix #49350208487 success（iPhone17 Pro/17/17e × light/dark，6截图+日志）；详见 docs/IOS_NATIVE.md。
