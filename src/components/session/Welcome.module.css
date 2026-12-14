@@ -62,6 +62,10 @@
 }
 
 @media not all and (min-width: 768px) {
+  .brandLine {
+    display: none;
+  }
+
   .container {
     flex-direction: column;
   }
