@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   matrix:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +28,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm ios:sync
+      - name: Select Xcode 26
+        run: sudo xcode-select -s /Applications/Xcode_26.6.app
+
       - name: Build for Simulator
         run: |
           xcodebuild build -project ios/ChatDemo.xcodeproj -scheme ChatDemo -configuration Debug \
@@ -39,7 +42,7 @@ jobs:
           mkdir -p artifacts/ios
           APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name "*.app" -print -quit)
           echo "APP_PATH=$APP_PATH"
-          NAMES=("iPhone 16 Pro" "iPhone 16" "iPhone SE (3rd generation)")
+          NAMES=("iPhone 17 Pro" "iPhone 17" "iPhone 17e")
           for name in "${NAMES[@]}"; do
             UDID=$(xcrun simctl list devices available | grep -F "$name (" | head -1 | sed -E 's/.*\(([0-9A-F-]+)\).*/\1/' || true)
             if [ -z "$UDID" ]; then echo "skip missing device: $name"; continue; fi
