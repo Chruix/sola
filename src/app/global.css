@@ -1,7 +1,8 @@
 :root {
   --message-list-max-width: 840px;
   --message-list-padding-horizontal: 44px;
-  --safe-top: env(safe-area-inset-top, 0px);
+  --native-top-extra: 0px;
+  --safe-top: calc(env(safe-area-inset-top, 0px) + var(--native-top-extra));
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -110,4 +111,8 @@ body[data-chat-font-size='xlarge'] {
   --dsw-font-markdown-code: 16px/24px var(--ds-font-family-code);
   --dsw-font-markdown-code-block: 15px/24px var(--ds-font-family-code);
   --ds-font-size-m: 16px;
+}
+/* iOS 原生壳：SwiftUI 顶栏占约 52px，Web 的 HTML 顶栏隐藏，安全区变量加上这段高度。 */
+html[data-native-shell='ios'] {
+  --native-top-extra: 52px;
 }

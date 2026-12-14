@@ -96,3 +96,12 @@ ChatInput → sendMessage() → store.streamReply()
 - Android WebView：`MainActivity` addJavascriptInterface `chatDemoSecure`（`@JavascriptInterface get/set`），底层 EncryptedSharedPreferences（Android Keystore AES256-GCM + AES256-SIV）。
 - `settings.ts`：`getSecureStorageBridge()` 探测两个桥；存在时 `persistApiConfigs` 只把脱敏配置（apiKey 为空）写 localStorage，真实 Key 走桥；首次启动把旧 localStorage 明文 Key 迁入安全存储并覆盖为脱敏。无桥环境完全回退原 localStorage 行为。
 - 未加密备份注意事项：iOS 已设置 ThisDeviceOnly；Android allowBackup=true 但 EncryptedSharedPreferences 的 key 不出 Keystore。
+
+## 8. iOS 26 原生顶栏（Liquid Glass）
+
+- App.swift: ContentView 用 ZStack 在 WKWebView 上方叠 NativeTopBar；NativeBridgeModel (ObservableObject) 保存 autoRead/sidebarOpen/title/nativeReady 并调用 webView.evaluateJavaScript 的 window.__chatDemoNativeBridge。
+- iOS 26+: LiquidGlassTopBar 使用 GlassEffectContainer + .glassEffect(.regular.interactive(), in: .circle) 的 SwiftUI 原生玻璃按钮，SF Symbols（line.3.horizontal/xmark, speaker.wave.2.fill/speaker.slash.fill, square.and.pencil）；无 CSS 模糊/渐变/透明度冒充。
+- iOS < 26: LegacyTopBar 降级系统 .ultraThinMaterial + 0.5pt 描边（非 Liquid Glass）；所有系统辅助功能标签 accessibilityLabel 均有。
+- JS bridge: src/services/nativeBridge.ts 在 document.documentElement.dataset.nativeShell == 'ios' 时注册 window.__chatDemoNativeBridge.{toggleSidebar,toggleAutoRead,newChat,getState} 并向 webkit.messageHandlers.appBridge 发 nativeState；App.tsx 调 useNativeBridge；MobileHeader.tsx 在 nativeShell 下 return null；global.css 给 --safe-top 加 --native-top-extra:52px。
+- WebView.swift bridgeScript 在 documentStart 设 dataset.nativeShell='ios'；Coordinator 处理 nativeState 更新 model；WebView UIViewRepresentable 接 NativeBridgeModel。
+- 工作流：build-ios-ipa.yml / ios-simulator-matrix.yml 用 macos-26（Xcode 26.6 默认，iOS 26 SDK）与 iPhone 17 Pro / iPhone 17 / iPhone 17e Simulator；旧的 iOS<26 fallback 仍由同一工程部署目标 iOS16 编译。

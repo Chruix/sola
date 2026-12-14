@@ -77,3 +77,9 @@
 - 深色模式修复：移动端 Sider/ConversationSearch/AttachmentSheet 硬编码浅色→语义变量；index.html theme-boot 首屏防白闪；theme.ts 原生主题桥（Android WindowCompat / iOS overrideUserInterfaceStyle）。
 - 去品牌化：appName Chat Demo，title/description，删 WhaleLogo/DeepSeekWordmark，换 AppIcon + Android 图标，改 iOS/Android 显示名，删 ICP/官方链接/退出登录，新增应用内服务协议/隐私说明/使用帮助/开源许可，重排设置 IA（模型与 API 优先），默认提示词改中性 Chat Demo。
 - 测试：新增 Playwright 3 projects × 8 tests = 24/24 pass；docs/qa/screenshots；docs/QA_REPORT.md、docs/DEVICE_MATRIX.md；新增 workflows web-e2e.yml / ios-simulator-matrix.yml / android-emulator-test.yml。
+
+## 2026-12-15 01:20（iOS 26 原生 Liquid Glass 顶栏）
+
+- App.swift: SwiftUI NativeTopBar + NativeBridgeModel + LiquidGlassTopBar（iOS26 GlassEffectContainer/glassEffect/buttonStyle 原生） + LegacyTopBar(ultraThinMaterial)；SF Symbols 图标；accessibilityLabel。
+- Web 端：nativeBridge.ts（双向 JS bridge、nativeState 上送）；MobileHeader 在 nativeShell 下隐藏；--safe-top 加 native-top-extra 52px；WebView.swift bridgeScript 打 nativeShell 标记并接 nativeState。
+- Workflows: build-ios-ipa.yml / ios-simulator-matrix.yml 改 macos-26 + iPhone17 系列。

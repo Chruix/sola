@@ -6,8 +6,12 @@ import UniformTypeIdentifiers
 import WebKit
 
 struct WebView: UIViewRepresentable {
+    let model: NativeBridgeModel
+
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        let coordinator = Coordinator()
+        coordinator.model = model
+        return coordinator
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -44,16 +48,21 @@ struct WebView: UIViewRepresentable {
         }
 
         context.coordinator.webView = webView
+        context.coordinator.model?.webView = webView
         context.coordinator.schemeHandler = schemeHandler
         webView.load(URLRequest(url: LocalSchemeHandler.indexURL))
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.model = model
+        model.webView = uiView
+    }
 
     /// 拦截网页里 `<a download>` 指向的 blob 下载，交给原生分享面板保存。
     private static let bridgeScript = """
     (function () {
+      try { document.documentElement.dataset.nativeShell = 'ios'; window.__chatDemoNativeShell = true } catch (e) {}
       // 原生安全存储：window.prompt 由 Coordinator 的 WKUIDelegate 拦截，读写 iOS Keychain。
       window.__chatDemoSecureStorage = {
         get: function (key) { try { var v = window.prompt('chatdemo.secure.get:' + key); return v === null ? '' : v; } catch (e) { return ''; } },
@@ -122,6 +131,7 @@ final class Coordinator: NSObject,
     PHPickerViewControllerDelegate,
     UIDocumentPickerDelegate {
     weak var webView: WKWebView?
+    weak var model: NativeBridgeModel?
     var schemeHandler: LocalSchemeHandler?
 
     private var openPanelCompletion: (([URL]?) -> Void)?
@@ -319,6 +329,14 @@ final class Coordinator: NSObject,
         }
 
         switch type {
+        case "nativeState":
+            DispatchQueue.main.async { [weak self] in
+                guard let model = self?.model else { return }
+                model.nativeReady = true
+                model.autoRead = body["autoRead"] as? Bool ?? false
+                model.sidebarOpen = body["sidebarOpen"] as? Bool ?? false
+                model.title = body["title"] as? String ?? ""
+            }
         case "theme":
             if let theme = body["theme"] as? String {
                 let style: UIUserInterfaceStyle = theme == "dark" ? .dark : .light

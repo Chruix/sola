@@ -26,3 +26,6 @@ pnpm ios:sync
 4. 打包为 `ChatDemo.ipa` 并上传 artifact
 
 未签名 IPA 不能直接安装，需要使用 Sideloadly / AltStore / TrollStore 等工具，以自己的 Apple ID 或开发者证书重签后侧载。
+## iOS 26 Liquid Glass 顶栏
+
+iOS 26+ 使用 SwiftUI GlassEffectContainer + glassEffect 的原生顶部导航（菜单/标题/自动朗读/新对话，SF Symbols）。iOS <26 用系统 ultraThinMaterial 降级。原生按钮往 Web 发 window.__chatDemoNativeBridge 调用，Web 回传 nativeState。构建使用 macos-26 runner / Xcode 26 SDK。

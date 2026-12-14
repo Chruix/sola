@@ -10,6 +10,7 @@ import { useTranslate } from '../../i18n/index.js'
 import { newChat } from '../../services/chat/store.js'
 import { setAutoRead, useSettings } from '../../services/settings.js'
 import { showToast } from '../base/toastState.js'
+import { isNativeIOSShell } from '../../services/nativeBridge.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import styles from './MobileHeader.module.css'
 
@@ -17,6 +18,9 @@ import styles from './MobileHeader.module.css'
 export const MobileHeader = ({ title }: { title?: string }) => {
   const t = useTranslate()
   const autoRead = useSettings((state) => state.autoRead)
+  if (isNativeIOSShell()) {
+    return null
+  }
   return (
     <div className={styles.header}>
       <IconButton

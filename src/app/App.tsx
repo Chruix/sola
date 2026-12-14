@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
+import { useNativeBridge } from '../services/nativeBridge.js'
 import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport.js'
 import {
   bindChatPersistence,
@@ -51,6 +52,7 @@ const chatBackgroundStyle = (
 }
 
 export const App = () => {
+  useNativeBridge()
   const t = useTranslate()
   const isMobile = useIsMobile()
   const locale = useSettings((state) => state.locale)
