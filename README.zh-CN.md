@@ -30,6 +30,7 @@ pnpm build
 ## 功能
 
 - 保存多套 API 配置（地址、Key、模型列表、接口协议），可从服务端获取可用模型，在输入框直接切换当前模型和 API。
+- 移动端：iOS（ios/，SwiftUI + WKWebView）与 Android（android/，Kotlin WebView）封装，分别由 GitHub Actions 构建未签名 IPA 与 debug APK。
 - 多模型接入：DeepSeek 原生、OpenAI 兼容（OpenAI、OpenRouter、硅基流动、Groq 等）、Anthropic 原生，以及 Ollama / LM Studio 本地模型；API 编辑页可一键套用供应商模板。
 - 简单个性化：自定义系统提示词、聊天背景与正文字号。
 - 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。

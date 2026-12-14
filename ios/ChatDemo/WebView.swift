@@ -1,5 +1,6 @@
 import Foundation
 import PhotosUI
+import Security
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -53,6 +54,11 @@ struct WebView: UIViewRepresentable {
     /// 拦截网页里 `<a download>` 指向的 blob 下载，交给原生分享面板保存。
     private static let bridgeScript = """
     (function () {
+      // 原生安全存储：window.prompt 由 Coordinator 的 WKUIDelegate 拦截，读写 iOS Keychain。
+      window.__chatDemoSecureStorage = {
+        get: function (key) { try { var v = window.prompt('chatdemo.secure.get:' + key); return v === null ? '' : v; } catch (e) { return ''; } },
+        set: function (key, value) { try { window.prompt('chatdemo.secure.set:' + key, value); } catch (e) {} }
+      };
       function blobToBase64(blob) {
         return new Promise(function (resolve, reject) {
           var reader = new FileReader();
@@ -277,6 +283,29 @@ final class Coordinator: NSObject,
         return nil
     }
 
+    // MARK: - Secure storage prompt bridge
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        in frame: WKFrameInfo,
+        completionHandler: @escaping (String?) -> Void
+    ) {
+        let getPrefix = "chatdemo.secure.get:"
+        let setPrefix = "chatdemo.secure.set:"
+        if prompt.hasPrefix(getPrefix) {
+            completionHandler(SecureKeychain.get(String(prompt.dropFirst(getPrefix.count))))
+            return
+        }
+        if prompt.hasPrefix(setPrefix) {
+            SecureKeychain.set(String(prompt.dropFirst(setPrefix.count)), defaultText ?? "")
+            completionHandler("")
+            return
+        }
+        completionHandler(defaultText)
+    }
+
     // MARK: - WKScriptMessageHandler
 
     func userContentController(
@@ -447,5 +476,38 @@ final class Coordinator: NSObject,
             top = presented
         }
         return top
+    }
+}
+
+/// 只在本机 Keychain 中保存 API Key（kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly，不进入 iCloud 备份）。
+private enum SecureKeychain {
+    private static let service = "com.chruix.chatdemo.secure"
+
+    static func get(_ account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func set(_ account: String, _ value: String) {
+        let base: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        SecItemDelete(base as CFDictionary)
+        if value.isEmpty { return }
+        var add = base
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
     }
 }

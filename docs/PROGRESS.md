@@ -34,16 +34,25 @@
   - mock server 收到请求仅 `{model,messages,stream:true,stream_options:{include_usage:true}}`，无 thinking/safety_check/tools 字段。
   - API 编辑器显示协议下拉与 11 个模板 chips；点「测试连接」显示连接成功；点「获取模型」显示 mock-gpt、mock-reasoner 2 个模型。
   - 测试后已把浏览器 localStorage 的 mock 配置清掉并切回 default。
+  - 个性化：设 system-prompt「你是测试助手。」后发请求，mock server 收到 messages[0]={role:system,content:'你是测试助手。'}；设 font-size=large 后 .ds-markdown 计算字号 15→17px（思考区 14→15px）；设 chat-background=warm 后 frame 的 inline background-image 为 radial-gradient。测试后已清理。
+- GitHub Actions（Chruix/chat-demo-ios main 9210b4e）：Build iOS IPA #49307806498 success；Build Android APK #49307806653 success。
+- 产物：build/ios-round4/ChatDemo.ipa（2,153,980 字节，SHA256 81A0...E38E）；build/android-apk/app-debug.apk（3,431,182 字节，SHA256 8D69...3354）。Release [v0.1.4-mobile.1](https://github.com/Chruix/chat-demo-ios/releases/tag/v0.1.4-mobile.1) 已发布。
+- Build Android APK 使用 Gradle 8.11.1 + JDK 17；APK zip 内 198 entries，包含 assets/www/index.html 与 classes.dex。
 
 ### 已完成：Android WebView 封装与 APK workflow
 
 - `android/`：Kotlin + Gradle 原生工程，MainActivity 用 WebViewAssetLoader 提供 https 稳定 origin、DOM storage、文件选择器、cleartext（本地模型），`android/README.md`。
 - `scripts/sync-android.mjs` + `pnpm android:sync`；`.github/workflows/build-android-apk.yml`（ubuntu-latest、JDK17、Gradle 8.11.1，上传 ChatDemo-android-apk）。
 
+### 已完成：API Key 原生安全存储
+
+- `settings.ts` 增加 `__chatDemoSecureStorage` / `chatDemoSecure` 桥探测：有桥时 localStorage 只写脱敏（apiKey 空），Key 走系统安全存储；首次启动自动从旧 localStorage 迁入并抹掉明文；无桥（普通 Web）保持原行为。
+- iOS `WebView.swift`：WKUIDelegate prompt 桥 + Keychain（ThisDeviceOnly）；Android `MainActivity.kt`：@JavascriptInterface + EncryptedSharedPreferences（需 androidx.security:security-crypto:1.1.0-alpha06）。
+
 ### 已知限制 / 待办
 
-- Android 封装为 WebView 方案（与 iOS 同思路）；APK 构建状态见下方验证记录。
-- API Key 目前仍是 localStorage（明文）；「安全存储 Key」未做系统 Keychain/Keystore 桥接。
+- Android 封装为 WebView 方案（与 iOS 同思路）。
+- 中文输入法/语音等第三方输入仍依赖 DeepSeek 接口。
 - OpenAI/Anthropic 协议暂不支持附件（能力矩阵 files=false，UI 已隐藏）、联网搜索（search=false）、自动标题（autoTitle=false）；推理模型的 reasoning_content 能展示但无「深度思考」开关。
 - 语音 ASR/TTS 仍是 DeepSeek 接口。
 - 设置里的 systemPrompt 空串时 deepseek 仍用原提示词（保留原功能）。

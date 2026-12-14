@@ -30,6 +30,7 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 ## Features
 
 - Multiple API configurations with separate addresses, keys, model lists, and protocol; fetch available models from the service and switch the active model directly from the input box.
+- Mobile: iOS (ios/, SwiftUI + WKWebView) and Android (android/, Kotlin WebView) wrappers, built by GitHub Actions as unsigned IPA and debug APK.
 - Multi-model: DeepSeek native, OpenAI-compatible (OpenAI, OpenRouter, SiliconFlow, Groq, ...), Anthropic native, and local Ollama / LM Studio; apply provider presets from the API editor.
 - Simple personalization: custom system prompt, chat background, and message font size.
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.

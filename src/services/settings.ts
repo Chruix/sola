@@ -81,6 +81,52 @@ const KEYS = {
   fontSize: 'chat-demo:font-size',
 } as const
 
+
+/** 原生安全存储桥：iOS 由 WKWebView 注入 __chatDemoSecureStorage（Keychain），Android 由 addJavascriptInterface 注入 chatDemoSecure（EncryptedSharedPreferences）。 */
+type SecureStorageBridge = {
+  get: (key: string) => string
+  set: (key: string, value: string) => void
+}
+
+const SECURE_API_KEY_PREFIX = 'chat-demo:api-key:'
+
+const getSecureStorageBridge = (): SecureStorageBridge | null => {
+  const scope = globalThis as unknown as {
+    chatDemoSecure?: SecureStorageBridge
+    __chatDemoSecureStorage?: SecureStorageBridge
+  }
+  return scope.chatDemoSecure ?? scope.__chatDemoSecureStorage ?? null
+}
+
+const readSecureApiKey = (id: string): string => {
+  try {
+    return getSecureStorageBridge()?.get(SECURE_API_KEY_PREFIX + id) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const writeSecureApiKey = (id: string, value: string) => {
+  try {
+    getSecureStorageBridge()?.set(SECURE_API_KEY_PREFIX + id, value)
+  } catch {
+    // 原生桥不可用时回退 localStorage
+  }
+}
+
+/** 有原生安全存储时，localStorage 只写脱敏后的配置（apiKey 为空），Key 只存系统安全存储。 */
+const persistApiConfigs = (apiConfigs: ApiConfig[]) => {
+  const bridge = getSecureStorageBridge()
+  if (!bridge) {
+    write(KEYS.apiConfigs, JSON.stringify(apiConfigs))
+    return
+  }
+  for (const config of apiConfigs) {
+    writeSecureApiKey(config.id, config.apiKey)
+  }
+  write(KEYS.apiConfigs, JSON.stringify(apiConfigs.map((config) => ({ ...config, apiKey: '' }))))
+}
+
 /** 新建 API 与默认配置使用的常用模型 */
 export const DEFAULT_API_MODELS: readonly string[] = ['deepseek-flash', 'deepseek-v4-pro']
 
@@ -165,16 +211,17 @@ const normalizeApiConfig = (value: unknown): ApiConfig | null => {
   if (!name || models.length === 0) {
     return null
   }
+  const id = typeof record.id === 'string' && record.id ? record.id : createId()
   const model =
     typeof record.model === 'string' && models.includes(record.model)
       ? record.model
       : models[0]
   return {
-    id: typeof record.id === 'string' && record.id ? record.id : createId(),
+    id,
     name,
     protocol: isApiProtocol(record.protocol) ? record.protocol : DEFAULT_API_PROTOCOL,
     origin: normalizeOrigin(record.origin),
-    apiKey: typeof record.apiKey === 'string' ? record.apiKey.trim() : '',
+    apiKey: (typeof record.apiKey === 'string' ? record.apiKey.trim() : '') || readSecureApiKey(id),
     models,
     model,
   }
@@ -223,6 +270,13 @@ const initialApiConfigs = (): ApiConfig[] => {
 }
 
 const initialConfigs = initialApiConfigs()
+if (getSecureStorageBridge()) {
+  // 旧版本把 Key 存在 localStorage：升级后第一次启动搬进系统安全存储并抹掉明文。
+  const hasPlaintext = initialConfigs.some((config) => config.apiKey)
+  if (hasPlaintext) {
+    persistApiConfigs(initialConfigs)
+  }
+}
 
 const initialActiveApiId = (): string => {
   const saved = read(KEYS.activeApiId)
@@ -292,7 +346,7 @@ export const useSettings = create<Settings>(() => ({
 }))
 
 const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
-  write(KEYS.apiConfigs, JSON.stringify(apiConfigs))
+  persistApiConfigs(apiConfigs)
   if (activeApiId !== undefined) {
     write(KEYS.activeApiId, activeApiId)
     useSettings.setState({ apiConfigs, activeApiId })

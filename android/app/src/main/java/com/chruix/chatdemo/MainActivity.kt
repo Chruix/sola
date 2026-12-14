@@ -3,9 +3,12 @@ package com.chruix.chatdemo
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +18,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 
 /**
  * DeepSeek Chat Demo 的 Android 封装：
@@ -29,6 +34,16 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val securePrefs by lazy {
+        val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        EncryptedSharedPreferences.create(
+            this,
+            "chatdemo_secure",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +85,22 @@ class MainActivity : Activity() {
             }
         }
 
+        webView.addJavascriptInterface(SecureBridge(securePrefs), "chatDemoSecure")
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onJsPrompt(view: WebView?, url: String?, message: String?, defaultValue: String?, result: JsPromptResult?): Boolean {
+                if (message == null) return false
+                if (message.startsWith("chatdemo.secure.get:")) {
+                    result?.confirm(securePrefs.getString(message.removePrefix("chatdemo.secure.get:"), "") ?: "")
+                    return true
+                }
+                if (message.startsWith("chatdemo.secure.set:")) {
+                    securePrefs.edit().putString(message.removePrefix("chatdemo.secure.set:"), defaultValue ?: "").apply()
+                    result?.confirm("")
+                    return true
+                }
+                return false
+            }
+
             override fun onShowFileChooser(
                 webView: WebView?,
                 callback: ValueCallback<Array<Uri>>?,
@@ -127,5 +157,16 @@ class MainActivity : Activity() {
         } else {
             super.onBackPressed()
         }
+    }
+}
+
+/** JS bridge：Android 侧用 EncryptedSharedPreferences（Android Keystore AES256-GCM）保存 API Key。 */
+private class SecureBridge(private val prefs: SharedPreferences) {
+    @JavascriptInterface
+    fun get(key: String): String = prefs.getString(key, "") ?: ""
+
+    @JavascriptInterface
+    fun set(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
     }
 }

@@ -88,3 +88,11 @@ ChatInput → sendMessage() → store.streamReply()
 
 - `pnpm test`：`src/services/api/__tests__/adapters.test.ts` 6 个 node:test 单测（不依赖浏览器）：协议 URL 规则、能力矩阵、OpenAI 消息转换、usage 映射、OpenAI 流事件、Anthropic 请求清洗。
 - 浏览器 E2E：用本地 `mock-openai-server.mjs`（build 临时文件，不入库）验证 OpenAI 协议配置 → 发送 → 思考块/正文/用量显示；见 `docs/PROGRESS.md` 记录。
+
+## 7. API Key 的安全存储
+
+- Web（无原生桥）：仍按原项目方案存 localStorage，并提示按站点 origin 隔离（同一用户的本地数据）；这是上游行为，未改变。
+- iOS WKWebView：`WebView.swift` 的 bridgeScript 注入 `window.__chatDemoSecureStorage`（经 `window.prompt` 同步调用，Coordinator 的 WKUIDelegate `runJavaScriptTextInputPanelWithPrompt` 拦截 `chatdemo.secure.get/set:`），底层用 iOS Keychain（`kSecClassGenericPassword`，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不进 iCloud）。
+- Android WebView：`MainActivity` addJavascriptInterface `chatDemoSecure`（`@JavascriptInterface get/set`），底层 EncryptedSharedPreferences（Android Keystore AES256-GCM + AES256-SIV）。
+- `settings.ts`：`getSecureStorageBridge()` 探测两个桥；存在时 `persistApiConfigs` 只把脱敏配置（apiKey 为空）写 localStorage，真实 Key 走桥；首次启动把旧 localStorage 明文 Key 迁入安全存储并覆盖为脱敏。无桥环境完全回退原 localStorage 行为。
+- 未加密备份注意事项：iOS 已设置 ThisDeviceOnly；Android allowBackup=true 但 EncryptedSharedPreferences 的 key 不出 Keystore。
