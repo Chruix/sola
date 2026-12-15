@@ -36,11 +36,12 @@ import { Select } from '../base/Select.js'
 import { showToast } from '../base/toastState.js'
 import { ApiSettings } from './ApiSettings.js'
 import { AboutSettings } from './AboutSettings.js'
-import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
+import { FontSizeSetting, PersonalizationSettings, AccentColorSetting } from './PersonalSettings.js'
 import { VoiceServiceSettings } from './VoiceServiceSettings.js'
 import { SearchServiceSettings } from './SearchServiceSettings.js'
 import { ModelParamsSettings } from './ModelParamsSettings.js'
 import { MobileSettingsSheet } from './MobileSettingsSheet.js'
+import { usePresence } from '../base/usePresence.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
 
@@ -50,12 +51,17 @@ import styles from './Settings.module.css'
  */
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
+  const { mounted, closing } = usePresence(open, 200)
   const isMobile = useIsMobile()
   const historyImport = useHistoryImport()
-  if (!open) {
+  if (!mounted) {
     return null
   }
-  return isMobile ? <MobileSettingsSheet /> : <SettingsContent historyImport={historyImport} />
+  return isMobile ? (
+    <MobileSettingsSheet closing={closing} />
+  ) : (
+    <SettingsContent historyImport={historyImport} closing={closing} />
+  )
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -71,8 +77,10 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
 
 const SettingsContent = ({
   historyImport,
+  closing,
 }: {
   historyImport: ReturnType<typeof useHistoryImport>
+  closing: boolean
 }) => {
   const t = useTranslate()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
@@ -85,6 +93,7 @@ const SettingsContent = ({
       <Modal
         title={t('settings')}
         closable
+        closing={closing}
         className={styles.dialog}
         mainClassName={styles.dialogMain}
         onClose={() => {
@@ -113,6 +122,7 @@ const SettingsContent = ({
           {section === 'general' ? (
             <div className={styles.generalPanel}>
               <ThemeSetting />
+              <AccentColorSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
               <VoiceServiceSettings />
@@ -391,10 +401,19 @@ const ThemeSetting = () => {
   const t = useTranslate()
   const themePreference = useSettings((state) => state.themePreference)
   const label = t('avatarMenuSettingsDialogThemeItemLabel')
+  const activeIndex = Math.max(
+    0,
+    themeOptions.findIndex((option) => option.value === themePreference)
+  )
   return (
     <div className={styles.theme}>
       {label}
       <div role="radiogroup" aria-label={label} className={styles.themeOptions}>
+        <span
+          className={styles.themeThumb}
+          style={{ transform: `translate3d(${activeIndex * 100}%, 0, 0)` }}
+          aria-hidden="true"
+        />
         {themeOptions.map((option) => (
           <button
             key={option.value}

@@ -65,6 +65,17 @@
   }
 }
 
+.toast[data-closing='true'] {
+  animation: exit 150ms var(--ui-ease) both;
+}
+
+@keyframes exit {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
 @media not all and (min-width: 768px) {
   .toast {
     top: calc(var(--safe-top) + 54px);

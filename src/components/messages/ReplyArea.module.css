@@ -32,6 +32,43 @@
   font: var(--dsw-font-markdown-base);
 }
 
+.chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 220ms var(--ui-ease);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.stepsWrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 240ms var(--ui-ease),
+    opacity 200ms var(--ui-ease);
+}
+
+.stepsWrapOpen {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.steps {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .stepsWrap {
+    transition: none;
+  }
+}
+
 .shimmer {
   color: transparent;
   background: linear-gradient(

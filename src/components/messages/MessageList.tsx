@@ -1,5 +1,8 @@
+import clsx from 'clsx'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
+import { useTranslate } from '../../i18n/index.js'
+import { IconArrowDown } from '../base/referenceIcons.js'
 import {
   buildMessageVersions,
   getVisibleMessages,
@@ -31,6 +34,7 @@ import styles from './MessageList.module.css'
 
 /** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
+const SCROLL_BUTTON_THRESHOLD = 160
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
 export const MessageList = ({
@@ -42,11 +46,13 @@ export const MessageList = ({
   streaming: boolean
   footer: React.ReactNode
 }) => {
+  const t = useTranslate()
   const isMobile = useIsMobile()
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
+  const [showScrollBottom, setShowScrollBottom] = useState(false)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
   const messages = getVisibleMessages(session)
   const [previousVersions, setPreviousVersions] = useState(() =>
@@ -65,6 +71,7 @@ export const MessageList = ({
     if (el && stickyRef.current) {
       el.scrollTop = el.scrollHeight
       scrollTopRef.current = el.scrollTop
+      setShowScrollBottom(false)
     }
   }, [])
 
@@ -126,13 +133,15 @@ export const MessageList = ({
       el.scrollTop = scrollTopRef.current
     }
     const onScroll = () => {
-      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+      const nearBottom = distance < STICKY_THRESHOLD
       // 仅在用户向上滚动时停止跟随底部，布局或内容增高时保持跟随状态。
       if (nearBottom) {
         stickyRef.current = true
       } else if (el.scrollTop < scrollTopRef.current) {
         stickyRef.current = false
       }
+      setShowScrollBottom(distance > SCROLL_BUTTON_THRESHOLD)
       scrollTopRef.current = el.scrollTop
     }
     el.addEventListener('scroll', onScroll, { passive: true })
@@ -174,6 +183,22 @@ export const MessageList = ({
             )}
           </div>
         </div>
+        <button
+          type="button"
+          className={clsx(styles.scrollBottomButton, showScrollBottom && styles.scrollBottomVisible)}
+          aria-label={t('scrollToBottom')}
+          tabIndex={showScrollBottom ? 0 : -1}
+          onClick={() => {
+            stickyRef.current = true
+            setShowScrollBottom(false)
+            scrollRef.current?.scrollTo({
+              top: scrollRef.current.scrollHeight,
+              behavior: 'smooth',
+            })
+          }}
+        >
+          <IconArrowDown />
+        </button>
         {footer}
       </div>
     </ScrollToBottomContext.Provider>

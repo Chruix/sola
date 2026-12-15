@@ -85,6 +85,8 @@ export const createConfig = ({
       patterns: [
         { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
         { from: path.resolve(root, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'), to: 'pdf.worker.min.mjs', toType: 'file' },
+        { from: path.resolve(root, 'src/assets/icon-light.png'), to: 'icon-light.png', toType: 'file' },
+        { from: path.resolve(root, 'src/assets/icon-dark.png'), to: 'icon-dark.png', toType: 'file' },
       ],
     }),
   ],

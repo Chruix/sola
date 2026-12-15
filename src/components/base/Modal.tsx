@@ -16,6 +16,7 @@ export const Modal = ({
   notice,
   footer,
   closable = false,
+  closing = false,
   className,
   mainClassName,
   overlayClassName,
@@ -27,6 +28,8 @@ export const Modal = ({
   footer?: ReactNode
   /** 标题栏右侧显示关闭按钮 */
   closable?: boolean
+  /** 处于退场动画阶段时禁用交互并播放关闭过渡 */
+  closing?: boolean
   className?: string
   /** 内容区的 class */
   mainClassName?: string
@@ -56,7 +59,9 @@ export const Modal = ({
   return createPortal(
     <div
       className={clsx(styles.overlay, overlayClassName)}
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      onMouseDown={(event) => !closing && event.target === event.currentTarget && onClose()}
     >
       <div
         className={clsx(styles.content, className)}

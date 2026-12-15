@@ -2,13 +2,10 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
-  NativeIconic_ds_search_outline_16,
-  NativeIconic_ellipsis_outline,
-  NativeIconic_profile,
-} from '../base/officialNativeIcons.js'
-import {
   IconCompose,
+  IconEllipsis,
   IconGear,
+  IconPerson,
   IconSearch,
   IconX,
 } from '../base/referenceIcons.js'
@@ -106,11 +103,14 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           openConversationSearch()
         }}
       >
-        <NativeIconic_ds_search_outline_16 />
+        <IconSearch />
         <span>{t('searchConversations')}</span>
       </button>
       <div className={styles.listWrap}>
         <div className={styles.list}>
+          {sessions.length === 0 ? (
+            <div className={styles.emptyHint}>{t('siderEmptyHint')}</div>
+          ) : null}
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
               <div className={styles.sectionHeader}>
@@ -165,11 +165,11 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             }}
           >
             <span className={styles.avatar}>
-              <NativeIconic_profile />
+              <IconPerson />
             </span>
             <span className={styles.accountName}>{t('localUser')}</span>
             <span className={styles.accountMore}>
-              <NativeIconic_ellipsis_outline />
+              <IconEllipsis />
             </span>
           </button>
         )}
@@ -214,6 +214,19 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     </div>
   )
 }
+
+/** 桌面端侧边栏：收起/展开使用平滑宽度与透明度过渡，不直接卸载造成布局闪跳。 */
+export const DesktopSider = ({ collapsed }: { collapsed: boolean }) => (
+  <div
+    className={clsx(styles.desktopWrap, collapsed && styles.desktopWrapCollapsed)}
+    aria-hidden={collapsed}
+    ref={(node) => {
+      node?.toggleAttribute('inert', collapsed)
+    }}
+  >
+    <Sider />
+  </div>
+)
 
 /** 移动端抽屉：位于主界面下层，打开时主界面右移并裁切 54px 圆角，点击主界面遮罩关闭。 */
 export const MobileSider = () => {

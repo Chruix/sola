@@ -54,6 +54,22 @@
   }
 }
 
+.root[data-closing='true'] .backdrop {
+  pointer-events: none;
+}
+
+.root[data-closing='true'] .sheet {
+  pointer-events: none;
+  animation: attachment-sheet-out 160ms var(--ui-ease) both;
+}
+
+@keyframes attachment-sheet-out {
+  to {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+}
+
 .options {
   display: flex;
   flex-direction: column;

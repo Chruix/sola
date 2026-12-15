@@ -5,11 +5,12 @@
   border-radius: 50%;
   overflow: hidden;
   isolation: isolate;
+  transition: transform var(--ui-duration-fast) var(--ui-ease);
 }
 
 .cloud {
   display: block;
   width: 100%;
   height: 100%;
-  filter: blur(0.35px);
+  filter: blur(0.6px);
 }

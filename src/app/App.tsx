@@ -25,7 +25,7 @@ import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
-import { MobileSider, Sider } from '../components/sider/Sider.js'
+import { DesktopSider, MobileSider } from '../components/sider/Sider.js'
 import { ConversationSearch } from '../components/sider/ConversationSearch.js'
 import styles from './App.module.css'
 
@@ -112,7 +112,7 @@ export const App = () => {
         className={styles.frame}
         style={chatBackgroundStyle(chatBackground, chatBackgroundImage)}
       >
-        {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
+        {isMobile ? <MobileSider /> : <DesktopSider collapsed={siderCollapsed} />}
         <main className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainPushed)}>
           {isMobile && mobileSiderOpen ? (
             <button

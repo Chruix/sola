@@ -4,7 +4,6 @@ import { memo, useEffect, useState, type ReactNode } from 'react'
 import {
   IconBrowseOutline16,
   IconBrowseWarningOutline16,
-  IconChevronDownOutline14,
   IconChevronRightOutline14,
   IconCheckedOutline14,
   IconCloseFill14,
@@ -78,15 +77,29 @@ export const ReplyArea = memo(function ReplyArea({
   return (
     <div className={styles.area}>
       {title ? (
-        <div className={styles.title} onClick={() => setOpen((value) => !value)}>
+        <div
+          className={styles.title}
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              setOpen((value) => !value)
+            }
+          }}
+        >
           <span className={clsx(styles.titleIcon, stopped && styles.stoppedIcon)}>
             <IconThinkOutline16 />
           </span>
           <span className={clsx(styles.titleText, titleActive && styles.shimmer)}>{title}</span>
-          {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
+          <span className={clsx(styles.chevron, open && styles.chevronOpen)} aria-hidden="true">
+            <IconChevronRightOutline14 />
+          </span>
         </div>
       ) : null}
-      {open || !title ? (
+      <div className={clsx(styles.stepsWrap, (!title || open) && styles.stepsWrapOpen)}>
         <div className={styles.steps}>
           {view.steps.map((step, index) => (
             <StepItem
@@ -99,7 +112,7 @@ export const ReplyArea = memo(function ReplyArea({
             />
           ))}
         </div>
-      ) : null}
+      </div>
     </div>
   )
 })

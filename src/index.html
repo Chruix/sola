@@ -4,24 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Chat Demo 是本地优先的多模型 AI 客户端：支持自定义 API、模型切换、流式对话与 Markdown 渲染。" />
-    <title>Chat Demo · 多模型 AI 客户端</title>
+    <meta name="description" content="Sola 是本地优先的极简多模型 AI 客户端：支持自定义 API、多模型切换、流式对话与 Markdown 渲染。" />
+    <link rel="icon" type="image/png" href="./icon-light.png" media="(prefers-color-scheme: light)" />
+    <link rel="icon" type="image/png" href="./icon-dark.png" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="./icon-light.png" />
+    <title>Sola · 极简多模型 AI 客户端</title>
     <script>
-      // 首屏主题预加载：在任何样式表/脚本执行前读取主题偏好，避免深色模式首帧白屏。
+      // 首屏主题与强调色预加载：在任何样式表/脚本执行前同步，避免深色模式首帧闪白或色差。
       (function () {
         try {
           var pref = localStorage.getItem('chat-demo:theme-preference')
           var dark = pref === 'dark' || (pref !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var accent = localStorage.getItem('chat-demo:accent-color')
+          var validAccent = accent === 'amber' || accent === 'terracotta' || accent === 'sage' || accent === 'mist' ? accent : 'monochrome'
+          document.documentElement.dataset.accent = validAccent
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-          document.documentElement.style.backgroundColor = dark ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)'
+          document.documentElement.style.backgroundColor = dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
           document.documentElement.dataset.themeBoot = dark ? 'dark' : 'light'
           var meta = document.querySelector('meta[name="theme-color"]')
-          if (meta) meta.setAttribute('content', dark ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)')
+          if (meta) meta.setAttribute('content', dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
         } catch (e) {}
       })()
     </script>
     <style>
-        html[data-theme-boot='dark'] body { background-color: rgb(0, 0, 0); }
+      html[data-theme-boot='dark'] body { background-color: rgb(0, 0, 0); }
       html[data-theme-boot='light'] body { background-color: rgb(255, 255, 255); }
     </style>
   </head>

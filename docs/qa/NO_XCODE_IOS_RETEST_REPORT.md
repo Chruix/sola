@@ -2,7 +2,7 @@
 
 > 日期：2026-12-16  
 > 触发：用户反馈「还是有很多问题，没有Xcode你也要想办法去测试，不行就去网上找找开源项目，然后最终的验收你需要派一个独立的队友去审计，不受干扰」  
-> 状态：进行中（初版；最终结果见文末补充）
+> 状态：完成（最终 build 4 验证结果见 §4；独立队友审计见 §5）
 
 ## 1. 可用的无 Xcode 测试手段
 
@@ -43,3 +43,19 @@
 - WebKit：`node node_modules/@playwright/test/cli.js install webkit` 后 `pnpm test:e2e:webkit`
 - Chromium：`$env:PW_CHANNEL='chrome'; pnpm test:e2e`
 - iOS Simulator：`gh workflow run ios-simulator-matrix.yml -R Chruix/chat-demo-ios --ref main` 等
+
+## 4. 最终 build 4 验证（2026-12-16 01:30–01:36）
+
+- 推送修复树到 Chruix/chat-demo-ios main → `ffa289d`（含 db.ts WebKit 修复、playwright.webkit.config.ts、XCUITest 更新、sleep12、build number 4）。
+- **Build iOS IPA #49602355438 success**：`build/ios-build4-ipa/ChatDemo.ipa`，2,756,582 字节，SHA256 `CE4F9218EC0A8448E5E11E300512FD68E6251EC829C5A1D402E1C1AB9315DBC7`；Info.plist 0.1.5 / **build 4** / iOS16.0，zip 172 entries，含 ArrayBuffer 标记。
+- **iOS Native UI Tests #49602355347 success**（light + dark，包含新 `testDirectPortWelcomeVoiceAndComposer`；旧标题断言已移除）。
+- **iOS Simulator Matrix #49602355482 success**：3 机型 × 浅深 6 张图全验收；iPhone17 Pro light 不再停在加载中（sleep12 后显示欢迎页）。
+- **Web E2E Tests #49602355366 success**。本地 Chromium 全量：首次 104/105 passed（唯一失败是 Windows 截图覆盖写 `UNKNOWN: unknown error, open ...png`，不是断言）→ `ui-audit.spec.ts` capture 加 3 次重试（commit 6192afe）→ 重跑 **105/105 passed**（5.4m）。
+- 本地静态：pnpm type/lint 0/0；pnpm test 19/19；pnpm build 通过。WebKit：42/42。
+- 证据：`docs/qa/screenshots/no-xcode-ios-retest-2026-12-16/matrix` 已更新为 build4 的 6 张截图；`ios-simulator-smoke.png`。
+
+## 5. 独立队友审计（fresh context）
+
+- 按用户要求派独立 subagent `independent-auditor`（不继承主会话上下文、禁止改文件、要求不得信任报告原文，自行用 git/gh/文件读取核对）。结论：**PASS**（无阻塞项）。
+- 独立核实：0f21360 及后续提交的真实存在与 diff；db.ts 全 311 行代码审读；`playwright.webkit.config.ts --list` 42 tests/2 files；`build/e2e-final-105b.log` 105 passed；build4 IPA SHA256 与 build 4 plist；4 个 4960235… workflow conclusion success 且 headSha=ffa289d；6 张 matrix 截图与下载 zip 的逐文件 SHA 一致；XCUITest 日志 light/dark 各 2 tests 0 failures。
+- 非阻断发现：① PROGRESS 的 99/99 旧数字——已改 105/105；② WebKit 42/42 无逐条 stdout 留档——已补 `docs/qa/evidence/webkit-e2e-final.txt` 重跑；③ db.ts bytes/旧Blob/pendingWrites 无单独单测（由 WebKit E2E 覆盖）、webkit 未接 CI——记为后续建议；④ 工作区有此前测试遗留下的未提交截图——清理。⑤ 已披露的 iOS 原生顶栏未跟 Web 新的空白态分段设计（未改、非本轮回归）。

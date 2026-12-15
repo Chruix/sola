@@ -1,4 +1,5 @@
 .container {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -10,6 +11,52 @@
 
 .scroll {
   display: contents;
+}
+
+.scrollBottomButton {
+  position: sticky;
+  bottom: 12px;
+  align-self: center;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin-top: -48px;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 50%;
+  background: var(--ui-glass-bg);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 8px, 0) scale(0.92);
+  transition:
+    opacity var(--ui-duration-fast) var(--ui-ease),
+    transform var(--ui-duration-fast) var(--ui-ease);
+}
+
+.scrollBottomButton svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+.scrollBottomVisible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.scrollBottomButton:active {
+  transform: scale(0.93);
 }
 
 @media not all and (min-width: 768px) {
@@ -26,6 +73,27 @@
     overflow-y: auto;
     overscroll-behavior-y: contain;
     scrollbar-color: var(--scroll-color) transparent;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 10px,
+      #000 calc(100% - 12px),
+      transparent 100%
+    );
+  }
+
+  .scrollBottomButton {
+    position: absolute;
+    bottom: calc(68px + var(--safe-bottom));
+    left: 50%;
+    margin: 0 0 0 -18px;
   }
 }
 
@@ -34,4 +102,10 @@
   max-width: calc(100% - 32px);
   margin: 0 auto;
   padding-bottom: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrollBottomButton {
+    transition: none;
+  }
 }

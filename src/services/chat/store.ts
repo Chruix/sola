@@ -47,9 +47,9 @@ import {
 } from './types.js'
 
 /** 所有生成请求统一携带的助手身份说明 */
-const SYSTEM_PROMPT = '你是 Chat Demo，一个乐于助人的 AI 助手。'
+const SYSTEM_PROMPT = '你是 Sola，一个克制、清晰、乐于助人的 AI 助手。'
 
-/** 自定义系统提示词优先；未填写时使用 Chat Demo 的默认提示词 */
+/** 自定义系统提示词优先；未填写时使用 Sola 的默认提示词 */
 const effectiveSystemPrompt = () => {
   const custom = useSettings.getState().systemPrompt.trim()
   if (custom) {

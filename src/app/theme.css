@@ -252,8 +252,7 @@ body {
   --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
 }
 
-/* Chat Demo design system. Palette, spacing, radii and type follow the MIT-licensed
-   chatgpt-ios-ui visual study (see THIRD_PARTY_NOTICES.md), with independent branding. */
+/* Sola design system: de-blued minimalist monochrome default with 4 restrained accent palettes. */
 body {
   --ui-bg-canvas: #ffffff;
   --ui-bg-sidebar: #f7f7f7;
@@ -271,18 +270,19 @@ body {
   --ui-separator-soft: rgba(60, 60, 67, 0.08);
   --ui-separator: rgba(60, 60, 67, 0.13);
   --ui-separator-strong: rgba(60, 60, 67, 0.22);
-  --ui-accent: #3863f2;
-  --ui-accent-hover: #2d55dc;
-  --ui-accent-soft: rgba(56, 99, 242, 0.08);
-  --ui-accent-soft-strong: rgba(56, 99, 242, 0.14);
-  --ui-accent-border: rgba(56, 99, 242, 0.34);
+  --ui-accent: #141416;
+  --ui-accent-hover: #2c2c30;
+  --ui-accent-soft: rgba(20, 20, 22, 0.07);
+  --ui-accent-soft-strong: rgba(20, 20, 22, 0.13);
+  --ui-accent-border: rgba(20, 20, 22, 0.24);
+  --ui-accent-shadow: rgba(0, 0, 0, 0.14);
   --ui-danger: #ff3b30;
   --ui-danger-hover: #d70015;
   --ui-danger-soft: rgba(255, 59, 48, 0.1);
   --ui-success: #248a3d;
   --ui-on-accent: #ffffff;
-  --ui-user-bubble: rgba(56, 99, 242, 0.08);
-  --ui-user-bubble-text: var(--ui-accent);
+  --ui-user-bubble: #f2f1ee;
+  --ui-user-bubble-text: #111113;
   --ui-glass-bg: rgba(255, 255, 255, 0.72);
   --ui-glass-border: rgba(60, 60, 67, 0.12);
   --ui-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.05);
@@ -357,18 +357,19 @@ body[data-ds-dark-theme] {
   --ui-separator-soft: rgba(255, 255, 255, 0.06);
   --ui-separator: rgba(255, 255, 255, 0.1);
   --ui-separator-strong: rgba(255, 255, 255, 0.18);
-  --ui-accent: #3863f2;
-  --ui-accent-hover: #5274ff;
-  --ui-accent-soft: rgba(56, 99, 242, 0.18);
-  --ui-accent-soft-strong: rgba(56, 99, 242, 0.28);
-  --ui-accent-border: rgba(86, 119, 255, 0.5);
+  --ui-accent: #f4f3ef;
+  --ui-accent-hover: #e2e0da;
+  --ui-accent-soft: rgba(244, 243, 239, 0.12);
+  --ui-accent-soft-strong: rgba(244, 243, 239, 0.2);
+  --ui-accent-border: rgba(244, 243, 239, 0.32);
+  --ui-accent-shadow: rgba(0, 0, 0, 0.38);
   --ui-danger: #ff453a;
   --ui-danger-hover: #ff6961;
   --ui-danger-soft: rgba(255, 69, 58, 0.16);
   --ui-success: #30d158;
-  --ui-on-accent: #ffffff;
-  --ui-user-bubble: #04055f;
-  --ui-user-bubble-text: #ffffff;
+  --ui-on-accent: #0c0c0e;
+  --ui-user-bubble: #1d1d20;
+  --ui-user-bubble-text: #f5f5f7;
   --ui-glass-bg: rgba(36, 36, 38, 0.74);
   --ui-glass-border: rgba(255, 255, 255, 0.1);
   --ui-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px rgba(0, 0, 0, 0.22);
@@ -432,4 +433,101 @@ body[data-ds-dark-theme] {
   --dsw-specific-sidebar-nav-item-active-accent: var(--ui-accent-soft);
   --dsw-specific-sidebar-nav-item-hover: var(--ui-hover);
   --dsw-shadow-lv3: var(--ui-shadow-menu);
+}
+
+/* Optional restrained accent palettes (amber / terracotta / sage / mist) */
+html[data-accent='amber'] body {
+  --ui-accent: #b86b1b;
+  --ui-accent-hover: #9c5914;
+  --ui-accent-soft: rgba(184, 107, 27, 0.09);
+  --ui-accent-soft-strong: rgba(184, 107, 27, 0.16);
+  --ui-accent-border: rgba(184, 107, 27, 0.32);
+  --ui-accent-shadow: rgba(184, 107, 27, 0.22);
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: rgba(184, 107, 27, 0.09);
+  --ui-user-bubble-text: #7c460e;
+}
+
+html[data-accent='amber'] body[data-ds-dark-theme] {
+  --ui-accent: #e6a157;
+  --ui-accent-hover: #f0b471;
+  --ui-accent-soft: rgba(230, 161, 87, 0.16);
+  --ui-accent-soft-strong: rgba(230, 161, 87, 0.26);
+  --ui-accent-border: rgba(230, 161, 87, 0.44);
+  --ui-accent-shadow: rgba(230, 161, 87, 0.22);
+  --ui-on-accent: #14100c;
+  --ui-user-bubble: rgba(230, 161, 87, 0.17);
+  --ui-user-bubble-text: #f8ecdc;
+}
+
+html[data-accent='terracotta'] body {
+  --ui-accent: #d65a2b;
+  --ui-accent-hover: #b8491f;
+  --ui-accent-soft: rgba(214, 90, 43, 0.09);
+  --ui-accent-soft-strong: rgba(214, 90, 43, 0.16);
+  --ui-accent-border: rgba(214, 90, 43, 0.32);
+  --ui-accent-shadow: rgba(214, 90, 43, 0.22);
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: rgba(214, 90, 43, 0.09);
+  --ui-user-bubble-text: #9a3d19;
+}
+
+html[data-accent='terracotta'] body[data-ds-dark-theme] {
+  --ui-accent: #eb784b;
+  --ui-accent-hover: #f38e66;
+  --ui-accent-soft: rgba(235, 120, 75, 0.18);
+  --ui-accent-soft-strong: rgba(235, 120, 75, 0.28);
+  --ui-accent-border: rgba(235, 120, 75, 0.46);
+  --ui-accent-shadow: rgba(235, 120, 75, 0.24);
+  --ui-on-accent: #160d0a;
+  --ui-user-bubble: rgba(235, 120, 75, 0.18);
+  --ui-user-bubble-text: #fdece5;
+}
+
+html[data-accent='sage'] body {
+  --ui-accent: #2e6f5e;
+  --ui-accent-hover: #23594b;
+  --ui-accent-soft: rgba(46, 111, 94, 0.09);
+  --ui-accent-soft-strong: rgba(46, 111, 94, 0.16);
+  --ui-accent-border: rgba(46, 111, 94, 0.32);
+  --ui-accent-shadow: rgba(46, 111, 94, 0.2);
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: rgba(46, 111, 94, 0.09);
+  --ui-user-bubble-text: #1d4f42;
+}
+
+html[data-accent='sage'] body[data-ds-dark-theme] {
+  --ui-accent: #6fb8a2;
+  --ui-accent-hover: #84c7b3;
+  --ui-accent-soft: rgba(111, 184, 162, 0.16);
+  --ui-accent-soft-strong: rgba(111, 184, 162, 0.26);
+  --ui-accent-border: rgba(111, 184, 162, 0.44);
+  --ui-accent-shadow: rgba(111, 184, 162, 0.2);
+  --ui-on-accent: #0c1412;
+  --ui-user-bubble: rgba(111, 184, 162, 0.17);
+  --ui-user-bubble-text: #e0f4ee;
+}
+
+html[data-accent='mist'] body {
+  --ui-accent: #4a617a;
+  --ui-accent-hover: #3b4f65;
+  --ui-accent-soft: rgba(74, 97, 122, 0.09);
+  --ui-accent-soft-strong: rgba(74, 97, 122, 0.16);
+  --ui-accent-border: rgba(74, 97, 122, 0.32);
+  --ui-accent-shadow: rgba(74, 97, 122, 0.2);
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: rgba(74, 97, 122, 0.09);
+  --ui-user-bubble-text: #314356;
+}
+
+html[data-accent='mist'] body[data-ds-dark-theme] {
+  --ui-accent: #8ca7c4;
+  --ui-accent-hover: #a1b9d3;
+  --ui-accent-soft: rgba(140, 167, 196, 0.16);
+  --ui-accent-soft-strong: rgba(140, 167, 196, 0.26);
+  --ui-accent-border: rgba(140, 167, 196, 0.44);
+  --ui-accent-shadow: rgba(140, 167, 196, 0.2);
+  --ui-on-accent: #0d1116;
+  --ui-user-bubble: rgba(140, 167, 196, 0.17);
+  --ui-user-bubble-text: #e6eff8;
 }

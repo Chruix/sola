@@ -65,12 +65,18 @@ const applyTheme = (theme: Theme) => {
 }
 
 let appliedTheme: Theme | null = null
+let appliedAccent: string | null = null
 
 const syncTheme = () => {
-  const theme = resolveTheme(useSettings.getState().themePreference, getOsTheme())
+  const state = useSettings.getState()
+  const theme = resolveTheme(state.themePreference, getOsTheme())
   if (theme !== appliedTheme) {
     appliedTheme = theme
     applyTheme(theme)
+  }
+  if (state.accentColor !== appliedAccent) {
+    appliedAccent = state.accentColor
+    document.documentElement.dataset.accent = state.accentColor
   }
 }
 

@@ -3,7 +3,7 @@ import { memo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { IconEditOutline16, IconEllipsisOutline16, IconTrashOutline16 } from '../base/icons.js'
 import { IconMessage } from '../base/referenceIcons.js'
-import { renameSession, selectSession } from '../../services/chat/store.js'
+import { renameSession, selectSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { IconButton } from '../base/IconButton.js'
 import { Menu } from '../base/Menu.js'
@@ -21,6 +21,7 @@ export const SessionItem = memo(function SessionItem({
 }) {
   const t = useTranslate()
   const [editing, setEditing] = useState(false)
+  const streaming = useChatStore((state) => Object.hasOwn(state.streaming, session.id))
   const displayTitle = session.title || t('untitledChat')
 
   if (editing) {
@@ -60,6 +61,7 @@ export const SessionItem = memo(function SessionItem({
         <IconMessage />
       </span>
       <div className={styles.title}>{displayTitle}</div>
+      {streaming ? <span className={styles.streamingDot} aria-hidden="true" /> : null}
       <div className={styles.action} onClick={(event) => event.stopPropagation()}>
         <Menu
           options={[

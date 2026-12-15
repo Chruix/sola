@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranslationMessage } from '../../i18n/index.js'
+import { useSettings } from '../../services/settings.js'
+import { nativeSpeechAvailable, startNativeSpeech } from '../../services/voice/nativeSpeech.js'
 import { transcribeAudio } from '../../services/voice/service.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
 import { showToast } from '../base/toastState.js'
@@ -33,6 +35,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   /** 本次录音已录秒数，只在录音中递增 */
   const [seconds, setSeconds] = useState(0)
   const recordingRef = useRef<Recording | null>(null)
+  const nativeSpeechRef = useRef<{ stop: () => void; cancel: () => void } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const operationRef = useRef(0)
   const onTextRef = useRef(onText)
@@ -40,6 +43,8 @@ export const useVoiceInput = (onText: (text: string) => void) => {
 
   const cancelOperation = useCallback(() => {
     operationRef.current++
+    nativeSpeechRef.current?.cancel()
+    nativeSpeechRef.current = null
     recordingRef.current?.cancel()
     recordingRef.current = null
     controllerRef.current?.abort()
@@ -52,6 +57,11 @@ export const useVoiceInput = (onText: (text: string) => void) => {
   }, [cancelOperation])
 
   const finish = useCallback(async () => {
+    if (nativeSpeechRef.current) {
+      setStatus('transcribing')
+      nativeSpeechRef.current.stop()
+      return
+    }
     const recording = recordingRef.current
     if (!recording) {
       // 仍在等待麦克风授权时也允许取消；迟到的录音对象会立即释放。
@@ -103,6 +113,32 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       return
     }
     const operation = ++operationRef.current
+    if (useSettings.getState().voiceService.asr === 'system' && nativeSpeechAvailable()) {
+      setStatus('recording')
+      nativeSpeechRef.current = startNativeSpeech(useSettings.getState().locale, {
+        onFinal: (text) => {
+          if (operationRef.current !== operation) {
+            return
+          }
+          nativeSpeechRef.current = null
+          setStatus('idle')
+          if (text.trim()) {
+            onTextRef.current(text.trim())
+          } else {
+            showToast({ key: 'voiceInputEmpty' })
+          }
+        },
+        onError: () => {
+          if (operationRef.current !== operation) {
+            return
+          }
+          nativeSpeechRef.current = null
+          setStatus('idle')
+          showToast({ key: 'voiceInputFailed' })
+        },
+      })
+      return
+    }
     setStatus('recording')
     try {
       const recording = await startRecording(() => {

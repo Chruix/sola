@@ -125,11 +125,6 @@ export const AssistantMessage = memo(function AssistantMessage({
       {streaming ? null : (
         <div className={styles.bottom}>
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
-          {message.usage ? (
-            <span className={styles.usage}>
-              {t('messageUsage', { input: message.usage.input_tokens, output: message.usage.output_tokens })}
-            </span>
-          ) : null}
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
             {copyText ? <CopyButton text={copyText} /> : null}
             {responseText && !refused ? (
@@ -146,6 +141,11 @@ export const AssistantMessage = memo(function AssistantMessage({
               }}
             />
           </div>
+          {message.usage ? (
+            <span className={styles.usage}>
+              {t('messageUsage', { input: message.usage.input_tokens, output: message.usage.output_tokens })}
+            </span>
+          ) : null}
           {isLast && canContinueReply(message) ? (
             <Button
               variant="outlined"

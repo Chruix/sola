@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import clsx from 'clsx'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { clearHistory, exportHistory, importHistory } from '../../services/chat/backup.js'
 import {
   selectModel,
+  setBiometricLock,
   setFontSize,
   setLocale,
   setThemePreference,
@@ -11,6 +13,11 @@ import {
   type FontSizePreference,
   type ThemePreference,
 } from '../../services/settings.js'
+import {
+  isNativeIOSShell,
+  syncNativeBiometricLock,
+  triggerNativeHaptic,
+} from '../../services/nativeBridge.js'
 import {
   IconCheck,
   IconChevronLeft,
@@ -21,6 +28,7 @@ import {
   IconGlobe,
   IconHelp,
   IconInfo,
+  IconKey,
   IconLock,
   IconPerson,
   IconSearch,
@@ -31,23 +39,43 @@ import {
   IconType,
   IconX,
 } from '../base/referenceIcons.js'
+import { Button } from '../base/Button.js'
+import { Modal } from '../base/Modal.js'
 import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
-import { PersonalizationSettings } from './PersonalSettings.js'
+import { AccentColorSetting, PersonalizationSettings } from './PersonalSettings.js'
+import { ModelParamsSettings } from './ModelParamsSettings.js'
 import { VoiceServiceSettings } from './VoiceServiceSettings.js'
 import { SearchServiceSettings } from './SearchServiceSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
-type Page = 'root' | 'model' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help' | 'search'
+type Page =
+  | 'root'
+  | 'model'
+  | 'api'
+  | 'params'
+  | 'data'
+  | 'language'
+  | 'appearance'
+  | 'voice'
+  | 'font'
+  | 'personal'
+  | 'terms'
+  | 'privacy'
+  | 'help'
+  | 'search'
 
-const FONT_OPTIONS: { value: FontSizePreference; label: 'settingsFontStandard' | 'settingsFontLarge' | 'settingsFontXLarge' }[] = [
+const FONT_OPTIONS: {
+  value: FontSizePreference
+  label: 'settingsFontStandard' | 'settingsFontLarge' | 'settingsFontXLarge'
+}[] = [
   { value: 'standard', label: 'settingsFontStandard' },
   { value: 'large', label: 'settingsFontLarge' },
   { value: 'xlarge', label: 'settingsFontXLarge' },
 ]
 
-// 图标统一使用参考仓库 SF Symbols 风格的线性 SVG，保持 20–23px 视觉尺寸与 1.8 线宽。
+// 图标统一使用线性 SVG，保持 20–23px 视觉尺寸与 1.8 线宽。
 const Chevron = ({ expand = false }: { expand?: boolean }) =>
   expand ? (
     <IconChevronUpDown className={styles.chevron} />
@@ -88,30 +116,41 @@ const Row = ({
   </button>
 )
 
-export const MobileSettingsSheet = () => {
+export const MobileSettingsSheet = ({ closing = false }: { closing?: boolean }) => {
   const t = useTranslate()
   const requestedSection = useSettingsDialog((state) => state.section)
   const [page, setPage] = useState<Page>(() =>
     requestedSection === 'api' ? 'api' : requestedSection === 'data' ? 'data' : 'root'
   )
+  const [navDir, setNavDir] = useState<'none' | 'forward' | 'back'>('none')
   const themePreference = useSettings((state) => state.themePreference)
   const locale = useSettings((state) => state.locale)
   const ttsVoice = useSettings((state) => state.ttsVoice)
   const fontSize = useSettings((state) => state.fontSize)
+  const biometricLock = useSettings((state) => state.biometricLock)
   const apiConfigs = useSettings((state) => state.apiConfigs)
   const activeApiId = useSettings((state) => state.activeApiId)
   const activeConfig = apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
   const [importing, setImporting] = useState(false)
-  const [deleteConfirming, setDeleteConfirming] = useState(false)
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
+  const [deletingAll, setDeletingAll] = useState(false)
+  const [swipeOffset, setSwipeOffset] = useState(0)
+  const swipeStart = useRef<{ x: number; y: number } | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
   const rootScrollRef = useRef<HTMLDivElement>(null)
   const rootScrollTop = useRef(0)
 
-  const back = () => setPage('root')
+  const back = () => {
+    setSwipeOffset(0)
+    setNavDir('back')
+    setPage('root')
+  }
   const openPage = (next: Page) => {
     if (page === 'root') {
       rootScrollTop.current = rootScrollRef.current?.scrollTop ?? rootScrollTop.current
     }
+    setSwipeOffset(0)
+    setNavDir('forward')
     setPage(next)
   }
 
@@ -120,12 +159,34 @@ export const MobileSettingsSheet = () => {
       rootScrollRef.current.scrollTop = rootScrollTop.current
     }
   }, [page])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || closing) {
+        return
+      }
+      // 有子弹窗（如 API 编辑器、删除确认）叠在上方时交由子弹窗处理 Escape。
+      if (document.querySelectorAll('[role="dialog"]').length > 1) {
+        return
+      }
+      if (page !== 'root') {
+        back()
+      } else {
+        closeSettings()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [page, closing])
+
   const title = (() => {
     switch (page) {
       case 'model':
         return t('modelSwitch')
       case 'api':
         return t('settingDialogAsideApiOptionLabel')
+      case 'params':
+        return t('settingsModelParams')
       case 'data':
         return t('settingsDataManage')
       case 'language':
@@ -176,15 +237,71 @@ export const MobileSettingsSheet = () => {
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 10_000)
     } catch (error) {
-      showToast({ key: 'historyExportFailed', params: { message: error instanceof Error ? error.message : String(error) }, type: 'error' })
+      showToast({
+        key: 'historyExportFailed',
+        params: { message: error instanceof Error ? error.message : String(error) },
+        type: 'error',
+      })
     }
   }
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label={t('settings')}>
-      <div className={styles.sheet}>
+    <div
+      className={styles.overlay}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('settings')}
+    >
+      <div
+        className={styles.sheet}
+        onTouchStart={(event) => {
+          if (page === 'root' || event.touches.length !== 1) {
+            return
+          }
+          const touch = event.touches[0]
+          if (touch.clientX <= 28) {
+            swipeStart.current = { x: touch.clientX, y: touch.clientY }
+          }
+        }}
+        onTouchMove={(event) => {
+          const start = swipeStart.current
+          if (!start || event.touches.length !== 1) {
+            return
+          }
+          const touch = event.touches[0]
+          const dx = touch.clientX - start.x
+          const dy = Math.abs(touch.clientY - start.y)
+          if (dy > 40 && dx < 24) {
+            swipeStart.current = null
+            setSwipeOffset(0)
+            return
+          }
+          if (dx > 0) {
+            setSwipeOffset(Math.min(dx, 140))
+          }
+        }}
+        onTouchEnd={() => {
+          if (!swipeStart.current) {
+            return
+          }
+          swipeStart.current = null
+          if (swipeOffset >= 68) {
+            back()
+          } else {
+            setSwipeOffset(0)
+          }
+        }}
+        onTouchCancel={() => {
+          swipeStart.current = null
+          setSwipeOffset(0)
+        }}
+      >
         <div className={styles.header}>
-          {page === 'root' ? <span className={styles.headerSide} /> : (
+          {page === 'root' ? (
+            <span className={styles.headerSide} />
+          ) : (
             <button type="button" className={styles.back} aria-label={t('back')} onClick={back}>
               <Back />
             </button>
@@ -200,7 +317,10 @@ export const MobileSettingsSheet = () => {
         </div>
 
         {page === 'root' ? (
-          <div ref={rootScrollRef} className={styles.content}>
+          <div
+            ref={rootScrollRef}
+            className={clsx(styles.content, navDir === 'back' && styles.contentPop)}
+          >
             <div className={styles.profile}>
               <div className={styles.profileAvatar}>
                 <PersonIcon />
@@ -210,17 +330,62 @@ export const MobileSettingsSheet = () => {
             </div>
             <div className={styles.groupLabel}>{t('settingsAccountGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<IconSliders />} label={t('settingsCurrentModel')} value={activeConfig.model} onClick={() => openPage('model')} />
-              <Row icon={<PersonIcon />} label={t('settingsAccountManage')} onClick={() => openPage('api')} />
-              <Row icon={<SearchIcon />} label={t('settingsSearchService')} onClick={() => openPage('search')} />
-              <Row icon={<IconDatabase />} label={t('settingsDataManage')} onClick={() => openPage('data')} />
+              <Row
+                icon={<IconSliders />}
+                label={t('settingsCurrentModel')}
+                value={activeConfig.model}
+                onClick={() => openPage('model')}
+              />
+              <Row icon={<IconKey />} label={t('settingsAccountManage')} onClick={() => openPage('api')} />
+              <Row
+                icon={<IconSliders />}
+                label={t('settingsModelParams')}
+                onClick={() => openPage('params')}
+              />
+              <Row
+                icon={<SearchIcon />}
+                label={t('settingsSearchService')}
+                onClick={() => openPage('search')}
+              />
+              <Row
+                icon={<IconDatabase />}
+                label={t('settingsDataManage')}
+                onClick={() => openPage('data')}
+              />
             </div>
             <div className={styles.groupLabel}>{t('settingsAppGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<GlobeIcon />} label={t('settingsLocalePreference')} value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')} onClick={() => openPage('language')} />
-              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => openPage('appearance')} />
+              <Row
+                icon={<GlobeIcon />}
+                label={t('settingsLocalePreference')}
+                value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')}
+                onClick={() => openPage('language')}
+              />
+              <Row
+                icon={<SunIcon />}
+                label={t('settingsAppearance')}
+                value={themeLabel(themePreference, t)}
+                onClick={() => openPage('appearance')}
+              />
               <Row icon={<FontIcon />} label={t('settingsFontSize')} onClick={() => openPage('font')} />
-              <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} onClick={() => openPage('personal')} />
+              <Row
+                icon={<SparkleIcon />}
+                label={t('settingsPersonalization')}
+                onClick={() => openPage('personal')}
+              />
+              {isNativeIOSShell() ? (
+                <Row
+                  icon={<IconLock />}
+                  label={t('settingsBiometricLock')}
+                  value={biometricLock ? t('settingsBiometricOn') : t('settingsBiometricOff')}
+                  onClick={() => {
+                    const next = !biometricLock
+                    setBiometricLock(next)
+                    syncNativeBiometricLock(next)
+                    triggerNativeHaptic('selection')
+                  }}
+                />
+              ) : null}
             </div>
             <div className={styles.groupLabel}>{t('settingsVoiceGroup')}</div>
             <div className={styles.group}>
@@ -228,7 +393,17 @@ export const MobileSettingsSheet = () => {
             </div>
             <div className={styles.groupLabel}>{t('settingsAboutGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<InfoIcon />} label={t('settingsCheckUpdate')} value={document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? '0.1.4'} onClick={() => window.open('https://github.com/Chruix/chat-demo-ios/releases', '_blank', 'noopener')} />
+              <Row
+                icon={<InfoIcon />}
+                label={t('settingsCheckUpdate')}
+                value={
+                  document.querySelector('meta[name="application-version"]')?.getAttribute('content') ??
+                  '0.1.5'
+                }
+                onClick={() =>
+                  window.open('https://github.com/Chruix/chat-demo-ios/releases', '_blank', 'noopener')
+                }
+              />
               <Row icon={<TermsIcon />} label={t('settingsTerms')} onClick={() => openPage('terms')} />
               <Row icon={<IconLock />} label={t('settingsPrivacy')} onClick={() => openPage('privacy')} />
               <Row icon={<HelpIcon />} label={t('settingsHelpFeedback')} onClick={() => openPage('help')} />
@@ -241,34 +416,59 @@ export const MobileSettingsSheet = () => {
         ) : null}
 
         {page === 'model' ? (
-          <div className={styles.pageContent}>
-            {apiConfigs.flatMap((config) =>
-              config.models.map((model) => (
-                <ChoiceRow
-                  key={`${config.id}:${model}`}
-                  label={apiConfigs.length > 1 ? `${model} · ${config.name}` : model}
-                  selected={config.id === activeConfig.id && model === activeConfig.model}
-                  onClick={() => {
-                    selectModel(config.id, model)
-                    back()
-                  }}
-                />
-              ))
-            )}
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.choiceGroup}>
+              {apiConfigs.flatMap((config) =>
+                config.models.map((model) => (
+                  <ChoiceRow
+                    key={`${config.id}:${model}`}
+                    label={apiConfigs.length > 1 ? `${model} · ${config.name}` : model}
+                    selected={config.id === activeConfig.id && model === activeConfig.model}
+                    onClick={() => {
+                      selectModel(config.id, model)
+                      back()
+                    }}
+                  />
+                ))
+              )}
+            </div>
           </div>
         ) : null}
 
         {page === 'api' ? (
-          <div className={styles.pageContent}>
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
             <ApiSettings />
           </div>
         ) : null}
 
+        {page === 'params' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <ModelParamsSettings />
+          </div>
+        ) : null}
+
         {page === 'data' ? (
-          <div className={styles.pageContent}>
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
             <div className={styles.dataActions}>
-              <button type="button" className={styles.dataButton} onClick={() => importInput.current?.click()} disabled={importing}>
-                {importing ? t('historyImport') : t('historyImport')}
+              <button
+                type="button"
+                className={styles.dataButton}
+                onClick={() => importInput.current?.click()}
+                disabled={importing}
+              >
+                {importing ? t('historyImporting') : t('historyImport')}
               </button>
               <input
                 ref={importInput}
@@ -287,69 +487,203 @@ export const MobileSettingsSheet = () => {
               <button
                 type="button"
                 className={styles.dangerButton}
-                onClick={() => {
-                  if (!deleteConfirming) {
-                    setDeleteConfirming(true)
-                    return
-                  }
-                  setDeleteConfirming(false)
-                  void clearHistory()
-                    .then(() => showToast({ key: 'historyDeleted' }))
-                    .catch(() => showToast({ key: 'historyDeleteFailed', type: 'error' }))
-                }}
+                onClick={() => setDeleteModalOpen(true)}
               >
-                {deleteConfirming ? t('confirm') : t('deleteAllSessions')}
+                {t('deleteAllSessions')}
               </button>
             </div>
           </div>
         ) : null}
 
         {page === 'language' ? (
-          <div className={styles.pageContent}>
-            <ChoiceRow label={t('settingsLocaleZhCN')} selected={locale === 'zh-CN'} onClick={() => { setLocale('zh-CN'); back() }} />
-            <ChoiceRow label={t('settingsLocaleEnUS')} selected={locale === 'en-US'} onClick={() => { setLocale('en-US'); back() }} />
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.choiceGroup}>
+              <ChoiceRow
+                label={t('settingsLocaleZhCN')}
+                selected={locale === 'zh-CN'}
+                onClick={() => {
+                  setLocale('zh-CN')
+                  back()
+                }}
+              />
+              <ChoiceRow
+                label={t('settingsLocaleEnUS')}
+                selected={locale === 'en-US'}
+                onClick={() => {
+                  setLocale('en-US')
+                  back()
+                }}
+              />
+            </div>
           </div>
         ) : null}
 
         {page === 'appearance' ? (
-          <div className={styles.pageContent}>
-            <ChoiceRow label={t('avatarMenuSettingsDialogThemeSelectLightOption')} selected={themePreference === 'light'} onClick={() => { setThemePreference('light'); back() }} />
-            <ChoiceRow label={t('avatarMenuSettingsDialogThemeSelectDarkOption')} selected={themePreference === 'dark'} onClick={() => { setThemePreference('dark'); back() }} />
-            <ChoiceRow label={t('avatarMenuSettingsDialogThemeSelectSystemOption')} selected={themePreference === 'system'} onClick={() => { setThemePreference('system'); back() }} />
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.choiceGroup}>
+              <ChoiceRow
+                label={t('avatarMenuSettingsDialogThemeSelectLightOption')}
+                selected={themePreference === 'light'}
+                onClick={() => {
+                  setThemePreference('light')
+                  back()
+                }}
+              />
+              <ChoiceRow
+                label={t('avatarMenuSettingsDialogThemeSelectDarkOption')}
+                selected={themePreference === 'dark'}
+                onClick={() => {
+                  setThemePreference('dark')
+                  back()
+                }}
+              />
+              <ChoiceRow
+                label={t('avatarMenuSettingsDialogThemeSelectSystemOption')}
+                selected={themePreference === 'system'}
+                onClick={() => {
+                  setThemePreference('system')
+                  back()
+                }}
+              />
+            </div>
+            <div className={styles.accentSection}>
+              <AccentColorSetting />
+            </div>
           </div>
         ) : null}
 
         {page === 'voice' ? (
-          <div className={styles.pageContent}>
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
             <div className={styles.choiceGroup}>
-              <ChoiceRow label={t('settingsTtsVoiceStella')} selected={ttsVoice === 'stella'} onClick={() => { setTtsVoice('stella'); back() }} />
-              <ChoiceRow label={t('settingsTtsVoiceTide')} selected={ttsVoice === 'tide'} onClick={() => { setTtsVoice('tide'); back() }} />
+              <ChoiceRow
+                label={t('settingsTtsVoiceStella')}
+                selected={ttsVoice === 'stella'}
+                onClick={() => {
+                  setTtsVoice('stella')
+                  back()
+                }}
+              />
+              <ChoiceRow
+                label={t('settingsTtsVoiceTide')}
+                selected={ttsVoice === 'tide'}
+                onClick={() => {
+                  setTtsVoice('tide')
+                  back()
+                }}
+              />
             </div>
             <VoiceServiceSettings />
           </div>
         ) : null}
 
         {page === 'font' ? (
-          <div className={styles.pageContent}>
-            {FONT_OPTIONS.map((option) => (
-              <ChoiceRow
-                key={option.value}
-                label={t(option.label)}
-                selected={fontSize === option.value}
-                onClick={() => {
-                  setFontSize(option.value)
-                  back()
-                }}
-              />
-            ))}
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.choiceGroup}>
+              {FONT_OPTIONS.map((option) => (
+                <ChoiceRow
+                  key={option.value}
+                  label={t(option.label)}
+                  selected={fontSize === option.value}
+                  onClick={() => {
+                    setFontSize(option.value)
+                    back()
+                  }}
+                />
+              ))}
+            </div>
           </div>
         ) : null}
-        {page === 'personal' ? <div className={styles.pageContent}><PersonalizationSettings /></div> : null}
-        {page === 'search' ? <div className={styles.pageContent}><SearchServiceSettings showLabel={false} /></div> : null}
-        {page === 'terms' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsTermsContent')}</div></div> : null}
-        {page === 'privacy' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsPrivacyContent')}</div></div> : null}
-        {page === 'help' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsHelpContent')}</div></div> : null}
+        {page === 'personal' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <PersonalizationSettings />
+          </div>
+        ) : null}
+        {page === 'search' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <SearchServiceSettings showLabel={false} />
+          </div>
+        ) : null}
+        {page === 'terms' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.docText}>{t('settingsTermsContent')}</div>
+          </div>
+        ) : null}
+        {page === 'privacy' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.docText}>{t('settingsPrivacyContent')}</div>
+          </div>
+        ) : null}
+        {page === 'help' ? (
+          <div
+            className={styles.pageContent}
+            style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
+          >
+            <div className={styles.docText}>{t('settingsHelpContent')}</div>
+          </div>
+        ) : null}
       </div>
+      {deleteModalOpen ? (
+        <Modal
+          title={t('deleteAllSessionsModalTitle')}
+          overlayClassName={styles.nestedOverlay}
+          onClose={() => {
+            if (!deletingAll) {
+              setDeleteModalOpen(false)
+            }
+          }}
+          footer={
+            <>
+              <Button variant="outlined" disabled={deletingAll} onClick={() => setDeleteModalOpen(false)}>
+                {t('cancel')}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deletingAll}
+                onClick={async () => {
+                  setDeletingAll(true)
+                  try {
+                    await clearHistory()
+                    setDeleteModalOpen(false)
+                    showToast({ key: 'historyDeleted' })
+                  } catch {
+                    showToast({ key: 'historyDeleteFailed', type: 'error' })
+                  } finally {
+                    setDeletingAll(false)
+                  }
+                }}
+              >
+                {t(deletingAll ? 'historyDeleting' : 'deleteAllSessions')}
+              </Button>
+            </>
+          }
+        >
+          {t('deleteAllSessionsModalDescription')}
+        </Modal>
+      ) : null}
     </div>
   )
 }

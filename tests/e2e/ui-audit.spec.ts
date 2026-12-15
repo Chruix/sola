@@ -46,7 +46,18 @@ const capture = async (page: Page, name: string) => {
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
     .toBeLessThanOrEqual(0)
-  await page.screenshot({ path: resolve(outputRoot, name) })
+  // Windows 偶尔在覆盖已有截图时报 UNKNOWN: unknown error, open ...png；短暂重试避免整条评测误判。
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await page.screenshot({ path: resolve(outputRoot, name) })
+      return
+    } catch (error) {
+      if (attempt >= 2) {
+        throw error
+      }
+      await page.waitForTimeout(120)
+    }
+  }
 }
 
 const mobileContext = async (browser: Browser, theme: 'light' | 'dark') =>

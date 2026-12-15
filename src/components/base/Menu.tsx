@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useAnchoredPosition, useDismiss } from './anchored.js'
+import { usePresence } from './usePresence.js'
 import styles from './Menu.module.css'
 
 export type MenuOption = {
@@ -23,10 +24,11 @@ export const Menu = ({
   maxHeight?: number
 }) => {
   const [open, setOpen] = useState(false)
+  const { mounted, closing } = usePresence(open, 140)
   const close = () => setOpen(false)
   // 左侧对齐并再左移 5px，让菜单文字与触发元素图标对齐；限制高度时按可用空间摆放
   const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
-    open,
+    mounted,
     { align: 'start', alignOffset: -5, offset: 4, maxHeight, minSpace: 160 }
   )
   useDismiss(open, [anchorRef, floatingRef], close)
@@ -36,11 +38,13 @@ export const Menu = ({
       <span ref={anchorRef} className={styles.anchor}>
         {children({ open, toggle: () => setOpen((value) => !value) })}
       </span>
-      {open
+      {mounted
         ? createPortal(
             <div
               ref={floatingRef}
               className={styles.menu}
+              data-closing={closing ? 'true' : undefined}
+              aria-hidden={closing || undefined}
               style={position ?? undefined}
               role="menu"
             >

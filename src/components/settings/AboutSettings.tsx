@@ -8,8 +8,8 @@ export const AboutSettings = () => {
   const t = useTranslate()
   const version =
     typeof document === 'undefined'
-      ? '0.1.4'
-      : (document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? '0.1.4')
+      ? '0.1.5'
+      : (document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? '0.1.5')
   return (
     <div className={styles.aboutPanel}>
       <div className={styles.aboutBlock}>

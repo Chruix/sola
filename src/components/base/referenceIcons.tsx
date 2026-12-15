@@ -257,3 +257,29 @@ export const IconMessage = (props: IconProps) => (
     <path d="M5 5.5h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 3v-3H5A2.5 2.5 0 0 1 2.5 16V8A2.5 2.5 0 0 1 5 5.5Z" />
   </svg>
 )
+
+export const IconKeyboard = (props: IconProps) => (
+  <svg {...base(props)}>
+    <rect x="3" y="5.5" width="18" height="13" rx="2.5" />
+    <path d="M6.5 9.5h.5M10 9.5h.5M13.5 9.5h.5M17 9.5h.5M6.5 12.5h.5M10 12.5h.5M13.5 12.5h.5M17 12.5h.5M8 15.5h8" />
+  </svg>
+)
+
+export const IconSpeakerMuted = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M4 9.5h3l4-3.5v12l-4-3.5H4zM15.5 9.5l5 5M20.5 9.5l-5 5" />
+  </svg>
+)
+
+export const IconArrowDown = (props: IconProps) => (
+  <svg {...base(props)} strokeWidth="2">
+    <path d="M12 5v14M5.5 12.5 12 19l6.5-6.5" />
+  </svg>
+)
+
+export const IconKey = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="8.5" cy="14.5" r="4" />
+    <path d="m11.5 11.5 7.5-7.5M16.5 6.5l2.5 2.5M14 9l2 2" />
+  </svg>
+)

@@ -16,6 +16,18 @@
   }
 }
 
+.root[data-closing='true'] {
+  pointer-events: none;
+  animation: conversation-search-out 180ms var(--ui-ease) both;
+}
+
+@keyframes conversation-search-out {
+  to {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+}
+
 .header {
   display: flex;
   flex-shrink: 0;

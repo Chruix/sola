@@ -1,8 +1,8 @@
-# Chat Demo 设计系统
+# Sola 设计系统
 
-> 状态：2026-12-15，已应用于 WebView 核心页面、设置体系与 iOS 原生顶栏源码。
+> 状态：2026-12-16，已完成 Sola 品牌焕新、浅/深自适应双图标、去蓝化素墨与 5 色强调体系、浮层退场动效闭环与全站图标统一瘦身。
 > 本文是界面实现与视觉验收的唯一规范来源；新增页面、组件或原生视图前，先检查是否已有对应 token / 基础组件。
-> 参考来源：MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）。第一轮采用其设计 token 与组件模式；**2026-12-15 起按 `docs/qa/UI_DIRECT_PORT_PLAN.md` 将主聊天、抽屉、输入区、欢迎页与设置逐组件翻译移植到当前 React WebView**（见 `VoiceOrb`、`ThinkingGauge`、`MobileHeader`、`ChatInput`、`AttachmentSheet`、`Sider`、`MobileSettingsSheet`）。品牌、真实业务数据与未实现页面仍保持独立；完整许可见 `THIRD_PARTY_NOTICES.md`。
+> 参考来源：MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`），并结合 Sola 独立品牌语言完成组件级移植与视觉演进；完整许可见 `THIRD_PARTY_NOTICES.md`。
 
 ## 1. 设计目标与原则
 
@@ -68,13 +68,13 @@
 | `--ui-text-secondary` | `#8E8E93` | 说明、占位、次级图标 |
 | `--ui-text-tertiary` | `#A1A1A6` | 弱提示、元数据 |
 | `--ui-separator-soft` / `--ui-separator` / `--ui-separator-strong` | `rgba(60,60,67,.08/.13/.22)` | 软分隔 / 标准分隔 / 强调边界 |
-| `--ui-accent` | `#3863F2` | 主操作、选中态、链接、用户气泡文字 |
-| `--ui-accent-hover` | `#2D55DC` | 强调色按压 |
-| `--ui-accent-soft` / `--ui-accent-soft-strong` | `rgba(56,99,242,.08/.14)` | 选中底色 / 头像与强调背景 |
-| `--ui-accent-border` | `rgba(56,99,242,.34)` | 强调描边 |
+| `--ui-accent` | `#141416` | 默认素墨主操作、选中态、链接（另支持 `amber/terracotta/sage/mist` 四套可选强调色） |
+| `--ui-accent-hover` | `#2C2C30` | 强调色按压 |
+| `--ui-accent-soft` / `--ui-accent-soft-strong` | `rgba(20,20,22,.07/.13)` | 选中底色 / 头像与强调背景 |
+| `--ui-accent-border` | `rgba(20,20,22,.24)` | 强调描边 |
 | `--ui-danger` / `--ui-danger-hover` | `#FF3B30` / `#D70015` | 错误、破坏性操作 |
 | `--ui-success` | `#248A3D` | 成功反馈 |
-| `--ui-user-bubble` / `--ui-user-bubble-text` | `rgba(56,99,242,.08)` / `#3863F2` | 用户消息气泡 |
+| `--ui-user-bubble` / `--ui-user-bubble-text` | `#F2F1EE` / `#111113` | 素墨默认用户消息气泡（切换强调色时同步柔和映射） |
 | `--ui-glass-bg` / `--ui-glass-border` | `rgba(255,255,255,.72)` / `rgba(60,60,67,.12)` | WebView 玻璃控件降级 |
 | `--ui-scrim` | `rgba(0,0,0,.26)` | 模态遮罩 |
 
@@ -90,20 +90,19 @@
 | `--ui-segment-bg` / `--ui-segment-selected` | `#2C2C2E` / `#3A3A3C` | 分段控件轨道 / 选中项 |
 | `--ui-text-primary` / `--ui-text-secondary` / `--ui-text-tertiary` | `#FFFFFF` / `#98989D` / `#6E6E73` | 主 / 次 / 弱文字 |
 | `--ui-separator-soft` / `--ui-separator` / `--ui-separator-strong` | `rgba(255,255,255,.06/.10/.18)` | 分隔与边界 |
-| `--ui-accent` / `--ui-accent-hover` | `#3863F2` / `#5274FF` | 强调色保持钴蓝，不退回系统蓝 |
-| `--ui-accent-soft` / `--ui-accent-soft-strong` | `rgba(56,99,242,.18/.28)` | 选中底色 / 头像背景 |
-| `--ui-accent-border` | `rgba(86,119,255,.50)` | 强调描边 |
+| `--ui-accent` / `--ui-accent-hover` | `#F4F3EF` / `#E2E0DA` | 默认素白强调色（深色画布高对比） |
+| `--ui-accent-soft` / `--ui-accent-soft-strong` | `rgba(244,243,239,.12/.20)` | 选中底色 / 头像背景 |
+| `--ui-accent-border` | `rgba(244,243,239,.32)` | 强调描边 |
 | `--ui-danger` / `--ui-success` | `#FF453A` / `#30D158` | 错误 / 成功 |
-| `--ui-user-bubble` / `--ui-user-bubble-text` | `#04055F` / `#FFFFFF` | 深色用户气泡 |
+| `--ui-user-bubble` / `--ui-user-bubble-text` | `#1D1D20` / `#F5F5F7` | 深色用户气泡 |
 | `--ui-glass-bg` / `--ui-glass-border` | `rgba(36,36,38,.74)` / `rgba(255,255,255,.10)` | WebView 玻璃控件降级 |
 | `--ui-scrim` | `rgba(0,0,0,.52)` | 模态遮罩 |
 
 ### 3.3 使用规则
 
-- 强调色只用于主操作、选中态、链接和用户消息；普通图标使用主/次级文字色，不把所有图标染蓝。
+- 强调色只用于主操作、选中态、链接和用户消息；默认使用极简素墨单色（浅色 `#141416` / 深色 `#F4F3EF`），并在外观设置支持 `amber / terracotta / sage / mist` 切换；不使用旧 `#007AFF`、`#3863F2` 或第三方品牌色。
 - 破坏性操作只在确认按钮或错误文字使用 `--ui-danger`；删除入口在列表中可用危险色文字，但必须二次确认。
-- 同一屏最多一个主强调区域；不使用旧 `#007AFF`、`#0A84FF` 或第三方品牌色。
-- 用户气泡浅色为 8% 钴蓝底 + 钴蓝字，深色为 `#04055F` + 白字；助手正文无气泡。
+- 同一屏最多一个主强调区域；用户气泡浅色为柔和暖灰 `#F2F1EE` + 墨黑字，深色为 `#1D1D20` + 素白字（可选强调色时跟随柔和映射）；助手正文无气泡。
 - 自定义聊天背景只能作为低对比环境层，不能降低正文、输入区和导航的可读性。
 
 ## 4. 字体与文字层级
@@ -169,7 +168,7 @@ Markdown 正文使用 `17/25`，H1 `22/28`、H2 `20/26`、H3 `18/24`、H4 `17/24
 - **Tertiary**：透明底、强调色文字；用于“添加 API”“获取模型”“选择图片”等低层级动作。
 - **Destructive**：确认删除时红色实心；普通入口用红色文字或次级色。
 - 顶栏图标按钮 `44×44` 圆形玻璃；右侧操作使用 `44px` 高胶囊，内含 `32px` 命中区的图标。
-- 图标优先使用统一线性 SVG / SF Symbols，线宽和视觉尺寸一致；不混用不同来源的粗细风格。所有图标按钮必须有 `aria-label`。
+- 图标全部统一使用 `src/components/base/referenceIcons.tsx` 的 `1.8px` 线性 SVG / SF Symbols，线宽和视觉尺寸一致；已移除旧 DeepSeek 图标集与 `lottie-web`。所有图标按钮必须有 `aria-label`。
 
 ### 7.2 输入框与选择器
 
@@ -213,8 +212,8 @@ Markdown 正文使用 `17/25`，H1 `22/28`、H2 `20/26`、H3 `18/24`、H4 `17/24
 ### 7.7 侧栏、设置与 API
 
 - 移动抽屉宽 `min(310px, 100vw - 72px)`、直角、位于主界面下层；打开时主界面右移同宽并裁切左侧 `54px` 圆角，主界面覆盖 `8%` 白色遮罩，点击遮罩关闭。顶部为 22px 标题 + 搜索玻璃圆按钮，中部为日期分组会话行（48px、气泡图标），底部为蓝色新对话胶囊（48px）+ 设置圆按钮（48px）。
-- 设置首页顶部为本地用户头像（钴蓝柔和底 + 钴蓝描边/图标）、名称和“本地版本无需登录”；不再使用青绿色第三方强调色。
-- 设置分组顺序：模型与 API（当前模型、模型与 API 管理、联网搜索服务、数据管理）→ 应用（语言、外观、字体大小、个性化）→ 语音 → 关于。
+- 设置首页顶部为本地用户头像（柔和强调底 + 强调描边/图标）、名称和“本地版本无需登录”。
+- 设置分组顺序：模型与 API（当前模型、模型与 API 管理、基础模型参数、联网搜索服务、数据管理）→ 应用（语言、外观与强调色、字体大小、个性化）→ 语音 → 关于。
 - API 列表项展示名称、使用中 badge、地址和模型摘要；添加 API 为整行次级操作，不使用粗边框选中。
 - API 编辑器使用统一字段、协议选择、模板 chips、获取模型 chips 和固定底部操作栏；成功/失败状态使用语义成功/危险色。
 
@@ -227,7 +226,7 @@ Markdown 正文使用 `17/25`，H1 `22/28`、H2 `20/26`、H3 `18/24`、H4 `17/24
 ## 8. 动画、转场与触觉
 
 - 快速反馈 `150ms`，常规状态变化 `220ms`，Sheet / 抽屉 `320ms`，标准曲线 `cubic-bezier(.32,.72,0,1)`；抽屉推入主界面使用 `380ms` 的 spring 近似曲线。
-- 抽屉打开时主界面右移（抽屉在下层保持静止），设置页从底部滑入；附件气泡从底部左侧缩放/淡入；菜单淡入/缩放要短促，不添加弹跳或过度装饰。
+- 抽屉打开时主界面右移（抽屉在下层保持静止），设置页从底部滑入、子页区分 Push/Pop 方向并支持左缘右滑返回；浮层（Modal/Menu/AttachmentSheet/Search/Settings/Toast）均通过 `usePresence` 实现退场过渡；分段控件使用滑动胶囊指示器；思考块使用 Grid `0fr→1fr` 展开折叠；`VoiceOrb` 跟随强调色低功耗呼吸漂移。
 - 尊重 `prefers-reduced-motion`：关闭位移、循环脉冲、旋转加载与非必要过渡。
 - 原生按钮使用 spring（约 `response 0.32 / damping 0.82`）与轻触感；WebView 不伪造触觉。
 - 所有交互状态必须有明确的按下、选中、禁用和聚焦反馈，但不可用颜色作为唯一状态表达。

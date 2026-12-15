@@ -1,10 +1,14 @@
 import { useRef, useState } from 'react'
+import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
+import { triggerNativeHaptic } from '../../services/nativeBridge.js'
 import {
+  setAccentColor,
   setChatBackground,
   setChatBackgroundImage,
   setFontSize,
   useSettings,
+  type AccentColorPreference,
   type ChatBackgroundPreference,
   type FontSizePreference,
 } from '../../services/settings.js'
@@ -140,6 +144,54 @@ export const ChatBackgroundSetting = () => {
           event.target.value = ''
         }}
       />
+    </div>
+  )
+}
+
+const ACCENT_OPTIONS: {
+  value: AccentColorPreference
+  label: 'accentMonochrome' | 'accentAmber' | 'accentTerracotta' | 'accentSage' | 'accentMist'
+  swatch: string
+}[] = [
+  { value: 'monochrome', label: 'accentMonochrome', swatch: '#141416' },
+  { value: 'amber', label: 'accentAmber', swatch: '#B86B1B' },
+  { value: 'terracotta', label: 'accentTerracotta', swatch: '#D65A2B' },
+  { value: 'sage', label: 'accentSage', swatch: '#2E6F5E' },
+  { value: 'mist', label: 'accentMist', swatch: '#4A617A' },
+]
+
+/** 强调色：提供极简素墨与 4 个克制色系，同时影响首页云球与气泡强调色。 */
+export const AccentColorSetting = () => {
+  const t = useTranslate()
+  const accentColor = useSettings((state) => state.accentColor)
+  return (
+    <div className={styles.setting}>
+      <span className={styles.label}>{t('settingsAccentColor')}</span>
+      <div className={styles.chips} role="radiogroup" aria-label={t('settingsAccentColor')}>
+        {ACCENT_OPTIONS.map((option) => {
+          const selected = accentColor === option.value
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className={clsx(styles.chip, styles.accentChip, selected && styles.chipSelected)}
+              onClick={() => {
+                triggerNativeHaptic('selection')
+                setAccentColor(option.value)
+              }}
+            >
+              <span
+                className={clsx(styles.accentDot, option.value === 'monochrome' && styles.accentDotMono)}
+                style={{ backgroundColor: option.swatch }}
+                aria-hidden="true"
+              />
+              <span>{t(option.label)}</span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

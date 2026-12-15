@@ -1,35 +1,54 @@
 import clsx from 'clsx'
+import { useRef } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { IconToastError16 } from './icons.js'
+import { usePresence } from './usePresence.js'
 import { useToast } from './toastState.js'
 import styles from './Toast.module.css'
 
 export const Toast = () => {
   const t = useTranslate()
   const { id, message } = useToast()
-  if (!message) {
+  const { mounted, closing } = usePresence(Boolean(message), 150)
+  const lastRef = useRef({ id, message })
+  if (message) {
+    lastRef.current = { id, message }
+  }
+  const active = message ?? lastRef.current.message
+  const activeId = message ? id : lastRef.current.id
+  if (!mounted || !active) {
     return null
   }
-  if (typeof message === 'string') {
+  if (typeof active === 'string') {
     return (
-      <div key={id} className={styles.toast} role="status">
-        {message}
+      <div
+        key={activeId}
+        className={styles.toast}
+        data-closing={closing ? 'true' : undefined}
+        role="status"
+      >
+        {active}
       </div>
     )
   }
-  const error = message.type === 'error'
+  const error = active.type === 'error'
   return (
-    <div key={id} className={clsx(styles.toast, error && styles.error)} role="status">
+    <div
+      key={activeId}
+      className={clsx(styles.toast, error && styles.error)}
+      data-closing={closing ? 'true' : undefined}
+      role="status"
+    >
       {error ? (
         <span className={styles.icon}>
           <IconToastError16 />
         </span>
       ) : null}
       <span className={styles.content}>
-        {t(message.key, message.params)}
-        {message.link ? (
-          <a className={styles.link} href={message.link.href} target="_blank" rel="noreferrer">
-            {t(message.link.key)}
+        {t(active.key, active.params)}
+        {active.link ? (
+          <a className={styles.link} href={active.link.href} target="_blank" rel="noreferrer">
+            {t(active.link.key)}
           </a>
         ) : null}
       </span>

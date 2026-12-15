@@ -1,23 +1,27 @@
 import { useTranslate } from '../../i18n/index.js'
 import { setVoiceService, useSettings, type VoiceServiceKind } from '../../services/settings.js'
+import { nativeSpeechAvailable } from '../../services/voice/nativeSpeech.js'
 import { Select } from '../base/Select.js'
 import styles from './PersonalSettings.module.css'
 
-const asrChoices: { value: VoiceServiceKind; key: 'voiceServiceDeepseek' | 'voiceServiceOpenai' }[] = [
+const baseAsrChoices: { value: VoiceServiceKind; key: 'voiceServiceDeepseek' | 'voiceServiceOpenai' | 'voiceServiceSystem' }[] = [
   { value: 'deepseek', key: 'voiceServiceDeepseek' },
   { value: 'openai-compatible', key: 'voiceServiceOpenai' },
 ]
 
 const ttsChoices: { value: VoiceServiceKind; key: 'voiceServiceDeepseek' | 'voiceServiceOpenai' | 'voiceServiceSystem' }[] = [
-  ...asrChoices,
+  ...baseAsrChoices,
   { value: 'system', key: 'voiceServiceSystem' },
 ]
 
-/** 语音服务：ASR 可选 deepseek 或 OpenAI 兼容，TTS 额外支持系统语音。 */
+/** 语音服务：ASR 可选 deepseek 或 OpenAI 兼容（iOS 原生壳另支持系统语音），TTS 额外支持系统语音。 */
 export const VoiceServiceSettings = () => {
   const t = useTranslate()
   const voice = useSettings((state) => state.voiceService)
   const needsOpenAI = voice.asr === 'openai-compatible' || voice.tts === 'openai-compatible'
+  const asrChoices = nativeSpeechAvailable()
+    ? [...baseAsrChoices, { value: 'system' as const, key: 'voiceServiceSystem' as const }]
+    : baseAsrChoices
   const asrOptions = asrChoices.map((choice) => ({ value: choice.value, label: t(choice.key) }))
   const ttsOptions = ttsChoices.map((choice) => ({ value: choice.value, label: t(choice.key) }))
   return (

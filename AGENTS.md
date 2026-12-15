@@ -54,7 +54,8 @@ pnpm ios:sync     # 把 dist 复制到 ios/ChatDemo/www（产物不入库）
 - 新协议实现要新增到 `API_PROTOCOL_CAPABILITIES`，并按能力在 `ChatInput.tsx` 等处隐藏不可用的控件。
 - 不要给非 DeepSeek 协议发送 `thinking / safety_check / tools / title` 等 DeepSeek 专属字段；由适配器自行清洗。
 - UI 改动必须使用 `DESIGN_SYSTEM.md` 的语义 token 与基础组件；不在页面内新增硬编码主题色、随意圆角或仿系统玻璃效果。
-- 视觉参考来自 MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）：强调色固定为 `#3863F2`，浅色画布纯白、深色画布纯黑，字体栈以系统 SF Pro / PingFang SC 为优先；不要退回旧 `#007AFF` 系统蓝或网页默认字体。
+- 视觉参考来自 MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`），品牌已焕新为 **Sola** 并完成“去蓝化”：默认强调色为极简素墨（浅色 `#141416`、深色 `#F4F3EF`），可选 4 套克制强调色（暖琥珀 / 陶土橘 / 鼠尾草 / 雾霭）；浅色画布纯白、深色画布纯黑，字体栈以系统 SF Pro / PingFang SC 为优先；不要退回旧 `#007AFF` / `#3863F2` 系统蓝或网页默认字体。
+- 全站图标统一收敛为 `src/components/base/referenceIcons.tsx` 的 `1.8px` 线性 SVG 与 `ThinkingGauge.tsx`，不再混用或重新引入旧 DeepSeek 图标集及 `lottie-web`。
 - 移动端模型选择放在「设置 → 当前模型」，保证 iOS 原生壳、Android 与浏览器一致；不要在 WebView 顶栏和原生顶栏各自实现一套模型入口。
 - 原生层与 WebView 共享视觉规范，但系统玻璃、SF Symbols、触觉与系统材质只能由原生 API 实现。
 - 未在真实平台运行的视觉改动必须标明“未验证”，浏览器截图不能替代 iOS Simulator / Android Emulator 证据。

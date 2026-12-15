@@ -1,3 +1,20 @@
+.desktopWrap {
+  flex-shrink: 0;
+  width: 264px;
+  height: 100%;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    width 240ms var(--ui-ease),
+    opacity 200ms var(--ui-ease);
+}
+
+.desktopWrapCollapsed {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .sider {
   display: flex;
   flex-direction: column;
@@ -112,6 +129,19 @@
   scrollbar-color: var(--scroll-color) transparent;
 }
 
+.emptyHint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 120px;
+  padding: 16px;
+  color: var(--ui-text-tertiary);
+  font: 400 14px/20px var(--dsw-font-family);
+  text-align: center;
+  user-select: none;
+}
+
 .section {
   position: relative;
   margin-top: 22px;
@@ -206,6 +236,14 @@
   align-items: center;
   gap: 8px;
   margin: 12px 0 0 12px;
+  animation: collapsed-in 180ms var(--ui-ease) both;
+}
+
+@keyframes collapsed-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-6px, 0, 0);
+  }
 }
 
 .collapsedGroup {
@@ -342,12 +380,14 @@
   background: var(--ui-accent);
   color: var(--ui-on-accent);
   font: 600 18px/22px var(--dsw-font-family);
-  box-shadow: 0 8px 24px rgba(56, 99, 242, 0.24);
+  box-shadow: 0 8px 24px var(--ui-accent-shadow);
   cursor: pointer;
+  transition: transform 120ms var(--ui-ease), background-color 120ms var(--ui-ease);
 }
 
 .mobileNewChat:active {
   background: var(--ui-accent-hover);
+  transform: scale(0.96);
 }
 
 .mobileNewChat svg {
@@ -372,6 +412,7 @@
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
   cursor: pointer;
+  transition: transform 120ms var(--ui-ease);
 }
 
 .settingsButton svg {
@@ -382,11 +423,17 @@
 
 .settingsButton:active {
   background: var(--ui-bg-fill);
+  transform: scale(0.95);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .desktopWrap,
+  .collapsed,
+  .mobileNewChat,
+  .settingsButton,
   .drawer,
   .drawerMask {
     animation: none;
+    transition: none;
   }
 }

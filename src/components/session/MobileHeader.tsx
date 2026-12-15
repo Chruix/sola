@@ -1,8 +1,6 @@
 import clsx from 'clsx'
 import { IconButton } from '../base/IconButton.js'
-import { LottieAutoPlayIcon } from '../base/OfficialLottie.js'
-import { IconCompose, IconMenu } from '../base/referenceIcons.js'
-import { autoPlayOffAnimation, autoPlayOnAnimation } from '../base/officialLotties.js'
+import { IconCompose, IconMenu, IconSpeaker, IconSpeakerMuted } from '../base/referenceIcons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { newChat } from '../../services/chat/store.js'
 import { setAutoRead, useSettings } from '../../services/settings.js'
@@ -13,7 +11,7 @@ import { useComposerUi } from '../chatInput/composerUiState.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端顶栏：直接翻译 ChatGPTView 的 topBar。空白态为圆形菜单 + 分段胶囊 + 圆形操作；会话态为圆形菜单 + 操作胶囊。 */
+/** 移动端顶栏：空白态为圆形菜单 + 滑动分段胶囊 + 圆形操作；会话态为圆形菜单 + 操作胶囊。 */
 export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
   const t = useTranslate()
   const autoRead = useSettings((state) => state.autoRead)
@@ -27,14 +25,7 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
       className={clsx(styles.actionButton, empty && styles.circleButton)}
       size="m"
       tone="primary"
-      icon={
-        <LottieAutoPlayIcon
-          enabled={autoRead}
-          onAnimation={autoPlayOnAnimation}
-          offAnimation={autoPlayOffAnimation}
-          size={21}
-        />
-      }
+      icon={autoRead ? <IconSpeaker /> : <IconSpeakerMuted />}
       aria-label={autoRead ? t('autoReadOff') : t('autoReadOn')}
       aria-pressed={autoRead}
       onClick={() => {
@@ -57,6 +48,10 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
       {empty ? (
         <>
           <div className={styles.modeSwitch} role="tablist" aria-label={t('composerModeLabel')}>
+            <span
+              className={clsx(styles.modeThumb, voiceMode && styles.modeThumbVoice)}
+              aria-hidden="true"
+            />
             <button
               type="button"
               role="tab"

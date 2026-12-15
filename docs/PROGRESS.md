@@ -2,13 +2,27 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（S1–S2 · Sola 品牌焕新、去蓝化极简体系、动效闭环与包体瘦身）
+
+- **S1 品牌与双适配图标**：全端用户可见品牌由 `Chat Demo` 焕新为 **Sola**（保留 `chat-demo:*` 存储键、IndexedDB 名称与原生桥名，零数据迁移损耗）；生成无 Alpha 通道双外观图标：浅色「素白瓷影 v2」（`ios/ChatDemo/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`、`android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`、`src/assets/icon-light.png`）与深色「曜石晨光 v2」（`AppIcon-1024-Dark.png`、`src/assets/icon-dark.png`），同步更新 `AccentColor.colorset`、`Info.plist`、`project.pbxproj`、`strings.xml` 与 `rspack.config.ts`。
+- **S1 去蓝化与首帧纯黑修复**：`src/app/theme.css` 与 `src/services/settings.ts` 新增 5 套强调色（默认极简素墨 `monochrome`：浅色 `#141416` / 深色 `#F4F3EF`，可选 `amber / terracotta / sage / mist`），`PersonalSettings.tsx` 新增 `AccentColorSetting` 并在桌面通用设置与移动外观子页接入；`src/index.html` 修复深色 `theme-boot` `rgb(21,21,23)` 残留为 `rgb(0,0,0)` 并预加载强调色；`VoiceOrb.tsx` 跟随强调色呈现 64×64 低功耗 ~24fps 呼吸云场（支持 `energy` 驱动与 `prefers-reduced-motion`）。
+- **S2 动效闭环与交互精修**：新增 `src/components/base/usePresence.ts`，为 `Modal`、`Menu`、`AttachmentSheet`、`ConversationSearch`、`MobileSettingsSheet`、`Toast` 补齐退场动画与 `aria-hidden` 穿透隔离；`MobileSettingsSheet` 区分 Push/Pop 方向并补齐左缘右滑返回、模型参数入口、`IconKey`、删除二次确认弹窗与 `0.1.5` 兜底版本号；`MobileHeader` 与 `SettingsDialog` 分段控件改滑动胶囊 thumb；`DesktopSider` 平滑宽度收展；`ChatInput` 桌面端常驻发送按钮、修复 `.isFocused` 轮廓与紧凑/展开过渡；`ReplyArea` 改 CSS Grid `0fr→1fr` 平滑折叠；`MessageList` 增悬浮玻璃「滚动到底部」按钮与移动端滚动边缘渐隐遮罩；`AssistantMessage` 操作区齐平正文左缘并将用量移至右侧；`SessionItem` 增后台流式脉冲点、侧栏增空列表提示；玻璃按钮与主操作补微按压缩放。
+- **S2 图标统一与瘦身**：所有图标统一收敛至 `src/components/base/referenceIcons.tsx`（增 `IconKeyboard / IconSpeakerMuted / IconArrowDown / IconKey`）与 `ThinkingGauge.tsx`，删除 `officialNativeIcons.tsx`、`officialWebIcons.tsx`、`officialLotties.ts`、`OfficialLottie.tsx` 并移除 `lottie-web` 依赖；生产主包 `dist/static/js/main.*.js` 由 `894 KB` 降至 **`570 KB`**（-324 KB / -36.2%）。
+- **实际验证（2026-12-16）**：
+  - `pnpm type`：通过；`pnpm lint`：0 warnings / 0 errors（155 files）；`pnpm test`：**19/19 通过**；`pnpm build`：通过（743 ms）。
+  - Chromium E2E（`$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='sola-s1-s2'; pnpm test:e2e`）：**105/105 通过**（5.1m）；人工核查 `docs/qa/screenshots/ui-refactor/sola-s1-s2/` 核心深/浅色移动与桌面截图。
+  - WebKit E2E（`pnpm test:e2e:webkit`）：**42/42 通过**（54.4s）。
+  - 边界：本轮 iOS 双外观图标与 `Info.plist` 改名已写入工程资产，但本机无 Xcode，待 S3 升级 `App.swift` 后一并经 GitHub Actions `macos-26` 编译与模拟器验证。
+
 ## 2026-12-16（无 Xcode UI 复测：WebKit IndexedDB 修复 + iOS Simulator 重跑）
 
 - 用户反馈「还是有很多问题，没有Xcode你也要想办法去测试…最终验收派独立队友审计」。新增无 Xcode 测试矩阵：GitHub Actions iOS Simulator Matrix/Smoke/XCUITest（macos-26 + Xcode 26.6）+ Playwright WebKit 27.2（`playwright.webkit.config.ts`，`pnpm test:e2e:webkit`）。
-- **WebKit 真 bug**：WebKit IndexedDB 存 Blob 报 UnknownError: Error preparing Blob/File data to be stored in object store → 本地 txt/pdf/docx 上传 3 条（每主题）失败、页面「对话或附件尚未保存到本机…」。修 `src/services/chat/db.ts`：StoredFile 存 bytes:ArrayBuffer+type，loadFile 还原 Blob，pendingWrites 等待写入；WebKit 双主题 app+interaction 42/42，Chromium 99/99。参考开源修复 Stirling-PDF#7314、OpenMAIC#910/#923。
+- **WebKit 真 bug**：WebKit IndexedDB 存 Blob 报 UnknownError: Error preparing Blob/File data to be stored in object store → 本地 txt/pdf/docx 上传 3 条（每主题）失败、页面「对话或附件尚未保存到本机…」。修 `src/services/chat/db.ts`：StoredFile 存 bytes:ArrayBuffer+type，loadFile 还原 Blob，pendingWrites 等待写入；WebKit 双主题 app+interaction 42/42，Chromium 105/105。参考开源修复 Stirling-PDF#7314、OpenMAIC#910/#923。
 - **iOS Native UI Tests #49596176460 失败**：唯一失败是旧断言 `原生标题 Chat Demo 应可见`（chatgpt-ios-ui 顶栏没有居中标题）。更新为左右操作不重叠断言；新增 `testDirectPortWelcomeVoiceAndComposer`。
 - iOS Simulator Matrix #49596169326 success 但 iPhone17Pro-light 截图停在「正在加载对话...」：sleep6 早于 React 首屏（主文档 load 17:00:20.03 / 截图 17:00:20.3）→ `sleep 12`。
 - 详细见 `docs/qa/NO_XCODE_IOS_RETEST_REPORT.md`。
+- **build4 最终结果**：Build iOS IPA #49602355438 success → build/ios-build4-ipa/ChatDemo.ipa（2,756,582B，SHA256 CE4F9218...DBC7，0.1.5 build 4）；iOS Native UI Tests #49602355347 success、iOS Simulator Matrix #49602355482 success、Web E2E #49602355366 success。
+- 独立队友审计：fresh-context subagent `independent-auditor` 结论 **PASS**（无阻塞项），独立核验了 db.ts、42/42 WebKit、105/105 Chromium、build4 IPA、4 个 workflow、6 张截图 hash；low 建议已修 2 项、余下为覆盖建议。详见报告 §5。
 
 ## 2026-12-15（P10 · 系统提示词库与模型发现选择器）
 

@@ -59,6 +59,34 @@
   line-height: 20px;
 }
 
+.streamingDot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  animation: sider-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sider-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streamingDot {
+    animation: none;
+  }
+}
+
 .action {
   display: none;
   flex-shrink: 0;

@@ -16,13 +16,15 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   overflow: hidden;
   transition:
+    width 240ms var(--ui-ease),
+    min-height 240ms var(--ui-ease),
     border-radius var(--ui-duration-slow) var(--ui-ease),
     background-color var(--ui-duration-standard) var(--ui-ease),
     box-shadow var(--ui-duration-standard) var(--ui-ease);
 }
 
 .wrapper.isFocused {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px var(--ui-separator-strong);
 }
 
 .attachments {
@@ -309,6 +311,23 @@
   }
 }
 
+.desktopGauge {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.desktopGlobe {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.desktopIcon {
+  width: 18px;
+  height: 18px;
+}
+
 .right {
   display: flex;
   flex-shrink: 0;
@@ -423,10 +442,15 @@
   cursor: pointer;
   transition:
     background-color var(--ui-duration-fast) var(--ui-ease),
-    color var(--ui-duration-fast) var(--ui-ease);
+    color var(--ui-duration-fast) var(--ui-ease),
+    transform 120ms var(--ui-ease);
 
   &:not(.disabled):hover {
     background: var(--ui-accent-hover);
+  }
+
+  &:not(.disabled):active {
+    transform: scale(0.94);
   }
 
   svg {
@@ -542,5 +566,12 @@
   .compact .nativeIconButton {
     width: 32px;
     height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapper,
+  .sendButton {
+    transition: none;
   }
 }

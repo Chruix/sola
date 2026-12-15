@@ -33,6 +33,9 @@ export type VoiceServiceSettings = {
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
+/** 强调色偏好；默认极简素墨 */
+export type AccentColorPreference = 'monochrome' | 'amber' | 'terracotta' | 'sage' | 'mist'
+
 /** 聊天正文字号 */
 export type FontSizePreference = 'standard' | 'large' | 'xlarge'
 
@@ -68,6 +71,7 @@ type Settings = {
   activeApiId: string
   locale: Locale
   themePreference: ThemePreference
+  accentColor: AccentColorPreference
   location: UserLocation | null
   ttsVoice: TtsVoice
   thinking: boolean
@@ -93,6 +97,8 @@ type Settings = {
   searchService: SearchServiceSettings
   /** 基础模型参数：null 表示不传，使用服务商默认 */
   modelParams: ModelParamsSettings
+  /** iOS 原生壳锁屏开关（Face ID / 密码） */
+  biometricLock: boolean
 }
 
 const KEYS = {
@@ -104,6 +110,7 @@ const KEYS = {
   locale: 'chat-demo:locale',
   location: 'chat-demo:location',
   themePreference: 'chat-demo:theme-preference',
+  accentColor: 'chat-demo:accent-color',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
@@ -118,6 +125,7 @@ const KEYS = {
   voiceService: 'chat-demo:voice-service',
   searchService: 'chat-demo:search-service',
   modelParams: 'chat-demo:model-params',
+  biometricLock: 'chat-demo:biometric-lock',
 } as const
 
 
@@ -371,8 +379,17 @@ export const DEFAULT_VOICE_SERVICE: VoiceServiceSettings = {
   ttsVoice: 'alloy',
 }
 
+const hasNativeSpeechBridge = (): boolean =>
+  typeof window !== 'undefined' &&
+  Boolean((window as { __chatDemoNativeSpeech?: unknown }).__chatDemoNativeSpeech)
+
 export const normalizeVoiceService = (value: Partial<VoiceServiceSettings>): VoiceServiceSettings => ({
-  asr: value.asr === 'openai-compatible' ? 'openai-compatible' : 'deepseek',
+  asr:
+    value.asr === 'openai-compatible'
+      ? 'openai-compatible'
+      : value.asr === 'system' && hasNativeSpeechBridge()
+        ? 'system'
+        : 'deepseek',
   tts: value.tts === 'openai-compatible' || value.tts === 'system' ? value.tts : 'deepseek',
   origin: typeof value.origin === 'string' ? value.origin : '',
   apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
@@ -393,6 +410,11 @@ const initialVoiceService = (): VoiceServiceSettings => {
 
 export const normalizeFontSize = (value: string | null): FontSizePreference =>
   value === 'large' || value === 'xlarge' ? value : 'standard'
+
+export const normalizeAccentColor = (value: string | null): AccentColorPreference =>
+  value === 'amber' || value === 'terracotta' || value === 'sage' || value === 'mist'
+    ? value
+    : 'monochrome'
 
 export const normalizeChatBackground = (value: string | null): ChatBackgroundPreference =>
   value === 'warm' || value === 'mist' || value === 'sage' || value === 'image' ? value : 'default'
@@ -477,6 +499,7 @@ export const useSettings = create<Settings>(() => ({
   activeApiId: initialActiveApiId(),
   locale: initialLocale(),
   themePreference: initialThemePreference(),
+  accentColor: normalizeAccentColor(read(KEYS.accentColor)),
   location: initialLocation(),
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
@@ -492,6 +515,7 @@ export const useSettings = create<Settings>(() => ({
   voiceService: initialVoiceService(),
   searchService: initialSearchService(),
   modelParams: initialModelParams(),
+  biometricLock: read(KEYS.biometricLock) === 'true',
 }))
 
 const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
@@ -617,6 +641,11 @@ export const setThemePreference = (themePreference: ThemePreference) => {
   useSettings.setState({ themePreference })
 }
 
+export const setAccentColor = (accentColor: AccentColorPreference) => {
+  write(KEYS.accentColor, accentColor)
+  useSettings.setState({ accentColor })
+}
+
 export const setTtsVoice = (ttsVoice: TtsVoice) => {
   write(KEYS.ttsVoice, ttsVoice)
   useSettings.setState({ ttsVoice })
@@ -738,4 +767,9 @@ export const setModelParams = (patch: Partial<ModelParamsSettings>) => {
   const next = { ...useSettings.getState().modelParams, ...patch }
   write(KEYS.modelParams, JSON.stringify(next))
   useSettings.setState({ modelParams: next })
+}
+
+export const setBiometricLock = (biometricLock: boolean) => {
+  write(KEYS.biometricLock, String(biometricLock))
+  useSettings.setState({ biometricLock })
 }

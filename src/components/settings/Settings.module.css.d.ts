@@ -22,6 +22,7 @@ declare const styles: {
   readonly "regionSelect": string;
   readonly "theme": string;
   readonly "themeOptions": string;
+  readonly "themeThumb": string;
   readonly "themeOption": string;
   readonly "themeOptionSelected": string;
   readonly "description": string;

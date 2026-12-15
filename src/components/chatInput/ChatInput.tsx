@@ -3,21 +3,14 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import {
   IconArrowUp,
   IconGlobe,
+  IconKeyboard,
   IconMic,
+  IconPaperclip,
   IconPlus,
   IconStop,
   IconVoiceBars,
 } from '../base/referenceIcons.js'
 import { ThinkingGauge } from '../base/ThinkingGauge.js'
-import { LottieToggleIcon } from '../base/OfficialLottie.js'
-import {
-  globeAnimation,
-  thinkAnimation,
-} from '../base/officialLotties.js'
-import {
-  NativeIconic_keyboard_outline_26,
-} from '../base/officialNativeIcons.js'
-import { WebIconNH, WebIconjL } from '../base/officialWebIcons.js'
 import {
   getActiveApiKey,
   setSearch,
@@ -37,6 +30,7 @@ import {
   useDrafts,
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
+import { triggerNativeHaptic } from '../../services/nativeBridge.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
@@ -228,6 +222,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       return
     }
     stopReadAloud()
+    triggerNativeHaptic('light')
     if (isMobile) {
       textareaRef.current?.blur()
     } else {
@@ -360,7 +355,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   className={clsx(styles.gaugeButton, thinking && styles.gaugeActive)}
                   aria-label={t('thinkingSwitch')}
                   aria-pressed={thinking}
-                  onClick={() => setThinking(!thinking)}
+                  onClick={() => {
+                    triggerNativeHaptic('light')
+                    setThinking(!thinking)
+                  }}
                 >
                   <ThinkingGauge />
                 </button>
@@ -373,7 +371,10 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   className={clsx(styles.globeToggle, search && styles.selected)}
                   aria-label={t('search')}
                   aria-pressed={search}
-                  onClick={() => setSearch(!search)}
+                  onClick={() => {
+                    triggerNativeHaptic('light')
+                    setSearch(!search)
+                  }}
                 >
                   <IconGlobe />
                 </button>
@@ -390,9 +391,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   className={clsx(styles.toggle, thinking && styles.selected)}
                   aria-label={t('thinkingSwitch')}
                   aria-pressed={thinking}
-                  onClick={() => setThinking(!thinking)}
+                  onClick={() => {
+                    triggerNativeHaptic('light')
+                    setThinking(!thinking)
+                  }}
                 >
-                  <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
+                  <ThinkingGauge className={styles.desktopGauge} />
                   <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
                 </button>
               </Tooltip>
@@ -404,9 +408,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   className={clsx(styles.toggle, search && styles.selected)}
                   aria-label={t('search')}
                   aria-pressed={search}
-                  onClick={() => setSearch(!search)}
+                  onClick={() => {
+                    triggerNativeHaptic('light')
+                    setSearch(!search)
+                  }}
                 >
-                  <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
+                  <IconGlobe className={styles.desktopGlobe} />
                   <span className={styles.toggleLabel}>{t('search')}</span>
                 </button>
               </Tooltip>
@@ -425,7 +432,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 requestAnimationFrame(() => textareaRef.current?.focus())
               }}
             >
-              <NativeIconic_keyboard_outline_26 />
+              <IconKeyboard />
             </button>
           ) : isMobile ? (
             <>
@@ -498,7 +505,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 <IconButton
                   size="m"
                   tone="primary"
-                  icon={<WebIconjL />}
+                  icon={<IconPaperclip className={styles.desktopIcon} />}
                   tooltip={t('uploadFile')}
                   disabled={importingHistory}
                   onClick={() => ensureApiKey() && fileInputRef.current?.click()}
@@ -516,16 +523,17 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 >
                   <IconStop />
                 </button>
-              ) : canSend ? (
+              ) : (
                 <button
                   type="button"
-                  className={styles.sendButton}
+                  className={clsx(styles.sendButton, !canSend && styles.disabled)}
                   aria-label={t('send')}
+                  disabled={!canSend}
                   onClick={send}
                 >
-                  <WebIconNH />
+                  <IconArrowUp />
                 </button>
-              ) : null}
+              )}
             </>
           )}
           <input

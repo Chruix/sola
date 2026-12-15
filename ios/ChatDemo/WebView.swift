@@ -1,6 +1,8 @@
+import AVFoundation
 import Foundation
 import PhotosUI
 import Security
+import Speech
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
@@ -72,6 +74,12 @@ struct WebView: UIViewRepresentable {
         get: function (key) { try { var v = window.prompt('chatdemo.secure.get:' + key); return v === null ? '' : v; } catch (e) { return ''; } },
         set: function (key, value) { try { window.prompt('chatdemo.secure.set:' + key, value); } catch (e) {} }
       };
+      // 原生系统语音识别（iOS SFSpeechRecognizer）
+      window.__chatDemoNativeSpeech = {
+        start: function (locale) { window.webkit.messageHandlers.appBridge.postMessage({ type: 'speechStart', locale: locale || 'zh-CN' }); },
+        stop: function () { window.webkit.messageHandlers.appBridge.postMessage({ type: 'speechStop' }); },
+        cancel: function () { window.webkit.messageHandlers.appBridge.postMessage({ type: 'speechCancel' }); }
+      };
       function blobToBase64(blob) {
         return new Promise(function (resolve, reject) {
           var reader = new FileReader();
@@ -141,6 +149,9 @@ final class Coordinator: NSObject,
     private var openPanelCompletion: (([URL]?) -> Void)?
     private var allowsMultipleSelection = false
     private var downloadDestination: URL?
+    private lazy var speechManager = NativeSpeechManager { [weak self] payload in
+        self?.emitSpeechEvent(payload)
+    }
 
     // MARK: - WKNavigationDelegate
 
@@ -343,7 +354,36 @@ final class Coordinator: NSObject,
                 model.sidebarOpen = body["sidebarOpen"] as? Bool ?? false
                 model.title = body["title"] as? String ?? ""
                 model.topBarVisible = body["topBarVisible"] as? Bool ?? true
+                model.isEmpty = body["isEmpty"] as? Bool ?? true
+                model.voiceMode = body["voiceMode"] as? Bool ?? false
             }
+        case "haptic":
+            let style = body["style"] as? String ?? "light"
+            DispatchQueue.main.async {
+                switch style {
+                case "selection":
+                    UISelectionFeedbackGenerator().selectionChanged()
+                case "success":
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                case "medium":
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                default:
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+            }
+        case "biometricLock":
+            let enabled = body["enabled"] as? Bool ?? false
+            UserDefaults.standard.set(enabled, forKey: "sola.biometricLock")
+            DispatchQueue.main.async { [weak self] in
+                self?.model?.biometricLockEnabled = enabled
+            }
+        case "speechStart":
+            let locale = body["locale"] as? String ?? "zh-CN"
+            speechManager.start(localeIdentifier: locale)
+        case "speechStop":
+            speechManager.stop()
+        case "speechCancel":
+            speechManager.cancel()
         case "theme":
             if let theme = body["theme"] as? String {
                 let style: UIUserInterfaceStyle = theme == "dark" ? .dark : .light
@@ -522,6 +562,170 @@ final class Coordinator: NSObject,
             top = presented
         }
         return top
+    }
+
+    private func emitSpeechEvent(_ payload: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else {
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.webView?.evaluateJavaScript(
+                "window.__chatDemoNativeSpeechCallback && window.__chatDemoNativeSpeechCallback(\(json))",
+                completionHandler: nil
+            )
+        }
+    }
+}
+
+/// 基于 iOS 系统 Speech 框架的本地实时语音转写，不依赖第三方语音 Key。
+private final class NativeSpeechManager {
+    private let onEvent: ([String: Any]) -> Void
+    private let audioEngine = AVAudioEngine()
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private var lastTranscript = ""
+    private var stopping = false
+    private var cancelled = false
+    private var fallbackWorkItem: DispatchWorkItem?
+
+    init(onEvent: @escaping ([String: Any]) -> Void) {
+        self.onEvent = onEvent
+    }
+
+    deinit {
+        tearDown()
+    }
+
+    func start(localeIdentifier: String) {
+        cancel()
+        cancelled = false
+        stopping = false
+        lastTranscript = ""
+
+        requestPermissions { [weak self] granted in
+            guard let self = self, !self.cancelled else { return }
+            guard granted else {
+                self.onEvent(["type": "error", "message": "Permission denied"])
+                return
+            }
+            self.beginRecognition(localeIdentifier: localeIdentifier)
+        }
+    }
+
+    func stop() {
+        guard !cancelled && !stopping else { return }
+        stopping = true
+        stopAudioCapture()
+        recognitionRequest?.endAudio()
+
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self = self, self.stopping, !self.cancelled else { return }
+            let transcript = self.lastTranscript
+            self.tearDown()
+            self.onEvent(["type": "final", "text": transcript])
+        }
+        fallbackWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: workItem)
+    }
+
+    func cancel() {
+        cancelled = true
+        stopping = false
+        tearDown()
+    }
+
+    private func requestPermissions(_ completion: @escaping (Bool) -> Void) {
+        SFSpeechRecognizer.requestAuthorization { speechStatus in
+            guard speechStatus == .authorized else {
+                DispatchQueue.main.async { completion(false) }
+                return
+            }
+            if #available(iOS 17.0, *) {
+                AVAudioApplication.requestRecordPermission { micGranted in
+                    DispatchQueue.main.async { completion(micGranted) }
+                }
+            } else {
+                AVAudioSession.sharedInstance().requestRecordPermission { micGranted in
+                    DispatchQueue.main.async { completion(micGranted) }
+                }
+            }
+        }
+    }
+
+    private func beginRecognition(localeIdentifier: String) {
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) ?? SFSpeechRecognizer(),
+              recognizer.isAvailable else {
+            onEvent(["type": "error", "message": "Speech recognizer unavailable"])
+            return
+        }
+
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let request = SFSpeechAudioBufferRecognitionRequest()
+            request.shouldReportPartialResults = true
+            recognitionRequest = request
+
+            let inputNode = audioEngine.inputNode
+            let format = inputNode.outputFormat(forBus: 0)
+            inputNode.removeTap(onBus: 0)
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak request] buffer, _ in
+                request?.append(buffer)
+            }
+
+            audioEngine.prepare()
+            try audioEngine.start()
+
+            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                guard let self = self, !self.cancelled else { return }
+                if let result = result {
+                    let text = result.bestTranscription.formattedString
+                    self.lastTranscript = text
+                    if result.isFinal {
+                        self.tearDown()
+                        self.onEvent(["type": "final", "text": text])
+                        return
+                    } else {
+                        self.onEvent(["type": "partial", "text": text])
+                    }
+                }
+                if let error = error {
+                    let fallback = self.lastTranscript
+                    let wasStopping = self.stopping
+                    self.tearDown()
+                    if wasStopping && !fallback.isEmpty {
+                        self.onEvent(["type": "final", "text": fallback])
+                    } else {
+                        self.onEvent(["type": "error", "message": error.localizedDescription])
+                    }
+                }
+            }
+        } catch {
+            tearDown()
+            onEvent(["type": "error", "message": error.localizedDescription])
+        }
+    }
+
+    private func stopAudioCapture() {
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func tearDown() {
+        fallbackWorkItem?.cancel()
+        fallbackWorkItem = nil
+        stopping = false
+        stopAudioCapture()
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+        recognitionTask?.cancel()
+        recognitionTask = nil
     }
 }
 

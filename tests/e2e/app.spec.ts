@@ -47,7 +47,7 @@ test('OpenAI compatible: capability gating + streaming answer + strict request s
   await expect(page.locator('body')).toContainText('我先想一想。')
   const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
   expect(last.body.messages).toEqual([
-    { role: 'system', content: '你是 Chat Demo，一个乐于助人的 AI 助手。' },
+    { role: 'system', content: '你是 Sola，一个克制、清晰、乐于助人的 AI 助手。' },
     { role: 'user', content: '你好 E2E' },
   ])
   expect(last.body.stream).toBe(true)

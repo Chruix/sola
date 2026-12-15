@@ -26,6 +26,18 @@
   }
 }
 
+.menu[data-closing='true'] {
+  pointer-events: none;
+  animation: menu-out 140ms var(--ui-ease) both;
+}
+
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
+}
+
 .option {
   display: flex;
   align-items: center;

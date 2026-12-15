@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>zh_CN</string>
 	<key>CFBundleDisplayName</key>
-	<string>Chat Demo</string>
+	<string>Sola</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.5</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
+	<string>5</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -37,6 +37,10 @@
 	<string>语音输入需要使用麦克风。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>选择照片或视频作为聊天附件。</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>使用面容 ID 解锁 Sola 保护本机对话隐私。</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>使用系统语音识别将你的语音转写为文字。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -3,6 +3,7 @@ import { useTranslate } from '../../i18n/index.js'
 import { IconCheckOutline16, IconCopyOutline16 } from '../base/icons.js'
 import { IconButton } from '../base/IconButton.js'
 import { showToast } from '../base/toastState.js'
+import { triggerNativeHaptic } from '../../services/nativeBridge.js'
 import { copyText } from '../../utils/clipboard.js'
 
 /** 复制成功后图标换成对勾 1 秒，期间再次点击不重复复制 */
@@ -26,6 +27,7 @@ export const CopyButton = ({ text }: { text: string }) => {
           return
         }
         setCopied(true)
+        triggerNativeHaptic('success')
         timerRef.current = setTimeout(() => setCopied(false), 1000)
       }}
     />

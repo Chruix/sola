@@ -6,12 +6,13 @@ import type { Message, Session, SessionSummary } from '../../services/chat/types
 import styles from './ConversationSearch.module.css'
 import { closeConversationSearch, useConversationSearch } from './conversationSearchState.js'
 import { closeMobileSider } from './mobileSiderState.js'
+import { usePresence } from '../base/usePresence.js'
 import {
-  NativeIconic_chevron_left_outline_20,
-  NativeIconic_close_outline_20,
-  NativeIconic_ds_new_chat_outline_20,
-  NativeIconic_ds_search_outline_16,
-} from '../base/officialNativeIcons.js'
+  IconChevronLeft,
+  IconCompose,
+  IconSearch,
+  IconX,
+} from '../base/referenceIcons.js'
 
 type SearchResult = {
   key: string
@@ -136,12 +137,19 @@ export const ConversationSearch = () => {
   }, [query, open, sessions])
 
   const visible = useMemo(() => results, [results])
-  if (!open) {
+  const { mounted, closing } = usePresence(open, 180)
+  if (!mounted) {
     return null
   }
 
   return (
-    <div className={styles.root} role="dialog" aria-label={t('searchConversations')}>
+    <div
+      className={styles.root}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      role="dialog"
+      aria-label={t('searchConversations')}
+    >
       <div className={styles.header}>
         <button
           type="button"
@@ -149,11 +157,11 @@ export const ConversationSearch = () => {
           aria-label={t('close')}
           onClick={closeConversationSearch}
         >
-          <NativeIconic_chevron_left_outline_20 />
+          <IconChevronLeft />
         </button>
         <div className={styles.searchBox}>
           <span className={styles.searchIcon}>
-            <NativeIconic_ds_search_outline_16 />
+            <IconSearch />
           </span>
           <input
             className={styles.input}
@@ -169,7 +177,7 @@ export const ConversationSearch = () => {
               aria-label={t('close')}
               onClick={() => setQuery('')}
             >
-              <NativeIconic_close_outline_20 />
+              <IconX />
             </button>
           ) : null}
         </div>
@@ -191,7 +199,7 @@ export const ConversationSearch = () => {
             }}
           >
             <span className={styles.resultIcon}>
-              <NativeIconic_ds_new_chat_outline_20 />
+              <IconCompose />
             </span>
             <span className={styles.resultMain}>
               <span className={styles.resultTitleRow}>

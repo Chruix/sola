@@ -42,6 +42,28 @@
   }
 }
 
+.overlay[data-closing='true'] {
+  pointer-events: none;
+  animation: modal-overlay-out 160ms ease-in both;
+}
+
+.overlay[data-closing='true'] .content {
+  animation: modal-content-out 160ms var(--ui-ease) both;
+}
+
+@keyframes modal-overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-content-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+}
+
 .header {
   position: relative;
   display: flex;

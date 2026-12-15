@@ -108,11 +108,17 @@ test('hidden native top bar releases its 46px safe-area reservation', async ({ p
   await page.evaluate(() => {
     document.documentElement.dataset.nativeShell = 'ios'
   })
-  const visible = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--native-top-extra').trim())
-  expect(visible).toBe('46px')
+  await expect
+    .poll(() =>
+      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--native-top-extra').trim())
+    )
+    .toBe('46px')
   await page.evaluate(() => {
     document.documentElement.dataset.nativeTopVisible = 'false'
   })
-  const hidden = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--native-top-extra').trim())
-  expect(hidden).toBe('0px')
+  await expect
+    .poll(() =>
+      page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--native-top-extra').trim())
+    )
+    .toBe('0px')
 })

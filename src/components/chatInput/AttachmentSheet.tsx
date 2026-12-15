@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
+import { usePresence } from '../base/usePresence.js'
 import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import {
   IconCamera,
@@ -61,6 +62,7 @@ export const AttachmentSheet = ({
   onToggleSearch?: () => void
 }) => {
   const t = useTranslate()
+  const { mounted, closing } = usePresence(open, 160)
 
   useEffect(() => {
     if (!open) {
@@ -75,12 +77,18 @@ export const AttachmentSheet = ({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  if (!open) {
+  if (!mounted) {
     return null
   }
 
   return createPortal(
-    <div className={styles.root} role="dialog" aria-label={t('uploadFile')}>
+    <div
+      className={styles.root}
+      data-closing={closing ? 'true' : undefined}
+      aria-hidden={closing || undefined}
+      role="dialog"
+      aria-label={t('uploadFile')}
+    >
       <button type="button" className={styles.backdrop} aria-label={t('close')} onClick={onClose} />
       <div className={styles.sheet}>
         <div className={styles.options}>
