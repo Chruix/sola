@@ -1,0 +1,25 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.preview {
+  max-height: 60vh;
+  overflow: auto;
+  border: 0.5px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-l);
+  background: var(--ui-bg-canvas);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

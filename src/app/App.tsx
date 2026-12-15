@@ -7,8 +7,10 @@ import { useIsMobile, useMobileViewport, usePreventPageScroll } from './viewport
 import {
   bindChatPersistence,
   initChat,
+  newChat,
   retrySaveSessions,
   selectSession,
+  stopReply,
   useChatStore,
 } from '../services/chat/store.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
@@ -26,7 +28,13 @@ import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
 import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { DesktopSider, MobileSider } from '../components/sider/Sider.js'
+import {
+  closeConversationSearch,
+  openConversationSearch,
+  useConversationSearch,
+} from '../components/sider/conversationSearchState.js'
 import { ConversationSearch } from '../components/sider/ConversationSearch.js'
+import { useComposerUi } from '../components/chatInput/composerUiState.js'
 import styles from './App.module.css'
 
 const CHAT_BACKGROUND_GRADIENTS: Record<string, string> = {
@@ -103,6 +111,47 @@ export const App = () => {
     void initChat()
     // 首次打开先在设置里输入 API Key
     ensureApiKey()
+  }, [])
+
+  // 桌面快捷键：Cmd/Ctrl+K 搜索与收藏，Cmd/Ctrl+N 新对话，Cmd/Ctrl+Shift+G 无痕，Esc 停止生成
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.metaKey || event.ctrlKey
+      const key = event.key.toLowerCase()
+      if (mod && key === 'k') {
+        event.preventDefault()
+        if (useConversationSearch.getState().open) {
+          closeConversationSearch()
+        } else {
+          openConversationSearch()
+        }
+        return
+      }
+      if (mod && key === 'n') {
+        event.preventDefault()
+        newChat()
+        requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus())
+        return
+      }
+      if (mod && event.shiftKey && key === 'g' && useChatStore.getState().activeId === null) {
+        event.preventDefault()
+        const ui = useComposerUi.getState()
+        ui.setEphemeralMode(!ui.ephemeralMode)
+        return
+      }
+      if (
+        event.key === 'Escape' &&
+        !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')
+      ) {
+        const currentId = useChatStore.getState().activeId
+        if (currentId !== null && Object.hasOwn(useChatStore.getState().streaming, currentId)) {
+          stopReply(currentId)
+          stopReadAloud()
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   return (

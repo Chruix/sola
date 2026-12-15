@@ -2,7 +2,43 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
-## 2026-12-16（S3 · iOS 路线 B 原生壳升级、系统 ASR 桥、Face ID 锁与 WebKit/CI 修复）
+## 2026-12-16（S5 · 沉浸连续语音、AES-GCM 加密同步、本机模型探测、可选 MCP 与 iOS 捷径）
+
+- **S5.1 免提连续语音**：新增 `src/services/voice/vadVoice.ts`（`computeRmsEnergy` + `VadTracker` 状态机），`ChatInput.tsx` 语音模式新增可选「免提连续对话」开关，实时采样 `AnalyserNode` 驱动 `Welcome.tsx` `VoiceOrb` 音量响应（`energy`），支持静音自动断句发送与 AI 朗读期开口打断（Barge-in）；`readAloud.ts` 新增 `splitTtsSentences()` 实现系统 TTS 按句排队首句即播。
+- **S5.2 端到端加密 WebDAV / 原生文档同步**：新增 `src/services/sync/encryptedSync.ts`（Web Crypto `PBKDF2-SHA256` 120k 次 + `AES-256-GCM`、`SOL1` 包头加密/解密与 WebDAV `OPTIONS`/`PUT`/`GET`）；新增 `SyncSettings.tsx`（默认关闭），在桌面数据页与移动数据页提供加密备份上传与解密恢复；iOS `WebView.swift` 新增 `saveSnapshot` 原生 bridge 原子写入 Documents（暴露给系统「文件」与 iCloud Drive）。
+- **S5.3 本机 Ollama / LM Studio 自动发现**：新增 `src/services/api/localDiscovery.ts`（`discoverLocalProviders()` 并发探测 `127.0.0.1:11434/api/tags` 与 `127.0.0.1:1234/v1/models`）；`ApiSettings.tsx` 新增「探测本机模型」按钮，发现后一键添加或合并本地模型列表。
+- **S5.4 可选 HTTP MCP 远程工具**：新增 `src/services/tools/mcpClient.ts`（JSON-RPC 2.0 `tools/list` / `tools/call`）与 `McpSettings.tsx`（默认关闭，开启前对聊天界面完全透明）；开启后支持在设置读取真实工具列表，并在会话内通过 `/tool 名称 JSON` 真实执行远程工具并注入请求上下文。
+- **S5.5 iOS App Intents 与 URL Scheme**：新增 `ios/ChatDemo/SolaShortcuts.swift`（兼容 iOS 16+ `AppShortcutsProvider`：`AskSolaIntent`、`StartVoiceSolaIntent`、`SolaLaunchInbox`），`Info.plist` 注册 `sola://`（`sola://ask?q=...`、`sola://voice`）并升至 `build 6`；`App.swift` 接入 `.onOpenURL` 与捷径队列转发至 `nativeBridge.ts` `openPrompt` / `setVoiceMode`。
+- **实际验证（2026-12-16）**：
+  - `pnpm type`：0 errors；`pnpm lint`：0 warnings / 0 errors（172 files）；`pnpm build`：通过（706 ms）；`pnpm ios:sync` & `pnpm android:sync`：通过。
+  - `pnpm test`：**29/29 通过**（新增 `s5Features.test.ts` 5 项单测：AES-256-GCM 往返/错口令拒绝、RMS/VAD 状态机、TTS 断句、Ollama/LM Studio 解析、MCP JSON-RPC 往返）。
+  - Edge Chromium E2E（`$env:PW_CHANNEL='msedge'`）：`app` + `interaction-regression` + `p10-prompt-model` + `s4-features` + `s5-features` 共 **96/96 通过**（2.0m）；`ui-audit.spec.ts --project=mobile-light` **10/10 通过**（1.2m）。
+  - WebKit E2E（`pnpm test:e2e:webkit`）：**42/42 通过**（55.6s）。
+  - 待推送至 `ios/main` 后复核 `macos-26` CI（确认 `SolaShortcuts.swift` 与 `build 6` 编译/UITest/Simulator/Web E2E 全绿）。
+
+## 2026-12-16（S4 · 多模型协同、无痕对话、阅读/预览与极简高频能力）
+
+- **S4.1 多模型协同与无痕对话**：
+  - `src/services/settings.ts` & `src/services/api/client.ts`：支持按回复指定的 `apiConfigId` + `model` 跨配置流式请求（`configOverride`），新增 `listConfiguredModelOptions()`；`AssistantMessage` 增微标展示模型名与可选预估费用（仅在已知模型单价时计算）。
+  - `src/services/chat/store.ts` & `AssistantMessage.tsx`：更多菜单支持「换模型重答」（复用分支树）、对话节点「从此分支新建」、消息收藏、高分分享长图（`src/services/chat/exportSingle.ts` + `ShareCardModal.tsx`）。
+  - `ArenaCompare.tsx` + `MessageList.tsx` + `ChatInput.tsx` + `AttachmentSheet.tsx`：按需「双模型对比」并发流式双路输出（桌面分栏、移动分段），选定「采用此回答」后自动收敛到主分支并保留另一版本。
+  - `Welcome.tsx` / `MobileHeader.tsx` / `SessionView.tsx`：支持「无痕对话」（`ephemeral: true` 仅存内存，跳过 IndexedDB 落盘，离开或重置自动清除）。
+- **S4.2 `/` 快捷指令、划词追问、智能浓缩与辅助模型**：
+  - `SlashMenu.tsx` + `ChatInput.tsx`：输入 `/` 呼出预设与 `/ghost` `/compare` `/compact` `/clear` 面板，绑定会话级提示词预设芯片。
+  - `SelectionToolbar.tsx`：在助手正文划词后浮动极简胶囊（追问 / 解释 / 翻译）。
+  - `src/services/chat/compaction.ts` + `reply.ts` + `ModelParamsSettings.tsx`：支持「轻量辅助模型」与上下文超限前智能摘要早先轮次（并支持 `/compact` 手动触发）；新增 `pricing.ts` 费用估算。
+- **S4.3 沙盒预览、置顶收藏、检索跳转、图片灯箱、URL 抓取与快捷键**：
+  - `CodeBlock.tsx`：HTML/SVG 支持代码/预览切换（HTML 仅 `sandbox="allow-scripts"`、SVG `sandbox=""`，绝不混用 `allow-same-origin`）与全屏预览；>24 行非流式代码块自动折叠。
+  - `SessionItem.tsx` + `sessionGroups.ts` + `db.ts`：会话置顶（「置顶」顶部分组）与单会话 Markdown `.md` 导出。
+  - `ConversationSearch.tsx` + `MessageList.tsx`：全部/已收藏筛选、关键词 `<mark>` 高亮、点击平滑滚动定位消息节点并闪烁高亮。
+  - `ImageLightbox.tsx` + `MessageFile.tsx`：图片点击放大/1.65x 缩放/下载；`ChatInput.tsx`：识别草稿 URL 展示一键抓取正文胶囊；`App.tsx` + `AboutSettings.tsx`：桌面快捷键（`Cmd/Ctrl+K`、`Cmd/Ctrl+N`、`Cmd/Ctrl+Shift+G`、`Esc`）。
+- **实际验证（2026-12-16）**：
+  - `pnpm type` / `pnpm lint`（165 files, 0 warnings/errors）/ `pnpm build`（763 ms）/ `pnpm ios:sync` / `pnpm android:sync` 全通过。
+  - `pnpm test`：**24/24 通过**（新增 `s4Features.test.ts` 5 项单测）。
+  - Edge E2E（`$env:PW_CHANNEL='msedge'` 覆盖 `desktop-light` / `mobile-light` / `mobile-dark`）：`app` + `interaction-regression` + `p10-prompt-model` + `s4-features` 共 **84/84 通过**（1.7m）。
+  - WebKit E2E（`pnpm test:e2e:webkit`）：**42/42 通过**（58.8s）。
+
+## 2026-12-16（S3 · 路线 B 原生壳升级、系统 ASR 桥、Face ID 锁与 WebKit/CI 修复）
 
 - **iOS 原生壳升级**：`ios/ChatDemo/App.swift` 接入 `DrawerGlyphIcon`、欢迎态「对话 / 语音」分段 Liquid Glass 胶囊、左缘拖动拉开抽屉手势与 `BiometricLockOverlay`（Face ID / 密码解锁 + 后台隐私模糊）；`ios/ChatDemo/WebView.swift` 接入原生触觉反馈 bridge、`biometricLock` 状态同步与 `NativeSpeechManager`（`SFSpeechRecognizer` + `AVAudioEngine` 系统原生语音识别）。`Info.plist` 补齐权限描述并更名 `Sola`（build 5）。
 - **Web 侧适配与回归修复**：新增 `src/services/voice/nativeSpeech.ts`，在 `VoiceServiceSettings.tsx` / `useVoiceInput.ts` 仅当系统原生 ASR 桥就绪时开放系统语音识别；`MobileSettingsSheet.tsx` 与 `PersonalSettings.tsx` 在 iOS 壳中展示「面容 ID / 密码锁定」开关；`usePresence.ts` 修复 `closing` 仅在 `useEffect` 更新造成的首帧 `aria-hidden` 竞态；`VoiceOrb.module.css` 补充 `clip-path: circle(50%)` 与 `.cloud { border-radius: 50% }` 修复 WebKit `filter: blur(0.6px)` 溢出微方角问题。
@@ -13,6 +49,7 @@
     - `pnpm test:e2e:webkit`：**42/42 通过**（1.0m）。
     - `PW_CHANNEL=msedge pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light`：**10/10 通过**（1.3m）。
   - 待推送本轮修复至 `ios/main` 并复核 `Web E2E Tests` 与 `iOS Simulator Matrix` 最新截图后关闭 S3。
+  - **S3 最终复核（commit `37b8092`）**：`Build iOS IPA` (`49620083515`) success、`Build Android APK` (`49620083519`) success、`iOS Native UI Tests` (`49620088047`) success、`iOS Simulator Matrix` (`49620083725`) success、`Web E2E Tests` (`49620083584`) **success（105/105）**。已下载并目视核对 `build/s3-ci-v2/ios-simulator-matrix/ios-iPhone_17_Pro-light.png` 与 `-dark.png`：双主题下 `VoiceOrb` 圆形边缘清晰锐利、无方角模糊溢出，Liquid Glass 顶栏、分段控制与极简素墨界面完整。**S3 阶段关闭。**
 
 ## 2026-12-16（S1–S2 · Sola 品牌焕新、去蓝化极简体系、动效闭环与包体瘦身）
 

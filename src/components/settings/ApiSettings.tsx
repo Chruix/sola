@@ -7,6 +7,7 @@ import {
   type ApiProtocol,
 } from '../../services/api/protocols.js'
 import { API_PROVIDER_PRESETS } from '../../services/api/providers.js'
+import { discoverLocalProviders } from '../../services/api/localDiscovery.js'
 import { classifyApiError } from '../../services/api/errors.js'
 import {
   addApiConfig,
@@ -68,6 +69,48 @@ export const ApiSettings = () => {
     return config && !config.apiKey ? config : null
   })
   const [deleting, setDeleting] = useState<ApiConfig | null>(null)
+  const [discovering, setDiscovering] = useState(false)
+
+  const handleDiscoverLocal = async () => {
+    setDiscovering(true)
+    try {
+      const found = await discoverLocalProviders()
+      if (found.length === 0) {
+        showToast({ key: 'localDiscoverEmpty' })
+        return
+      }
+      for (const provider of found) {
+        const existing = configs.find((c) => c.origin.startsWith(provider.origin.replace(/\/v1$/, '')))
+        if (existing) {
+          const merged = [...new Set([...existing.models, ...provider.models])]
+          updateApiConfig(existing.id, {
+            name: existing.name,
+            protocol: existing.protocol,
+            origin: existing.origin,
+            apiKey: existing.apiKey,
+            models: merged,
+            model: existing.model,
+          })
+        } else {
+          const created = addApiConfig({
+            name: provider.name,
+            protocol: 'openai',
+            origin: provider.origin,
+            apiKey: '',
+            models: provider.models,
+            model: provider.models[0],
+          })
+          setActiveApi(created.id)
+        }
+      }
+      showToast({
+        key: 'localDiscoverAdded',
+        params: { names: found.map((p) => `${p.name}(${p.models.length})`).join(', ') },
+      })
+    } finally {
+      setDiscovering(false)
+    }
+  }
 
   return (
     <div className={styles.apiSettings}>
@@ -130,6 +173,16 @@ export const ApiSettings = () => {
       >
         <IconPlus />
         {t('apiConfigAdd')}
+      </Button>
+      <Button
+        block
+        variant="outlined"
+        size="m"
+        className={styles.apiAdd}
+        disabled={discovering}
+        onClick={() => void handleDiscoverLocal()}
+      >
+        {t('localDiscoverBtn')}
       </Button>
       {editing ? (
         <ApiConfigEditor

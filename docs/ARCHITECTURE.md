@@ -78,11 +78,16 @@ ChatInput → sendMessage() → store.streamReply()
 - UI：`components/settings/SystemPromptSettings.tsx` 在个性化设置里显示「默认提示词 + 自定义提示词列表」，可新建/编辑/删除/点击启用（使用中徽标、内容预览、必填校验、删除确认）；弹窗与 setting 均复用 Modal/Button 语义样式。
 - 模型发现：`services/modelSelection.ts` 的纯函数 `mergeModelSelection(configured, candidates, checked)` 实现「已配置预勾选、勾选追加、取消勾选移除、回复中未列出的已配置模型保留、重复候选去重」；`components/settings/ModelPickerModal.tsx` 是结果选择器（搜索框、复选框、等宽原始 id、已选数、全选当前可见结果、至少保留一个的禁用门）；`ApiSettings.tsx` 的 `fetchModels` 成功只打开选择器，点「更新列表」才写回 models 输入框，取消不改草稿。
 
-## 4. 聊天与存储（上游原有，未重写）
+## 4. 聊天与存储
 
-- `services/chat/store.ts`：`streamReply()` 负责造请求、消费流、重试、状态更新；`applyEvent()`（reply.ts）是唯一事件归并入口。
-- `services/chat/branches.ts`：消息分支；`services/chat/drafts.ts`：草稿与附件上传任务；`services/chat/db.ts`：IndexedDB。
-- `services/chat/history/`：ZIP 导入导出格式（见其 README）。
+- `services/chat/store.ts`：`streamReply()` 负责造请求、消费流、重试、状态更新；支持跨配置 `configOverride` 重答（`regenerateReply`）、并发双模型对比（`streamArena` / `chooseArenaReply`）、无痕会话（`ephemeral: true` 跳过 IndexedDB 持久化）以及节点分叉（`forkSessionFromMessage`）；`applyEvent()`（reply.ts）是唯一事件归并入口。
+- `services/chat/compaction.ts` & `pricing.ts`：上下文超出 `contextBudgetTokens` 时可调用辅助模型（或手动 `/compact`）摘要早先轮次写入 `compactedSummary`，`toRequestMessages()` 自动跳过已浓缩轮次；`estimateUsageCost()` 按已知/自定义单价计算可选 Token 估算费用。
+- `services/chat/exportSingle.ts`：单会话 Markdown `.md` 导出与基于 Offscreen Canvas 的 2x 分享卡片导出；历史全量 ZIP 仍由 `services/chat/history/` 负责。
+- `services/chat/branches.ts`：消息分支；`services/chat/drafts.ts`：草稿与附件上传任务；`services/chat/db.ts`：IndexedDB（含置顶持久化 `pinSession`）。
+- `components/markdown/CodeBlock.tsx`：HTML/SVG 实时预览采用严格沙盒 `<iframe>`（HTML 仅 `sandbox="allow-scripts"`、SVG `sandbox=""`，绝不授予 `allow-same-origin`）。
+- `services/voice/vadVoice.ts` & `services/speech/readAloud.ts`：RMS 音量与 VAD 状态机（静音断句 / Barge-in 打断）+ 系统 TTS 按句切分排队（`splitTtsSentences`）。
+- `services/sync/encryptedSync.ts`：浏览器端 Web Crypto `PBKDF2-SHA256` + `AES-256-GCM` 对历史 ZIP 快照加密后通过 WebDAV 同步（默认关闭，口令不落盘）。
+- `services/api/localDiscovery.ts` & `services/tools/mcpClient.ts`：Ollama / LM Studio 局域网主动探测与可选 HTTP MCP JSON-RPC 工具集成（关闭时完全隐藏）。
 - `services/api/speech.ts`、`services/speech/`：语音（仍是 DeepSeek 接口）。
 - `services/attachments.ts`：附件上传目前仅 DeepSeek Files API 路径；其他协议按能力矩阵隐藏上传入口并 toast 提示。
 

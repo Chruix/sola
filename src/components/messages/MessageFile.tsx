@@ -4,6 +4,7 @@ import { useTranslate } from '../../i18n/index.js'
 import { useUploads } from '../../services/attachments.js'
 import type { FileAttachment } from '../../services/chat/types.js'
 import { IconPhotoErrorFill20, IconRefreshOutline16 } from '../base/icons.js'
+import { ImageLightbox } from '../base/ImageLightbox.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { FileCard } from '../files/FileCard.js'
 import { useFileView } from '../files/useFileView.js'
@@ -36,6 +37,7 @@ export const MessageFile = ({
   const t = useTranslate()
   const { image, url, link } = useFileView(file.id, file.name)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
   const upload = useUploadState(file)
   const uploading = upload?.status === 'uploading'
   const failed = upload?.status === 'error'
@@ -112,11 +114,25 @@ export const MessageFile = ({
       )
     }
 
-    // 正常态：链接到原件
-    return link ? (
-      <a className={clsx(styles.image, styles.imageThumb)} {...link} title={file.name}>
-        {preview}
-      </a>
+    // 正常态：点击打开灯箱大图查看与下载
+    return link && url ? (
+      <>
+        <button
+          type="button"
+          className={clsx(styles.image, styles.imageThumb)}
+          aria-label={file.name}
+          title={file.name}
+          onClick={() => setLightboxOpen(true)}
+        >
+          {preview}
+        </button>
+        <ImageLightbox
+          open={lightboxOpen}
+          src={url}
+          alt={file.name}
+          onClose={() => setLightboxOpen(false)}
+        />
+      </>
     ) : (
       // 原件还没加载出来（极短暂）
       <div className={styles.image} />

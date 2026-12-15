@@ -390,6 +390,17 @@ final class Coordinator: NSObject,
                 webView?.overrideUserInterfaceStyle = style
                 webView?.window?.overrideUserInterfaceStyle = style
             }
+        case "saveSnapshot":
+            guard let base64 = body["base64"] as? String,
+                  let data = Data(base64Encoded: base64),
+                  let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+                return
+            }
+            let rawName = (body["filename"] as? String ?? "sola-backup.enc")
+                .replacingOccurrences(of: "/", with: "-")
+                .replacingOccurrences(of: "\\", with: "-")
+            let dest = docs.appendingPathComponent(rawName.isEmpty ? "sola-backup.enc" : rawName)
+            try? data.write(to: dest, options: .atomic)
         case "download":
             guard let filename = body["filename"] as? String,
                   let base64 = body["base64"] as? String,

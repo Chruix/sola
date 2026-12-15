@@ -283,3 +283,70 @@ export const IconKey = (props: IconProps) => (
     <path d="m11.5 11.5 7.5-7.5M16.5 6.5l2.5 2.5M14 9l2 2" />
   </svg>
 )
+
+export const IconGhost = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M5.5 20V11a6.5 6.5 0 0 1 13 0v9l-2.2-1.8-2.1 1.8-2.2-1.8-2.1 1.8-2.2-1.8Z" />
+    <circle cx="9.8" cy="10.5" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="14.2" cy="10.5" r="0.9" fill="currentColor" stroke="none" />
+  </svg>
+)
+
+export const IconColumns = (props: IconProps) => (
+  <svg {...base(props)}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <path d="M12 4.5v15" />
+  </svg>
+)
+
+export const IconPin = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m14.5 4.5 5 5-2 2-1.5-.5-3.5 3.5.5 2.5-1.5 1.5-3.5-3.5-3.5 3.5M6.5 14 3.5 10.5 5 9l2.5.5 3.5-3.5-.5-1.5z" />
+  </svg>
+)
+
+export const IconBookmark = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M6.5 4.5h11a1 1 0 0 1 1 1v14.5l-6.5-4-6.5 4V5.5a1 1 0 0 1 1-1Z" />
+  </svg>
+)
+
+export const IconBranch = (props: IconProps) => (
+  <svg {...base(props)}>
+    <circle cx="7" cy="6" r="2.2" />
+    <circle cx="17" cy="9" r="2.2" />
+    <circle cx="7" cy="18" r="2.2" />
+    <path d="M7 8.2v7.6M7 13a4 4 0 0 0 4-4h3.8" />
+  </svg>
+)
+
+export const IconDownload = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M12 4.5v10.5m0 0-4-4m4 4 4-4M4.5 16.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  </svg>
+)
+
+export const IconShareCard = (props: IconProps) => (
+  <svg {...base(props)}>
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+    <path d="M8 9.5h8M8 13.5h5.5" />
+  </svg>
+)
+
+export const IconExpand = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M14.5 4.5h5v5M19.5 4.5l-6 6M9.5 19.5h-5v-5M4.5 19.5l6-6" />
+  </svg>
+)
+
+export const IconLink = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="M9.5 14.5 14.5 9.5M8 11.5l-2 2a3.2 3.2 0 0 0 4.5 4.5l2-2M11.5 8l2-2a3.2 3.2 0 0 1 4.5 4.5l-2 2" />
+  </svg>
+)
+
+export const IconSparkles = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m12 3.5 1.8 5.2L19 10.5l-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8Z" />
+  </svg>
+)

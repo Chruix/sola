@@ -8,11 +8,25 @@
 .header {
   display: flex;
   align-items: center;
+  gap: 8px;
   flex-shrink: 0;
   height: 52px;
   padding: 8px 16px 0;
   box-sizing: border-box;
   background: var(--dsw-alias-bg-base);
+}
+
+.ephemeralBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--ui-radius-pill);
+  border: 0.5px dashed var(--ui-border-subtle);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font: var(--ui-font-micro);
 }
 
 .title {

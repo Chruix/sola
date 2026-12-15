@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { Session } from '../../services/chat/types.js'
+import { IconGhost } from '../base/referenceIcons.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
 import { MessageList } from '../messages/MessageList.js'
 import { MobileHeader } from './MobileHeader.js'
@@ -29,6 +30,12 @@ export const SessionView = ({
           <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>
             {title}
           </div>
+          {session.ephemeral ? (
+            <span className={styles.ephemeralBadge}>
+              <IconGhost width={13} height={13} />
+              <span>{t('ghostChat')}</span>
+            </span>
+          ) : null}
         </div>
       )}
       <MessageList

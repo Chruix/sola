@@ -12,6 +12,11 @@ declare const styles: {
   readonly "summary": string;
   readonly "summaryActive": string;
   readonly "usage": string;
+  readonly "modelMeta": string;
+  readonly "bookmarkedTag": string;
+  readonly "modelPickerList": string;
+  readonly "modelPickerItem": string;
+  readonly "modelPickerSub": string;
 };
 export = styles;
 

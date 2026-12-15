@@ -1,24 +1,39 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   IconArrowUp,
+  IconColumns,
   IconGlobe,
   IconKeyboard,
+  IconLink,
   IconMic,
   IconPaperclip,
   IconPlus,
+  IconSparkles,
   IconStop,
   IconVoiceBars,
+  IconX,
 } from '../base/referenceIcons.js'
 import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import {
   getActiveApiKey,
+  listConfiguredModelOptions,
   setSearch,
   setThinking,
   useSettings,
 } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
-import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
+import {
+  compactSessionHistory,
+  newChat,
+  sendMessage,
+  setSessionPreset,
+  stopReply,
+  useChatStore,
+} from '../../services/chat/store.js'
+import { readWebPage } from '../../services/search/service.js'
+import { Modal } from '../base/Modal.js'
+import { buildSlashItems, SlashMenu, type SlashActionItem } from './SlashMenu.js'
 import {
   addDraftFiles,
   EMPTY_DRAFT,
@@ -29,7 +44,8 @@ import {
   setDraftText,
   useDrafts,
 } from '../../services/chat/drafts.js'
-import { stopReadAloud } from '../../services/speech/readAloud.js'
+import { stopReadAloud, useReadAloud } from '../../services/speech/readAloud.js'
+import { computeRmsEnergy, VadTracker } from '../../services/voice/vadVoice.js'
 import { triggerNativeHaptic } from '../../services/nativeBridge.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
@@ -54,6 +70,19 @@ export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: str
   // 切换目标时释放录音、转写和 DOM 状态；文字与附件由草稿服务保留。
   return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
 })
+
+const extractFirstUrl = (text: string): { url: string; host: string } | null => {
+  const match = /https?:\/\/[^\s<>"')\]}]+/i.exec(text)
+  if (!match) {
+    return null
+  }
+  try {
+    const parsed = new URL(match[0])
+    return { url: parsed.toString(), host: parsed.hostname }
+  } catch {
+    return null
+  }
+}
 
 const Input = ({ sessionId }: { sessionId: string | null }) => {
   const t = useTranslate()
@@ -83,9 +112,48 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const blurTimerRef = useRef<number | null>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
+  const [comparePickerOpen, setComparePickerOpen] = useState(false)
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [dismissedUrls, setDismissedUrls] = useState<string[]>([])
+  const [readingUrl, setReadingUrl] = useState(false)
   const voiceMode = useComposerUi((state) => state.voiceMode)
   const setVoiceMode = useComposerUi((state) => state.setVoiceMode)
+  const handsFreeVoice = useComposerUi((state) => state.handsFreeVoice)
+  const setHandsFreeVoice = useComposerUi((state) => state.setHandsFreeVoice)
+  const setVoiceEnergy = useComposerUi((state) => state.setVoiceEnergy)
+  const compareTarget = useComposerUi((state) => state.compareTarget)
+  const setCompareTarget = useComposerUi((state) => state.setCompareTarget)
+  const ephemeralMode = useComposerUi((state) => state.ephemeralMode)
+  const setEphemeralMode = useComposerUi((state) => state.setEphemeralMode)
+  const pendingPresetId = useComposerUi((state) => state.pendingPresetId)
+  const setPendingPresetId = useComposerUi((state) => state.setPendingPresetId)
+  const systemPromptPresets = useSettings((state) => state.systemPromptPresets)
+  const sessionPresetId = useChatStore((state) =>
+    sessionId !== null ? state.sessionCache[sessionId]?.systemPromptPresetId ?? null : null
+  )
+  const activePresetId = sessionId !== null ? sessionPresetId : pendingPresetId
+  const activePreset = systemPromptPresets.find((preset) => preset.id === activePresetId) ?? null
+  const compareOptions = listConfiguredModelOptions().filter(
+    (opt) => opt.apiId !== activeConfig.id || opt.model !== activeConfig.model
+  )
+  const detectedUrl = useMemo(() => {
+    const found = extractFirstUrl(text)
+    if (!found || dismissedUrls.includes(found.url)) {
+      return null
+    }
+    return found
+  }, [text, dismissedUrls])
+  const slashOpen =
+    !voiceMode && text.startsWith('/') && !text.includes('\n') && !text.includes(' ')
+  const slashItems = useMemo(
+    () => (slashOpen ? buildSlashItems(text.slice(1), systemPromptPresets, t, sessionId !== null) : []),
+    [slashOpen, text, systemPromptPresets, t, sessionId]
+  )
   const [composerFocused, setComposerFocused] = useState(false)
+
+  useEffect(() => {
+    setSlashIndex(0)
+  }, [text])
 
   useEffect(() => () => setVoiceMode(false), [setVoiceMode])
   useEffect(
@@ -168,18 +236,70 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   )
   const dragging = useFileDrop(acceptFiles)
 
-  /** 转写结果插入到光标处，并把光标移到插入内容之后 */
+  const vadFinishPendingRef = useRef(false)
+  /** 转写结果插入到光标处，并把光标移到插入内容之后；免提模式下自动发送 */
   const voice = useVoiceInput((transcript) => {
     const textarea = textareaRef.current
     const current = getDraft(sessionId).text
     const start = textarea?.selectionStart ?? current.length
     const end = textarea?.selectionEnd ?? current.length
-    setText(current.slice(0, start) + transcript + current.slice(end))
+    const nextText = current.slice(0, start) + transcript + current.slice(end)
+    setText(nextText)
+    if (useComposerUi.getState().handsFreeVoice && nextText.trim()) {
+      window.setTimeout(() => {
+        if (prepareDraftMessage(getDraft(sessionId), useUploads.getState().tasks) && ensureApiKey()) {
+          sendMessage(sessionId)
+        }
+      }, 60)
+      return
+    }
     requestAnimationFrame(() => {
       textarea?.focus({ preventScroll: true })
       textarea?.setSelectionRange(start + transcript.length, start + transcript.length)
     })
   })
+
+  useEffect(() => {
+    if (voice.status !== 'recording') {
+      setVoiceEnergy(0)
+      vadFinishPendingRef.current = false
+      return
+    }
+    const vad = new VadTracker()
+    const samples = new Uint8Array(256)
+    let raf = 0
+    const tick = () => {
+      const analyser = voice.getAnalyser()
+      if (analyser) {
+        if (samples.length !== analyser.fftSize) {
+          analyser.fftSize = Math.min(256, analyser.fftSize)
+        }
+        analyser.getByteTimeDomainData(samples)
+        const energy = computeRmsEnergy(samples)
+        setVoiceEnergy(energy)
+        if (useComposerUi.getState().handsFreeVoice && !vadFinishPendingRef.current) {
+          const ev = vad.step(
+            energy,
+            performance.now(),
+            useReadAloud.getState().status === 'playing'
+          )
+          if (ev === 'barge_in') {
+            stopReadAloud()
+          } else if (ev === 'speech_end') {
+            vadFinishPendingRef.current = true
+            void voice.finish()
+            return
+          }
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(raf)
+      setVoiceEnergy(0)
+    }
+  }, [voice, setVoiceEnergy])
 
   // 欢迎页导入后会话 ID 不变，不能依赖卸载取消语音；订阅开始事件也覆盖快速完成的导入。
   const cancelVoice = voice.cancel
@@ -209,6 +329,67 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
 
+  const handleSlashSelect = (item: SlashActionItem) => {
+    setText('')
+    if (item.kind === 'preset') {
+      if (sessionId === null) {
+        setPendingPresetId(item.preset.id)
+      } else {
+        setSessionPreset(sessionId, item.preset.id)
+      }
+      textareaRef.current?.focus()
+      return
+    }
+    if (item.id === 'ghost') {
+      if (sessionId !== null) {
+        newChat()
+        useComposerUi.getState().setEphemeralMode(true)
+      } else {
+        setEphemeralMode(!ephemeralMode)
+      }
+      return
+    }
+    if (item.id === 'compare') {
+      if (compareOptions.length === 0) {
+        showToast({ key: 'compareNeedTwoModels' })
+      } else {
+        setComparePickerOpen(true)
+      }
+      return
+    }
+    if (item.id === 'compact' && sessionId !== null) {
+      showToast({ key: 'compactingHistory' })
+      void compactSessionHistory(sessionId).then((ok) => {
+        if (ok) {
+          showToast({ key: 'compactedDone' })
+        }
+      })
+    }
+  }
+
+  const handleReadUrl = async () => {
+    if (!detectedUrl || readingUrl) {
+      return
+    }
+    setReadingUrl(true)
+    try {
+      const page = await readWebPage(detectedUrl.url)
+      if (!page.text) {
+        showToast({ key: 'readUrlFailed', type: 'error' })
+      } else {
+        const snippet = page.text.slice(0, 3500)
+        const title = page.title || detectedUrl.host
+        setText(`${text.trim()}\n\n[${title}](${detectedUrl.url})\n${snippet}`)
+        setDismissedUrls((prev) => [...prev, detectedUrl.url])
+        showToast({ key: 'readUrlAdded', params: { title } })
+      }
+    } catch {
+      showToast({ key: 'readUrlFailed', type: 'error' })
+    } finally {
+      setReadingUrl(false)
+    }
+  }
+
   const send = () => {
     if (
       useChatStore.getState().importingHistory ||
@@ -230,25 +411,92 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
   }
 
+  const hasContextChips = Boolean(compareTarget || activePreset || detectedUrl)
+
   return (
-    <div
-      ref={wrapperRef}
-      className={clsx(
-        styles.wrapper,
-        sessionId === null ? styles.home : styles.session,
-        isMobile && hasToggles && styles.withToggles,
-        compact && styles.compact,
-        compact && hasAttachmentAction && styles.withAttachment,
-        composerFocused && styles.isFocused,
-        isMobile && voiceMode && styles.voiceMode
-      )}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          textareaRef.current?.focus({ preventScroll: true })
-        }
-      }}
-    >
-      <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
+    <div className={styles.host}>
+      {slashOpen ? (
+        <SlashMenu
+          items={slashItems}
+          activeIndex={Math.min(slashIndex, Math.max(0, slashItems.length - 1))}
+          onSelect={handleSlashSelect}
+        />
+      ) : null}
+      <div
+        ref={wrapperRef}
+        className={clsx(
+          styles.wrapper,
+          sessionId === null ? styles.home : styles.session,
+          isMobile && hasToggles && styles.withToggles,
+          compact && styles.compact,
+          compact && hasAttachmentAction && styles.withAttachment,
+          composerFocused && styles.isFocused,
+          isMobile && voiceMode && styles.voiceMode
+        )}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            textareaRef.current?.focus({ preventScroll: true })
+          }
+        }}
+      >
+        {!compact && hasContextChips ? (
+          <div className={styles.contextChips}>
+            {activePreset ? (
+              <div className={styles.contextChip}>
+                <IconSparkles width={13} height={13} />
+                <span className={styles.contextChipLabel}>{activePreset.name}</span>
+                <button
+                  type="button"
+                  className={styles.contextChipClose}
+                  aria-label={t('close')}
+                  onClick={() =>
+                    sessionId === null ? setPendingPresetId(null) : setSessionPreset(sessionId, null)
+                  }
+                >
+                  <IconX width={12} height={12} />
+                </button>
+              </div>
+            ) : null}
+            {compareTarget ? (
+              <div className={styles.contextChip}>
+                <IconColumns width={13} height={13} />
+                <span className={styles.contextChipLabel}>
+                  {t('compareBadge', { model: compareTarget.model })}
+                </span>
+                <button
+                  type="button"
+                  className={styles.contextChipClose}
+                  aria-label={t('close')}
+                  onClick={() => setCompareTarget(null)}
+                >
+                  <IconX width={12} height={12} />
+                </button>
+              </div>
+            ) : null}
+            {detectedUrl ? (
+              <div className={styles.contextChip}>
+                <IconLink width={13} height={13} />
+                <span
+                  className={styles.contextChipLabel}
+                  onClick={() => {
+                    void handleReadUrl()
+                  }}
+                >
+                  {t('readUrlPill', { host: detectedUrl.host })}
+                </span>
+                <button
+                  type="button"
+                  className={styles.contextChipClose}
+                  aria-label={t('close')}
+                  onClick={() => setDismissedUrls((prev) => [...prev, detectedUrl.url])}
+                >
+                  <IconX width={12} height={12} />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+        <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
       <div className={styles.textareaWrapper}>
         <textarea
           ref={textareaRef}
@@ -289,6 +537,28 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }
           }}
           onKeyDown={(event) => {
+            if (slashOpen && slashItems.length > 0) {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setSlashIndex((i) => (i + 1) % slashItems.length)
+                return
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setSlashIndex((i) => (i - 1 + slashItems.length) % slashItems.length)
+                return
+              }
+              if ((event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                handleSlashSelect(slashItems[Math.min(slashIndex, slashItems.length - 1)])
+                return
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                setText('')
+                return
+              }
+            }
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
               send()
@@ -348,6 +618,24 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         ) : null}
         {isMobile ? (
           <div className={styles.mobileTools}>
+            {voiceMode ? (
+              <button
+                type="button"
+                className={clsx(styles.toggle, handsFreeVoice && styles.selected)}
+                aria-pressed={handsFreeVoice}
+                onClick={() => {
+                  const next = !handsFreeVoice
+                  setHandsFreeVoice(next)
+                  if (next && voice.status === 'idle' && voice.available) {
+                    void voice.start()
+                  } else if (!next && voice.status === 'recording') {
+                    voice.cancel()
+                  }
+                }}
+              >
+                <span className={styles.toggleLabel}>{t('handsFreeVoice')}</span>
+              </button>
+            ) : null}
             {!voiceMode && showThinking ? (
               <Tooltip content={t('deactivatedThinkTooltip')}>
                 <button
@@ -415,6 +703,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 >
                   <IconGlobe className={styles.desktopGlobe} />
                   <span className={styles.toggleLabel}>{t('search')}</span>
+                </button>
+              </Tooltip>
+            ) : null}
+            {compareOptions.length > 0 ? (
+              <Tooltip content={t('compareModels')}>
+                <button
+                  type="button"
+                  className={clsx(styles.toggle, compareTarget && styles.selected)}
+                  aria-label={t('compareModels')}
+                  aria-pressed={Boolean(compareTarget)}
+                  onClick={() => {
+                    if (compareTarget) {
+                      setCompareTarget(null)
+                    } else {
+                      setComparePickerOpen(true)
+                    }
+                  }}
+                >
+                  <IconColumns className={styles.desktopGlobe} />
+                  <span className={styles.toggleLabel}>{t('compareModels')}</span>
                 </button>
               </Tooltip>
             ) : null}
@@ -565,8 +873,43 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           setSearch(!search)
           setAttachmentSheetOpen(false)
         }}
+        showCompare={compareOptions.length > 0}
+        comparing={Boolean(compareTarget)}
+        onToggleCompare={() => {
+          setAttachmentSheetOpen(false)
+          if (compareTarget) {
+            setCompareTarget(null)
+          } else {
+            setComparePickerOpen(true)
+          }
+        }}
       />
+      {comparePickerOpen ? (
+        <Modal
+          closable
+          title={t('compareSelectTarget')}
+          onClose={() => setComparePickerOpen(false)}
+        >
+          <div className={styles.compareModalList}>
+            {compareOptions.map((opt) => (
+              <button
+                key={`${opt.apiId}:${opt.model}`}
+                type="button"
+                className={styles.compareModalOption}
+                onClick={() => {
+                  setCompareTarget({ apiId: opt.apiId, model: opt.model })
+                  setComparePickerOpen(false)
+                }}
+              >
+                <span>{opt.model}</span>
+                <span className={styles.compareModalSub}>{opt.apiName}</span>
+              </button>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
       {dragging ? <DragMask /> : null}
+      </div>
     </div>
   )
 }

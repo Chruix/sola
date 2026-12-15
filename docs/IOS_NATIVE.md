@@ -50,6 +50,13 @@
 - 真机确认两项需原生层处理的问题：
   - 深色主题下主聊天键盘 accessory bar 仍为浅色：`WebView.swift` 的 theme 分支补充 `webView?.overrideUserInterfaceStyle = style`，让 WKWebView 自身跟随应用主题，而不只设置宿主窗口。
   - 导出分享面板显示 `UUID-文件名`：`WebView.swift` 新增 `temporaryDownloadURL(filename:)`，每次导出创建独立临时目录，但保留原始文件名，避免共享面板显示 UUID 前缀。
+
+## 2026-12-16（S5 · SolaShortcuts App Intents / URL Scheme / Documents 快照桥，build 6）
+
+- `ios/ChatDemo/SolaShortcuts.swift`：新增符合 iOS 16+ 签名规范的 `AskSolaIntent`（打开 Sola 并带入提问）、`StartVoiceSolaIntent`（直接进入语音对话）与 `SolaShortcuts: AppShortcutsProvider`；通过主线程 `SolaLaunchInbox` 缓冲冷启动期间触发的动作。
+- `ios/ChatDemo/App.swift` & `Info.plist`：注册 `sola://` URL Scheme（支持 `sola://ask?q=...` 与 `sola://voice`），`.onOpenURL` 与 `nativeReady` 监听就绪后派发给 `window.__chatDemoNativeBridge.openPrompt(...)` / `setVoiceMode(true)`；版本号升至 `build 6`。
+- `ios/ChatDemo/WebView.swift`：新增 `saveSnapshot` 原生 bridge，将加密快照原子写入应用 Documents（兼容「文件」与 iCloud Drive）。
+- 本地已验证 `pnpm ios:sync` 与 `nativeBridge.openPrompt` E2E（96/96 + 42/42 WebKit），Swift 代码与工程文件同步待 `macos-26` CI 编译验证。
 - 上述两项目前仅完成源码修改；本机无 Xcode，**未编译、未生成新 IPA、未在真机复测**，不能标为已通过。
 - 物理真机还观察到消息内容越过原生顶栏安全区、空闲附件按钮不可点击、键盘遮挡附件面板等问题；Web/WebView 修复与浏览器回归结果见真机报告，仍需新 IPA 真机复测。
 - 物理真机测试针对已安装 0.1.5，不代表当前工作区未提交 `App.swift`/`WebView.swift` 已通过编译或运行。

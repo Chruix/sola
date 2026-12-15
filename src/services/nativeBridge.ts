@@ -3,6 +3,7 @@ import { useComposerUi } from '../components/chatInput/composerUiState.js'
 import { ensureApiKey, useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { useConversationSearch } from '../components/sider/conversationSearchState.js'
 import { closeMobileSider, openMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
+import { setDraftText } from './chat/drafts.js'
 import { newChat, useChatStore } from './chat/store.js'
 import { setAutoRead, useSettings } from './settings.js'
 
@@ -83,6 +84,14 @@ export const useNativeBridge = () => {
         const next = Boolean(enabled)
         if (!next || ensureApiKey()) {
           useComposerUi.getState().setVoiceMode(next)
+        }
+      },
+      openPrompt: (text: unknown) => {
+        newChat()
+        closeMobileSider()
+        useComposerUi.getState().setVoiceMode(false)
+        if (typeof text === 'string' && text.trim()) {
+          setDraftText(null, text.trim())
         }
       },
       getState: () => ({

@@ -47,6 +47,8 @@ import { AccentColorSetting, PersonalizationSettings } from './PersonalSettings.
 import { ModelParamsSettings } from './ModelParamsSettings.js'
 import { VoiceServiceSettings } from './VoiceServiceSettings.js'
 import { SearchServiceSettings } from './SearchServiceSettings.js'
+import { SyncSettings } from './SyncSettings.js'
+import { McpSettings } from './McpSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
@@ -453,6 +455,7 @@ export const MobileSettingsSheet = ({ closing = false }: { closing?: boolean }) 
             style={swipeOffset ? { transform: `translate3d(${swipeOffset}px, 0, 0)` } : undefined}
           >
             <ModelParamsSettings />
+            <McpSettings />
           </div>
         ) : null}
 
@@ -492,6 +495,7 @@ export const MobileSettingsSheet = ({ closing = false }: { closing?: boolean }) 
                 {t('deleteAllSessions')}
               </button>
             </div>
+            <SyncSettings />
           </div>
         ) : null}
 

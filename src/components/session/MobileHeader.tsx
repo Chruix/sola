@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { IconButton } from '../base/IconButton.js'
-import { IconCompose, IconMenu, IconSpeaker, IconSpeakerMuted } from '../base/referenceIcons.js'
+import { IconCompose, IconGhost, IconMenu, IconSpeaker, IconSpeakerMuted } from '../base/referenceIcons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { newChat } from '../../services/chat/store.js'
 import { setAutoRead, useSettings } from '../../services/settings.js'
@@ -17,6 +17,8 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
   const autoRead = useSettings((state) => state.autoRead)
   const voiceMode = useComposerUi((state) => state.voiceMode)
   const setVoiceMode = useComposerUi((state) => state.setVoiceMode)
+  const ephemeralMode = useComposerUi((state) => state.ephemeralMode)
+  const setEphemeralMode = useComposerUi((state) => state.setEphemeralMode)
   if (isNativeIOSShell()) {
     return null
   }
@@ -75,7 +77,18 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
               {t('composerModeVoice')}
             </button>
           </div>
-          <div className={styles.rightSlot}>{autoReadButton}</div>
+          <div className={styles.rightSlot}>
+            <IconButton
+              className={clsx(styles.circleButton, ephemeralMode && styles.circleActive)}
+              size="m"
+              tone="primary"
+              icon={<IconGhost />}
+              aria-label={ephemeralMode ? t('ghostChatDisable') : t('ghostChatEnable')}
+              aria-pressed={ephemeralMode}
+              onClick={() => setEphemeralMode(!ephemeralMode)}
+            />
+            {autoReadButton}
+          </div>
         </>
       ) : (
         <>

@@ -332,7 +332,8 @@ export const toRequestMessages = (
   latestReminder?: string,
   inlineImages?: InlineImageMap,
   localTexts?: LocalTextMap,
-  contextBudgetTokens?: number | null
+  contextBudgetTokens?: number | null,
+  compactedSummary?: { throughMessageId: string; text: string }
 ): MessageParam[] => {
   const messages: MessageParam[] = []
   let previousReminder: string | undefined
@@ -344,6 +345,19 @@ export const toRequestMessages = (
     }
   }
   let rounds = getContextRounds(history)
+  if (compactedSummary?.text.trim()) {
+    const compactedIndex = rounds.findIndex(
+      ([user, reply]) =>
+        user.id === compactedSummary.throughMessageId || reply.id === compactedSummary.throughMessageId
+    )
+    if (compactedIndex >= 0) {
+      rounds = rounds.slice(compactedIndex + 1)
+    }
+    messages.push(
+      { role: 'user', content: `[此前对话摘要]\n${compactedSummary.text.trim()}` },
+      { role: 'assistant', content: [{ type: 'text', text: '好的，我已了解上述前情摘要。' }] }
+    )
+  }
   if (contextBudgetTokens && contextBudgetTokens > 0) {
     const estimate = (pair: [UserMessage, AssistantMessage]) =>
       Math.ceil(JSON.stringify([toUserParam(pair[0], inlineImages, localTexts), toAssistantParam(pair[1])]).length / 4)

@@ -35,7 +35,32 @@ const finish = (controller: AbortController) => {
   useReadAloud.setState({ messageId: null, status: 'idle' })
 }
 
-/** 停止当前朗读（发送、停止生成、切换会话等场景调用） */
+/** 将较长回复切分为连贯短句，使系统 TTS 首句零等待开播、支持开口立即打断 */
+export const splitTtsSentences = (text: string): string[] => {
+  const cleaned = text.replace(/\r\n/g, '\n').trim()
+  if (!cleaned) {
+    return []
+  }
+  const chunks = cleaned
+    .split(/(?<=[。！？.!?\n])/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  if (chunks.length <= 1) {
+    return chunks
+  }
+  const merged: string[] = []
+  for (const chunk of chunks) {
+    const prev = merged.at(-1)
+    if (prev && prev.length < 18) {
+      merged[merged.length - 1] = `${prev} ${chunk}`
+    } else {
+      merged.push(chunk)
+    }
+  }
+  return merged
+}
+
+/** 停止当前朗读（发送、停止生成、切换会话、VAD 开口打断等场景调用） */
 export const stopReadAloud = () => {
   if (systemSpeechAvailable()) {
     window.speechSynthesis.cancel()
@@ -44,6 +69,8 @@ export const stopReadAloud = () => {
     const { controller } = current
     controller.abort()
     finish(controller)
+  } else if (useReadAloud.getState().messageId !== null) {
+    useReadAloud.setState({ messageId: null, status: 'idle' })
   }
 }
 
@@ -99,20 +126,34 @@ export const toggleReadAloud = (
   const setting = useSettings.getState()
   if (setting.voiceService.tts === 'system' && systemSpeechAvailable()) {
     window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(text)
-    utterance.onend = () => {
-      if (useReadAloud.getState().messageId === messageId) {
-        useReadAloud.setState({ messageId: null, status: 'idle' })
-      }
+    const sentences = splitTtsSentences(text)
+    if (sentences.length === 0) {
+      finish(controller)
+      return
     }
-    utterance.onerror = (event) => {
-      if (useReadAloud.getState().messageId === messageId) {
-        useReadAloud.setState({ messageId: null, status: 'idle' })
-        onError(new Error(event.error))
+    let idx = 0
+    const speakNext = () => {
+      if (controller.signal.aborted || useReadAloud.getState().messageId !== messageId) {
+        return
       }
+      if (idx >= sentences.length) {
+        finish(controller)
+        return
+      }
+      const utterance = new SpeechSynthesisUtterance(sentences[idx++])
+      utterance.onend = () => speakNext()
+      utterance.onerror = (event) => {
+        if (!controller.signal.aborted && useReadAloud.getState().messageId === messageId) {
+          finish(controller)
+          onError(new Error(event.error))
+        }
+      }
+      if (idx === 1) {
+        useReadAloud.setState({ status: 'playing' })
+      }
+      window.speechSynthesis.speak(utterance)
     }
-    useReadAloud.setState({ status: 'playing' })
-    window.speechSynthesis.speak(utterance)
+    speakNext()
     return
   }
 

@@ -11,11 +11,15 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { getActiveApiConfig, getActiveApiKey, getActiveModel, getApiConfigById, useSettings } from '../settings.js'
+import { useComposerUi, type ModelRef } from '../../components/chatInput/composerUiState.js'
+import { translate } from '../../i18n/index.js'
 import { resolveSystemPrompt } from '../systemPrompt.js'
 import { getModelCapabilities, resolveRequestCapabilities } from '../api/modelCapabilities.js'
 import { loadInlineImages } from '../files/inlineImages.js'
 import { loadLocalFileTexts } from '../files/localDocumentText.js'
+import { generateShortTitle, summarizeHistoryRounds } from './compaction.js'
+import { callMcpTool } from '../tools/mcpClient.js'
 import { deriveTitleFromQuestion } from './title.js'
 import { formatSearchContext, readWebPage, searchWeb } from '../search/service.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
@@ -49,11 +53,18 @@ import {
 /** 所有生成请求统一携带的助手身份说明 */
 const SYSTEM_PROMPT = '你是 Sola，一个克制、清晰、乐于助人的 AI 助手。'
 
-/** 自定义系统提示词优先；未填写时使用 Sola 的默认提示词 */
-const effectiveSystemPrompt = () => {
-  const custom = useSettings.getState().systemPrompt.trim()
+/** 自定义系统提示词优先（会话绑定预设 > 全局设置）；未填写时使用 Sola 的默认提示词 */
+const effectiveSystemPrompt = (session?: Session, model = getActiveModel()) => {
+  const state = useSettings.getState()
+  if (session?.systemPromptPresetId) {
+    const preset = state.systemPromptPresets.find((p) => p.id === session.systemPromptPresetId)
+    if (preset?.content.trim()) {
+      return resolveSystemPrompt(preset.content.trim(), { model })
+    }
+  }
+  const custom = state.systemPrompt.trim()
   if (custom) {
-    return resolveSystemPrompt(custom, { model: getActiveModel() })
+    return resolveSystemPrompt(custom, { model })
   }
   return SYSTEM_PROMPT
 }
@@ -92,6 +103,8 @@ type ChatState = {
   sessionSaveErrors: Record<string, boolean>
   /** null 表示新对话（欢迎页） */
   activeId: string | null
+  /** 搜索/收藏跳转定位的目标消息 ID */
+  jumpMessageId: string | null
   /** 正在生成回复的会话 */
   streaming: Record<string, AbortController>
 }
@@ -105,13 +118,16 @@ export const useChatStore = create<ChatState>(() => ({
   sessionLoadErrors: {},
   sessionSaveErrors: {},
   activeId: null,
+  jumpMessageId: null,
   streaming: {},
 }))
+
+export const clearJumpMessage = () => set({ jumpMessageId: null })
 
 const { getState: get, setState: set } = useChatStore
 
 const sortSessions = (sessions: SessionSummary[]) =>
-  [...sessions].sort((a, b) => b.updatedAt - a.updatedAt)
+  [...sessions].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
 
 const getSession = (id: string) => {
   const cache = get().sessionCache
@@ -124,7 +140,10 @@ const getStreamController = (id: string) => {
 }
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
-  a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+  a.title === b.title &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt &&
+  Boolean(a.pinned) === Boolean(b.pinned)
 
 const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
@@ -202,7 +221,15 @@ const updateReply = (sessionId: string, reply: AssistantMessage) =>
 
 const persist = (sessionId: string) => {
   const session = getSession(sessionId)
-  if (session) {
+  if (!session) {
+    return
+  }
+  if (session.ephemeral) {
+    unsavedSessions.delete(sessionId)
+    pendingFiles.delete(sessionId)
+    return
+  }
+  {
     unsavedSessions.add(sessionId)
     if (deletingSessions.has(sessionId)) {
       return
@@ -251,12 +278,15 @@ export const bindChatPersistence = () => {
     if (get().importingHistory) {
       return
     }
-    for (const [id, flush] of streamFlushes) {
+    const flushedSessions = new Set<string>()
+    for (const [key, flush] of streamFlushes) {
       flush()
-      persist(id)
+      const sid = key.split(':')[0]
+      flushedSessions.add(sid)
+      persist(sid)
     }
     for (const id of unsavedSessions) {
-      if (!streamFlushes.has(id)) {
+      if (!flushedSessions.has(id)) {
         persist(id)
       }
     }
@@ -274,10 +304,10 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
-const createReply = (): AssistantMessage => {
-  const model = getActiveModel()
-  const config = getActiveApiConfig()
+/** 按当前或指定模型开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
+const createReply = (override?: ModelRef): AssistantMessage => {
+  const config = (override ? getApiConfigById(override.apiId) : undefined) ?? getActiveApiConfig()
+  const model = override && config.id === override.apiId ? override.model : config.model
   const state = useSettings.getState()
   const capabilities = resolveRequestCapabilities(
     config.protocol,
@@ -290,6 +320,8 @@ const createReply = (): AssistantMessage => {
     role: 'assistant',
     createdAt: Date.now(),
     model,
+    apiConfigId: config.id,
+    apiName: config.name,
     thinking: capabilities.thinking,
     search: capabilities.search,
     prefix: true,
@@ -469,20 +501,219 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
   }
 }
 
+const clearEphemeralSessions = (keepId?: string) => {
+  const state = get()
+  const ephemeralIds = Object.values(state.sessionCache)
+    .filter((s) => s.ephemeral && s.id !== keepId)
+    .map((s) => s.id)
+  if (ephemeralIds.length === 0) {
+    return
+  }
+  for (const id of ephemeralIds) {
+    getStreamController(id)?.abort()
+    streamFlushes.delete(id)
+    sessionLoads.delete(id)
+    sessionAccess.delete(id)
+    unsavedSessions.delete(id)
+    pendingFiles.delete(id)
+    clearDraft(id)
+  }
+  const removed = new Set(ephemeralIds)
+  set((current) => ({
+    sessionCache: Object.fromEntries(
+      Object.entries(current.sessionCache).filter(([id]) => !removed.has(id))
+    ),
+    streaming: Object.fromEntries(
+      Object.entries(current.streaming).filter(([id]) => !removed.has(id))
+    ),
+  }))
+}
+
 export const newChat = () => {
   if (!get().importingHistory) {
-    set({ activeId: null })
+    clearEphemeralSessions()
+    useComposerUi.getState().setEphemeralMode(false)
+    useComposerUi.getState().setCompareTarget(null)
+    set({ activeId: null, jumpMessageId: null })
     trimSessionCache()
   }
 }
 
-export const selectSession = (id: string) => {
-  if (!get().importingHistory && get().sessions.some((session) => session.id === id)) {
-    touchSession(id)
-    set({ activeId: id })
-    void ensureSessionLoaded(id)
-    trimSessionCache()
+export const selectSession = (id: string, messageId?: string) => {
+  if (get().importingHistory) {
+    return
   }
+  const exists = get().sessions.some((session) => session.id === id) || Boolean(getSession(id))
+  if (!exists) {
+    return
+  }
+  clearEphemeralSessions(id)
+  useComposerUi.getState().setEphemeralMode(false)
+  touchSession(id)
+  set({ activeId: id, jumpMessageId: messageId ?? null })
+  void ensureSessionLoaded(id)
+  trimSessionCache()
+}
+
+export const togglePinSession = (id: string) => {
+  if (get().importingHistory || deletingSessions.has(id)) {
+    return
+  }
+  const cached = getSession(id)
+  if (cached?.ephemeral) {
+    return
+  }
+  if (cached) {
+    const pinned = !cached.pinned
+    updateSession(id, (session) => ({ ...session, pinned: pinned || undefined }))
+    persist(id)
+  } else {
+    const summary = get().sessions.find((s) => s.id === id)
+    if (!summary) {
+      return
+    }
+    const pinned = !summary.pinned
+    set((state) => ({
+      sessions: sortSessions(
+        state.sessions.map((s) => (s.id === id ? { ...s, pinned: pinned || undefined } : s))
+      ),
+    }))
+    void db.pinSession(id, pinned).catch(db.reportStorageError('pin session'))
+  }
+}
+
+export const setSessionPreset = (sessionId: string, presetId: string | null) => {
+  if (get().importingHistory || deletingSessions.has(sessionId)) {
+    return
+  }
+  updateSession(sessionId, (session) => ({
+    ...session,
+    systemPromptPresetId: presetId ?? undefined,
+  }))
+  persist(sessionId)
+}
+
+export const toggleBookmarkMessage = (sessionId: string, messageId: string) => {
+  if (get().importingHistory || deletingSessions.has(sessionId)) {
+    return
+  }
+  updateSession(sessionId, (session) => ({
+    ...session,
+    messages: session.messages.map((message) =>
+      message.id === messageId && message.role === 'assistant'
+        ? { ...message, bookmarked: !message.bookmarked || undefined }
+        : message
+    ),
+  }))
+  persist(sessionId)
+}
+
+/** 从指定消息节点分叉为一条新的独立线性会话并切换过去。 */
+export const forkSessionFromMessage = (sessionId: string, messageId: string): string | null => {
+  if (get().importingHistory || deletingSessions.has(sessionId)) {
+    return null
+  }
+  const session = getSession(sessionId)
+  if (!session) {
+    return null
+  }
+  const path = getVisibleMessages(session)
+  const index = path.findIndex((m) => m.id === messageId)
+  if (index < 0) {
+    return null
+  }
+  const now = Date.now()
+  const sliced: Message[] = path.slice(0, index + 1).map((m) => ({
+    ...m,
+    id: createId(),
+    parentId: undefined,
+    selectedChildId: undefined,
+    ...(m.role === 'assistant' ? { arenaPairId: undefined, arenaResolved: undefined } : {}),
+  }))
+  const baseTitle = session.title.trim() || translate('untitledChat')
+  const forked: Session = normalizeSession({
+    id: createId(),
+    title: `${baseTitle} (${translate('sessionGroupPinned') === 'Pinned' ? 'Fork' : '分支'})`,
+    createdAt: now,
+    updatedAt: now,
+    messages: sliced,
+    ...(session.systemPromptPresetId ? { systemPromptPresetId: session.systemPromptPresetId } : {}),
+  })
+  clearEphemeralSessions()
+  touchSession(forked.id)
+  set((state) => ({
+    sessions: sortSessions([toSessionSummary(forked), ...state.sessions]),
+    sessionCache: { ...state.sessionCache, [forked.id]: forked },
+    activeId: forked.id,
+    jumpMessageId: null,
+  }))
+  persist(forked.id)
+  trimSessionCache()
+  return forked.id
+}
+
+export const chooseArenaReply = (sessionId: string, winnerId: string) => {
+  if (get().importingHistory || deletingSessions.has(sessionId)) {
+    return
+  }
+  updateSession(sessionId, (session) => {
+    const winner = session.messages.find((m) => m.id === winnerId)
+    const pairId = winner?.role === 'assistant' ? winner.arenaPairId : undefined
+    const marked = pairId
+      ? {
+          ...session,
+          messages: session.messages.map((m) =>
+            m.role === 'assistant' && m.arenaPairId === pairId
+              ? { ...m, arenaResolved: true }
+              : m
+          ),
+        }
+      : session
+    return selectVersion(marked, winnerId)
+  })
+  persist(sessionId)
+}
+
+export const compactSessionHistory = async (sessionId: string): Promise<boolean> => {
+  const session = getSession(sessionId)
+  if (!session || getStreamController(sessionId)) {
+    return false
+  }
+  const path = getVisibleMessages(session)
+  const rounds = getContextRounds(path)
+  if (rounds.length < 2) {
+    return false
+  }
+  const targetRounds = rounds.slice(0, -1)
+  const settings = useSettings.getState()
+  const config =
+    (settings.utilityModel ? getApiConfigById(settings.utilityModel.apiId) : undefined) ??
+    getActiveApiConfig()
+  const model =
+    settings.utilityModel && config.id === settings.utilityModel.apiId
+      ? settings.utilityModel.model
+      : config.model
+  const controller = new AbortController()
+  const text = await summarizeHistoryRounds(
+    targetRounds,
+    config,
+    model,
+    controller.signal,
+    session.compactedSummary?.text
+  )
+  if (!text) {
+    return false
+  }
+  const lastCompacted = targetRounds[targetRounds.length - 1]
+  updateSession(sessionId, (current) => ({
+    ...current,
+    compactedSummary: {
+      throughMessageId: lastCompacted[1].id,
+      text,
+    },
+  }))
+  persist(sessionId)
+  return true
 }
 
 export const renameSession = (id: string, title: string) => {
@@ -584,6 +815,8 @@ export const sendMessage = (targetSessionId: string | null) => {
   }
   const { text, files } = prepared
   const now = Date.now()
+  const { ephemeralMode, compareTarget, pendingPresetId, setCompareTarget, setPendingPresetId } =
+    useComposerUi.getState()
   let sessionId = targetSessionId
   if (
     sessionId !== null &&
@@ -599,14 +832,20 @@ export const sendMessage = (targetSessionId: string | null) => {
       updatedAt: now,
       messages: [],
       rootMessageId: null,
+      ...(ephemeralMode ? { ephemeral: true } : {}),
+      ...(pendingPresetId ? { systemPromptPresetId: pendingPresetId } : {}),
     }
     sessionId = session.id
     touchSession(session.id)
     set((state) => ({
-      sessions: [toSessionSummary(session), ...state.sessions],
+      sessions: session.ephemeral ? state.sessions : sortSessions([toSessionSummary(session), ...state.sessions]),
       sessionCache: { ...state.sessionCache, [session.id]: session },
       activeId: session.id,
+      jumpMessageId: null,
     }))
+    if (pendingPresetId) {
+      setPendingPresetId(null)
+    }
   }
   const current = getSession(sessionId)
   if (!current) {
@@ -629,6 +868,34 @@ export const sendMessage = (targetSessionId: string | null) => {
     })),
     createdAt: now,
   }
+  const activeConfig = getActiveApiConfig()
+  const isDistinctCompare =
+    compareTarget &&
+    (compareTarget.apiId !== activeConfig.id || compareTarget.model !== activeConfig.model)
+  if (isDistinctCompare && compareTarget) {
+    const arenaPairId = createId()
+    const replyA: AssistantMessage = { ...createReply(), arenaPairId }
+    const replyB: AssistantMessage = { ...createReply(compareTarget), arenaPairId }
+    updateSession(sessionId, (session) => {
+      const withA = appendBranch(session, history.at(-1)?.id ?? null, [question, replyA])
+      const withB = appendBranch(withA, question.id, [replyB])
+      return {
+        ...selectVersion(withB, replyA.id),
+        updatedAt: now,
+      }
+    })
+    if (files.length > 0) {
+      pendingFiles.set(sessionId, [
+        ...(pendingFiles.get(sessionId) ?? []),
+        ...files.map(({ id, blob }) => ({ id, blob })),
+      ])
+    }
+    persist(sessionId)
+    clearSentDraft(targetSessionId)
+    setCompareTarget(null)
+    void streamArena(sessionId, replyA, replyB, { history, question })
+    return true
+  }
   const reply = createReply()
   updateSession(sessionId, (session) => ({
     ...appendBranch(session, history.at(-1)?.id ?? null, [question, reply]),
@@ -647,7 +914,7 @@ export const sendMessage = (targetSessionId: string | null) => {
 }
 
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
-export const regenerateReply = (sessionId: string, messageId?: string) => {
+export const regenerateReply = (sessionId: string, messageId?: string, override?: ModelRef) => {
   if (get().importingHistory || deletingSessions.has(sessionId)) {
     return
   }
@@ -663,7 +930,7 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
     return
   }
   const history = path.slice(0, index - 1)
-  const reply = createReply()
+  const reply = createReply(override)
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, question.id, [reply]),
     updatedAt: Date.now(),
@@ -736,8 +1003,10 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const model = previous.model ?? getActiveModel()
-  const config = getActiveApiConfig()
+  const config =
+    (previous.apiConfigId ? getApiConfigById(previous.apiConfigId) : undefined) ??
+    getActiveApiConfig()
+  const model = previous.model ?? config.model
   const capabilities = resolveRequestCapabilities(
     config.protocol,
     model,
@@ -1008,25 +1277,81 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
     signal.addEventListener('abort', onAbort, { once: true })
   })
 
+type StreamOptions = {
+  parentSignal?: AbortSignal
+  managedStreaming?: boolean
+  skipAutoRead?: boolean
+  autoTitle?: boolean
+}
+
+const streamArena = async (
+  sessionId: string,
+  replyA: AssistantMessage,
+  replyB: AssistantMessage,
+  request: Request
+) => {
+  const controller = new AbortController()
+  set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
+  try {
+    await Promise.allSettled([
+      streamReply(sessionId, replyA, request, {
+        parentSignal: controller.signal,
+        managedStreaming: true,
+        autoTitle: true,
+      }),
+      streamReply(sessionId, replyB, request, {
+        parentSignal: controller.signal,
+        managedStreaming: true,
+        skipAutoRead: true,
+        autoTitle: false,
+      }),
+    ])
+  } finally {
+    set((state) => ({
+      streaming: Object.fromEntries(
+        Object.entries(state.streaming).filter(([id]) => id !== sessionId)
+      ),
+    }))
+    persist(sessionId)
+  }
+}
+
 /**
  * 请求并消费流：先补齐附件的 serverId，再发请求；流式增量按动画帧刷新内存，完成、失败或停止后落盘。
  * 补传失败时回复记为 upload 错误，可重试。
  * 服务端判定 file_id 失效时重新补传后重发，退避重试且次数有上限，超过则按原始报错收尾。
  */
-const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
+const streamReply = async (
+  sessionId: string,
+  initial: AssistantMessage,
+  request: Request,
+  options: StreamOptions = {}
+) => {
   const controller = new AbortController()
-  if (!getSession(sessionId)?.title) {
+  const onParentAbort = () => controller.abort(options.parentSignal?.reason)
+  if (options.parentSignal) {
+    if (options.parentSignal.aborted) {
+      controller.abort(options.parentSignal.reason)
+    } else {
+      options.parentSignal.addEventListener('abort', onParentAbort, { once: true })
+    }
+  }
+  const allowSessionTitle = options.autoTitle !== false && !getSession(sessionId)?.title
+  if (allowSessionTitle) {
     titleRequests.add(controller)
   }
-  set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
+  if (!options.managedStreaming) {
+    set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
+  }
   let reply = initial
   let frame = 0
+  const flushKey = `${sessionId}:${initial.id}`
   const flush = () => {
     cancelAnimationFrame(frame)
     frame = 0
     updateReply(sessionId, reply)
   }
-  streamFlushes.set(sessionId, flush)
+  streamFlushes.set(flushKey, flush)
 
   let serverToolsDisabled = false
   try {
@@ -1035,8 +1360,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       let preparing = true
       let receivedContent = false
       try {
-        const activeConfig = getActiveApiConfig()
-        const activeModel = initial.model ?? getActiveModel()
+        const activeConfig =
+          (initial.apiConfigId ? getApiConfigById(initial.apiConfigId) : undefined) ??
+          getActiveApiConfig()
+        const activeModel = initial.model ?? activeConfig.model
         const modelCaps = getModelCapabilities(activeConfig.protocol, activeModel)
         const searchProvider = useSettings.getState().searchService.provider
         const requestedCapabilities = resolveRequestCapabilities(
@@ -1083,7 +1410,63 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               controller.signal
             )
           : undefined
-        const params = useSettings.getState().modelParams
+        const settingsState = useSettings.getState()
+        const params = settingsState.modelParams
+        let currentSession = getSession(sessionId)
+        // 若开启自动浓缩且预算将裁剪旧轮次，预先调用轻量模型汇总早先轮次（不阻塞失败）
+        if (
+          settingsState.smartCompaction &&
+          params.contextBudgetTokens &&
+          params.contextBudgetTokens > 0 &&
+          !currentSession?.ephemeral
+        ) {
+          const allRounds = getContextRounds(prepared.history)
+          const remainingCount = allRounds.length
+          if (remainingCount >= 3) {
+            const uncompacted = currentSession?.compactedSummary
+              ? allRounds.slice(
+                  Math.max(
+                    0,
+                    allRounds.findIndex(
+                      ([u, a]) =>
+                        u.id === currentSession?.compactedSummary?.throughMessageId ||
+                        a.id === currentSession?.compactedSummary?.throughMessageId
+                    ) + 1
+                  )
+                )
+              : allRounds
+            const approxChars = uncompacted.reduce((acc, [u, a]) => acc + u.content.length + a.blocks.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 0), 0), 0)
+            if (Math.ceil(approxChars / 4) > params.contextBudgetTokens && uncompacted.length >= 2) {
+              try {
+                const toCompact = uncompacted.slice(0, -1)
+                const utilCfg =
+                  (settingsState.utilityModel ? getApiConfigById(settingsState.utilityModel.apiId) : undefined) ??
+                  activeConfig
+                const utilModel =
+                  settingsState.utilityModel && utilCfg.id === settingsState.utilityModel.apiId
+                    ? settingsState.utilityModel.model
+                    : utilCfg.model
+                const summaryText = await summarizeHistoryRounds(
+                  toCompact,
+                  utilCfg,
+                  utilModel,
+                  controller.signal,
+                  currentSession?.compactedSummary?.text
+                )
+                if (summaryText) {
+                  const compactedSummary = {
+                    throughMessageId: toCompact[toCompact.length - 1][1].id,
+                    text: summaryText,
+                  }
+                  updateSession(sessionId, (s) => ({ ...s, compactedSummary }))
+                  currentSession = getSession(sessionId)
+                }
+              } catch {
+                // 浓缩失败不阻断正常提问，继续走预算滑动裁剪
+              }
+            }
+          }
+        }
         const messages = toRequestMessages(
           prepared.history,
           prepared.question,
@@ -1092,7 +1475,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           latestReminder,
           inlineImages,
           localTexts,
-          params.contextBudgetTokens
+          params.contextBudgetTokens,
+          currentSession?.compactedSummary
         )
         let searchContext = ''
         if (requestedCapabilities.search && searchProvider === 'custom') {
@@ -1110,13 +1494,46 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
           }
         }
+        if (
+          settingsState.mcpService.enabled &&
+          settingsState.mcpService.endpoint.trim() &&
+          prepared.question.content.startsWith('/tool ')
+        ) {
+          const match = /^\/tool\s+([^\s]+)(?:\s+([\s\S]+))?$/.exec(prepared.question.content.trim())
+          if (match) {
+            const [, toolName, rawArgs] = match
+            let args: Record<string, unknown> = {}
+            if (rawArgs) {
+              try {
+                const parsed: unknown = JSON.parse(rawArgs)
+                if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+                  args = parsed as Record<string, unknown>
+                }
+              } catch {
+                args = { input: rawArgs }
+              }
+            }
+            try {
+              const result = await callMcpTool(
+                settingsState.mcpService.endpoint,
+                settingsState.mcpService.apiKey,
+                toolName,
+                args,
+                controller.signal
+              )
+              searchContext += `\n\n[MCP 工具返回 (${toolName})]\n${result.slice(0, 4000)}`
+            } catch (toolError) {
+              searchContext += `\n\n[MCP 工具调用失败 (${toolName})]\n${toolError instanceof Error ? toolError.message : String(toolError)}`
+            }
+          }
+        }
         const allowServerTools = activeConfig.protocol === 'deepseek' && modelCaps.search && searchProvider !== 'custom' && !serverToolsDisabled
         const allowAutoTitle = activeConfig.protocol === 'deepseek' && modelCaps.autoTitle && !serverToolsDisabled
         const events = streamChatMessage(
-          getActiveApiKey(),
+          activeConfig.apiKey,
           {
             model: activeModel,
-            system: effectiveSystemPrompt() + searchContext,
+            system: effectiveSystemPrompt(currentSession, activeModel) + searchContext,
             messages,
             thinking: { type: requestedCapabilities.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
@@ -1125,7 +1542,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ...(params.temperature === null ? {} : { temperature: params.temperature }),
             ...(params.maxTokens === null ? {} : { max_tokens: params.maxTokens }),
           },
-          controller.signal
+          controller.signal,
+          activeConfig
         )
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
@@ -1153,8 +1571,31 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         if (titleRequests.has(controller) && !controller.signal.aborted) {
           const session = getSession(sessionId)
           if (session && !session.title.trim()) {
-            const derived = deriveTitleFromQuestion(prepared.question.content)
-            if (derived) {updateSession(sessionId, (current) => (current.title ? current : { ...current, title: derived }))}
+            let titled = false
+            const utilityModel = useSettings.getState().utilityModel
+            if (utilityModel && !session.ephemeral && !allowAutoTitle) {
+              const utilCfg = getApiConfigById(utilityModel.apiId)
+              if (utilCfg) {
+                try {
+                  const smartTitle = await generateShortTitle(
+                    prepared.question.content,
+                    utilCfg,
+                    utilityModel.model,
+                    controller.signal
+                  )
+                  if (smartTitle) {
+                    updateSession(sessionId, (current) => (current.title ? current : { ...current, title: smartTitle }))
+                    titled = true
+                  }
+                } catch {
+                  // 辅助标题失败退回本地启发式提取
+                }
+              }
+            }
+            if (!titled) {
+              const derived = deriveTitleFromQuestion(prepared.question.content)
+              if (derived) {updateSession(sessionId, (current) => (current.title ? current : { ...current, title: derived }))}
+            }
           }
           titleRequests.delete(controller)
         }
@@ -1213,11 +1654,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       }
     }
   } finally {
+    options.parentSignal?.removeEventListener('abort', onParentAbort)
     titleRequests.delete(controller)
-    streamFlushes.delete(sessionId)
+    streamFlushes.delete(flushKey)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)
-    if (reply.status === 'done' && useSettings.getState().autoRead) {
+    if (!options.skipAutoRead && reply.status === 'done' && useSettings.getState().autoRead) {
       const text = reply.blocks
         .filter((block) => block.type === 'text')
         .map((block) => (block.type === 'text' ? block.text : ''))
@@ -1227,11 +1669,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         toggleReadAloud(reply.id, text, () => {})
       }
     }
-    set((state) => ({
-      streaming: Object.fromEntries(
-        Object.entries(state.streaming).filter(([id]) => id !== sessionId)
-      ),
-    }))
-    persist(sessionId)
+    if (!options.managedStreaming) {
+      set((state) => ({
+        streaming: Object.fromEntries(
+          Object.entries(state.streaming).filter(([id]) => id !== sessionId)
+        ),
+      }))
+      persist(sessionId)
+    }
   }
 }

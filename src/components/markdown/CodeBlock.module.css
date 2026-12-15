@@ -45,3 +45,50 @@
     height: 14px;
   }
 }
+
+.collapsedWrap {
+  position: relative;
+  max-height: 320px;
+  overflow: hidden;
+}
+
+.expandOverlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 28px 0 8px;
+  background: linear-gradient(to bottom, transparent, var(--ui-bg-surface) 75%);
+}
+
+.collapseBar {
+  display: flex;
+  justify-content: center;
+  padding: 6px;
+  border-top: 0.5px solid var(--ui-border-hairline);
+}
+
+.previewFrame {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border: none;
+  background: #ffffff;
+}
+
+.previewFullscreenFrame {
+  display: block;
+  width: 100%;
+  height: 70vh;
+  border: 0.5px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-m);
+  background: #ffffff;
+}
+
+.rightActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

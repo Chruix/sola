@@ -236,3 +236,37 @@
   font-size: 15px;
   line-height: 20px;
 }
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 4px;
+}
+
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font: var(--ui-font-caption-medium);
+  cursor: pointer;
+}
+
+.filterChipActive {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+
+.mark {
+  padding: 0 2px;
+  border-radius: 4px;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+  font-weight: 600;
+}

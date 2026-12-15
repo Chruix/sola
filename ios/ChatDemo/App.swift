@@ -83,6 +83,30 @@ struct ContentView: View {
                 authenticateIfNeeded()
             }
         }
+        .onOpenURL { url in
+            handleIncomingURL(url)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SolaLaunchInbox.notification)) { _ in
+            bridge.consumePendingLaunchAction()
+        }
+        .onChange(of: bridge.nativeReady) { ready in
+            if ready {
+                bridge.consumePendingLaunchAction()
+            }
+        }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "sola" else { return }
+        let host = url.host?.lowercased() ?? ""
+        if host == "voice" {
+            SolaLaunchInbox.shared.enqueue(.voice)
+            return
+        }
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let prompt =
+            components?.queryItems?.first(where: { $0.name == "q" || $0.name == "prompt" })?.value ?? ""
+        SolaLaunchInbox.shared.enqueue(.prompt(prompt))
     }
 
     private func authenticateIfNeeded() {
@@ -166,6 +190,26 @@ final class NativeBridgeModel: ObservableObject {
     func setVoiceMode(_ enabled: Bool) {
         voiceMode = enabled
         call("window.__chatDemoNativeBridge.setVoiceMode(\(enabled ? "true" : "false"))")
+    }
+    func openPrompt(_ text: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: [text]),
+              let encoded = String(data: data, encoding: .utf8) else {
+            return
+        }
+        let literal = String(encoded.dropFirst().dropLast())
+        call("window.__chatDemoNativeBridge.openPrompt(\(literal))")
+    }
+    func consumePendingLaunchAction() {
+        guard nativeReady, let action = SolaLaunchInbox.shared.consume() else {
+            return
+        }
+        switch action {
+        case .voice:
+            newChat()
+            setVoiceMode(true)
+        case .prompt(let text):
+            openPrompt(text)
+        }
     }
 }
 

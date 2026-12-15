@@ -6,6 +6,58 @@
   min-height: 0;
 }
 
+.topActions {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghostToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0.5px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font: var(--ui-font-caption-medium);
+  cursor: pointer;
+  transition:
+    background-color var(--ui-duration-fast) var(--ui-ease),
+    color var(--ui-duration-fast) var(--ui-ease),
+    border-color var(--ui-duration-fast) var(--ui-ease);
+}
+
+.ghostToggle:hover {
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-primary);
+}
+
+.ghostToggleActive {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.ghostBanner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 5px 12px;
+  border-radius: var(--ui-radius-pill);
+  border: 0.5px dashed var(--ui-border-subtle);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font: var(--ui-font-caption);
+}
+
 .welcome {
   display: flex;
   flex: 1;

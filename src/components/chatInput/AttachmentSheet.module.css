@@ -75,6 +75,11 @@
   flex-direction: column;
 }
 
+.optionsCompact .option {
+  height: 56px;
+  font-size: 18px;
+}
+
 .option {
   display: flex;
   flex-direction: row;

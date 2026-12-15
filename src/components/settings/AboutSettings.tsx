@@ -33,6 +33,12 @@ export const AboutSettings = () => {
         <p className={`${styles.aboutText} ${styles.aboutMultiline}`}>{t('settingsHelpContent')}</p>
       </div>
       <div className={styles.aboutBlock}>
+        <h4 className={styles.aboutHeading}>{t('shortcutsTitle')}</h4>
+        <p className={`${styles.aboutText} ${styles.aboutMultiline}`}>
+          {`⌘ / Ctrl + K · ${t('shortcutSearch')}\n⌘ / Ctrl + N · ${t('shortcutNewChat')}\n⌘ / Ctrl + Shift + G · ${t('shortcutGhost')}\nEsc · ${t('shortcutStop')}`}
+        </p>
+      </div>
+      <div className={styles.aboutBlock}>
         <h4 className={styles.aboutHeading}>{t('settingsLicense')}</h4>
         <p className={styles.aboutText}>{t('settingsLicenseContent')}</p>
       </div>

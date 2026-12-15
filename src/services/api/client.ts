@@ -1,6 +1,6 @@
 import { ApiError, isErrorBody, readErrorResponse, request } from './http.js'
 import { resizeUploadImage } from '../../utils/resizeUploadImage.js'
-import { getActiveApiConfig, getApiOrigin } from '../settings.js'
+import { getActiveApiConfig, getApiOrigin, type ApiConfig } from '../settings.js'
 import { readMessageEvent } from './parseEvent.js'
 import { readServerSentEvents } from './sse.js'
 import { apiModelsUrl, type ApiProtocol } from './protocols.js'
@@ -156,9 +156,10 @@ const hasFile = (body: CreateMessageRequest) =>
 export async function* streamMessage(
   apiKey: string,
   body: CreateMessageRequest,
-  signal: AbortSignal
+  signal: AbortSignal,
+  origin = getApiOrigin()
 ): AsyncGenerator<MessageStreamEvent> {
-  const response = await request(`${anthropicBaseUrl()}/messages`, {
+  const response = await request(`${origin}/anthropic/v1/messages`, {
     method: 'POST',
     headers: {
       ...anthropicHeaders(apiKey, hasFile(body)),
@@ -201,15 +202,16 @@ export async function* streamMessage(
 }
 
 /**
- * 统一入口：按当前 API 配置声明的协议分派到对应适配器，上层拿到的永远是同一套 MessageStreamEvent。
+ * 统一入口：按指定或当前 API 配置声明的协议分派到对应适配器，上层拿到的永远是同一套 MessageStreamEvent。
  * 适配器只依赖 http.ts，不依赖本文件，避免循环依赖。
  */
 export async function* streamChatMessage(
   apiKey: string,
   body: CreateMessageRequest,
-  signal: AbortSignal
+  signal: AbortSignal,
+  configOverride?: ApiConfig
 ): AsyncGenerator<MessageStreamEvent> {
-  const config = getActiveApiConfig()
+  const config = configOverride ?? getActiveApiConfig()
   if (config.protocol === 'openai') {
     yield* streamOpenAIMessage(apiKey, body, signal, config.origin)
     return
@@ -222,5 +224,5 @@ export async function* streamChatMessage(
     yield* streamGeminiMessage(apiKey, body, signal, config.origin)
     return
   }
-  yield* streamMessage(apiKey, body, signal)
+  yield* streamMessage(apiKey, body, signal, config.origin)
 }

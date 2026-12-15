@@ -15,6 +15,22 @@ http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/v1/models') {
     json(res, 200, { object: 'list', data: [{ id: 'mock-gpt' }, { id: 'mock-reasoner' }] }); return
   }
+  if (req.method === 'POST' && req.url === '/mcp') {
+    let raw = ''; req.on('data', c => raw += c)
+    req.on('end', () => {
+      let rpc = {}
+      try { rpc = JSON.parse(raw) } catch {}
+      if (rpc.method === 'tools/list') {
+        json(res, 200, { jsonrpc: '2.0', id: rpc.id ?? 1, result: { tools: [{ name: 'echo_time', description: 'Return mock time' }] } })
+        return
+      }
+      if (rpc.method === 'tools/call') {
+        json(res, 200, { jsonrpc: '2.0', id: rpc.id ?? 1, result: { content: [{ type: 'text', text: 'mock-mcp-result:ok' }] } })
+        return
+      }
+      json(res, 200, { jsonrpc: '2.0', id: rpc.id ?? 1, result: {} })
+    }); return
+  }
   if (req.method === 'POST' && req.url === '/anthropic/v1/messages') {
     let raw = ''; req.on('data', c => raw += c)
     req.on('end', () => {
@@ -70,7 +86,22 @@ http.createServer((req, res) => {
         '\\int_0^1 x^2 \\, dx = \\frac{1}{3}',
         '$$',
       ].join('\n')
-      const content = text.includes('__rich__') || text.includes('表格、代码和公式') ? rich : '这是 OpenAI 兼容模拟回答：' + text
+      const htmlSample = [
+        'HTML 示例与长代码测试：',
+        '',
+        '```html',
+        '<div id="preview-ok">Hello Live Preview</div>',
+        '```',
+        '',
+        '```ts',
+        ...Array.from({ length: 28 }, (_, i) => `const line_${i + 1} = ${i + 1}`),
+        '```',
+      ].join('\n')
+      const content = text.includes('__html__')
+        ? htmlSample
+        : text.includes('__rich__') || text.includes('表格、代码和公式')
+          ? rich
+          : `这是 OpenAI 兼容模拟回答：${text}${body.model && body.model !== 'mock-gpt' ? ` [${body.model}]` : ''}`
       chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: { content } }] })
       chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 11, completion_tokens: 7 } })
       res.write('data: [DONE]\n\n'); res.end()

@@ -1,5 +1,9 @@
 declare const styles: {
   readonly "container": string;
+  readonly "topActions": string;
+  readonly "ghostToggle": string;
+  readonly "ghostToggleActive": string;
+  readonly "ghostBanner": string;
   readonly "welcome": string;
   readonly "intro": string;
   readonly "greeting": string;

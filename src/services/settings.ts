@@ -13,6 +13,20 @@ export type ModelParamsSettings = {
   contextBudgetTokens: number | null
 }
 
+export type WebDavSyncSettings = {
+  enabled: boolean
+  endpoint: string
+  username: string
+  password: string
+  filename: string
+}
+
+export type McpServiceSettings = {
+  enabled: boolean
+  endpoint: string
+  apiKey: string
+}
+
 export type SearchServiceSettings = {
   provider: 'deepseek' | 'custom'
   endpoint: string
@@ -43,7 +57,9 @@ export type FontSizePreference = 'standard' | 'large' | 'xlarge'
 export type ChatBackgroundPreference = 'default' | 'warm' | 'mist' | 'sage' | 'image'
 
 /** 构建期注入的默认 API 地址 */
-export const DEFAULT_API_ORIGIN = __API_ORIGIN__.replace(/\/+$/, '')
+export const DEFAULT_API_ORIGIN = (
+  typeof __API_ORIGIN__ === 'string' ? __API_ORIGIN__ : 'https://api.deepseek.com'
+).replace(/\/+$/, '')
 
 /** 一套可切换的 API 配置：地址、Key 与可用模型；模型在输入框中切换 */
 export type ApiConfig = {
@@ -97,6 +113,14 @@ type Settings = {
   searchService: SearchServiceSettings
   /** 基础模型参数：null 表示不传，使用服务商默认 */
   modelParams: ModelParamsSettings
+  /** 轻量辅助模型（自动标题、历史浓缩），null 表示使用当前对话模型 */
+  utilityModel: { apiId: string; model: string } | null
+  /** 超过上下文预算或手动浓缩前自动用模型摘要早先轮次 */
+  smartCompaction: boolean
+  /** 可选端到端加密 WebDAV 备份 */
+  webdavSync: WebDavSyncSettings
+  /** 可选轻量 HTTP MCP 远程工具（默认关闭并隐藏） */
+  mcpService: McpServiceSettings
   /** iOS 原生壳锁屏开关（Face ID / 密码） */
   biometricLock: boolean
 }
@@ -125,6 +149,10 @@ const KEYS = {
   voiceService: 'chat-demo:voice-service',
   searchService: 'chat-demo:search-service',
   modelParams: 'chat-demo:model-params',
+  utilityModel: 'chat-demo:utility-model',
+  smartCompaction: 'chat-demo:smart-compaction',
+  webdavSync: 'chat-demo:webdav-sync',
+  mcpService: 'chat-demo:mcp-service',
   biometricLock: 'chat-demo:biometric-lock',
 } as const
 
@@ -492,6 +520,72 @@ const initialSystemPromptState = (): InitialSystemPromptState => {
   return { systemPrompt: '', systemPromptPresets: [], activeSystemPromptId: null }
 }
 
+const initialUtilityModel = (): { apiId: string; model: string } | null => {
+  try {
+    const raw = read(KEYS.utilityModel)
+    if (!raw) {
+      return null
+    }
+    const parsed = JSON.parse(raw) as Partial<{ apiId: string; model: string }>
+    if (typeof parsed.apiId === 'string' && parsed.apiId && typeof parsed.model === 'string' && parsed.model) {
+      return { apiId: parsed.apiId, model: parsed.model }
+    }
+  } catch {
+    // 忽略损坏数据
+  }
+  return null
+}
+
+export const DEFAULT_WEBDAV_SYNC: WebDavSyncSettings = {
+  enabled: false,
+  endpoint: '',
+  username: '',
+  password: '',
+  filename: 'sola-backup.enc',
+}
+
+const initialWebDavSync = (): WebDavSyncSettings => {
+  try {
+    const raw = read(KEYS.webdavSync)
+    if (!raw) {
+      return { ...DEFAULT_WEBDAV_SYNC }
+    }
+    const v = JSON.parse(raw) as Partial<WebDavSyncSettings>
+    return {
+      enabled: v.enabled === true,
+      endpoint: typeof v.endpoint === 'string' ? v.endpoint : '',
+      username: typeof v.username === 'string' ? v.username : '',
+      password: typeof v.password === 'string' ? v.password : '',
+      filename: typeof v.filename === 'string' && v.filename.trim() ? v.filename : 'sola-backup.enc',
+    }
+  } catch {
+    return { ...DEFAULT_WEBDAV_SYNC }
+  }
+}
+
+export const DEFAULT_MCP_SERVICE: McpServiceSettings = {
+  enabled: false,
+  endpoint: '',
+  apiKey: '',
+}
+
+const initialMcpService = (): McpServiceSettings => {
+  try {
+    const raw = read(KEYS.mcpService)
+    if (!raw) {
+      return { ...DEFAULT_MCP_SERVICE }
+    }
+    const v = JSON.parse(raw) as Partial<McpServiceSettings>
+    return {
+      enabled: v.enabled === true,
+      endpoint: typeof v.endpoint === 'string' ? v.endpoint : '',
+      apiKey: typeof v.apiKey === 'string' ? v.apiKey : '',
+    }
+  } catch {
+    return { ...DEFAULT_MCP_SERVICE }
+  }
+}
+
 const initialSystemPrompt = initialSystemPromptState()
 
 export const useSettings = create<Settings>(() => ({
@@ -515,6 +609,10 @@ export const useSettings = create<Settings>(() => ({
   voiceService: initialVoiceService(),
   searchService: initialSearchService(),
   modelParams: initialModelParams(),
+  utilityModel: initialUtilityModel(),
+  smartCompaction: read(KEYS.smartCompaction) !== 'false',
+  webdavSync: initialWebDavSync(),
+  mcpService: initialMcpService(),
   biometricLock: read(KEYS.biometricLock) === 'true',
 }))
 
@@ -532,6 +630,41 @@ const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
 export const getActiveApiConfig = (): ApiConfig => {
   const { apiConfigs, activeApiId } = useSettings.getState()
   return apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
+}
+
+export const getApiConfigById = (id: string): ApiConfig | undefined =>
+  useSettings.getState().apiConfigs.find((config) => config.id === id)
+
+export type ConfiguredModelOption = {
+  apiId: string
+  apiName: string
+  protocol: ApiProtocol
+  model: string
+}
+
+const isLocalEndpoint = (origin: string): boolean => {
+  try {
+    const { hostname } = new URL(origin)
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+  } catch {
+    return false
+  }
+}
+
+/** 列出当前可用的多模型选项（包含激活服务及已填写 Key 或本机地址的服务） */
+export const listConfiguredModelOptions = (): ConfiguredModelOption[] => {
+  const { apiConfigs, activeApiId } = useSettings.getState()
+  const active = apiConfigs.find((c) => c.id === activeApiId) ?? apiConfigs[0]
+  return apiConfigs
+    .filter((config) => config.id === active?.id || Boolean(config.apiKey.trim()) || isLocalEndpoint(config.origin))
+    .flatMap((config) =>
+      config.models.map((model) => ({
+        apiId: config.id,
+        apiName: config.name,
+        protocol: config.protocol,
+        model,
+      }))
+    )
 }
 
 /** 当前生效的 API 地址；请求时读取，设置中切换后立即对后续请求生效 */
@@ -772,4 +905,26 @@ export const setModelParams = (patch: Partial<ModelParamsSettings>) => {
 export const setBiometricLock = (biometricLock: boolean) => {
   write(KEYS.biometricLock, String(biometricLock))
   useSettings.setState({ biometricLock })
+}
+
+export const setUtilityModel = (utilityModel: { apiId: string; model: string } | null) => {
+  write(KEYS.utilityModel, utilityModel ? JSON.stringify(utilityModel) : null)
+  useSettings.setState({ utilityModel })
+}
+
+export const setSmartCompaction = (smartCompaction: boolean) => {
+  write(KEYS.smartCompaction, String(smartCompaction))
+  useSettings.setState({ smartCompaction })
+}
+
+export const setWebDavSync = (patch: Partial<WebDavSyncSettings>) => {
+  const next = { ...useSettings.getState().webdavSync, ...patch }
+  write(KEYS.webdavSync, JSON.stringify(next))
+  useSettings.setState({ webdavSync: next })
+}
+
+export const setMcpService = (patch: Partial<McpServiceSettings>) => {
+  const next = { ...useSettings.getState().mcpService, ...patch }
+  write(KEYS.mcpService, JSON.stringify(next))
+  useSettings.setState({ mcpService: next })
 }

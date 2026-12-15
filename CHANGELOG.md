@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## Unreleased — Sola 品牌焕新与 S1–S5 全功能升级（2026-12-16）
+
+### Added
+- **S1–S2 品牌与极简动态**：独立品牌 **Sola（素语）**、浅色「素白瓷影 v2」与深色「曜石晨光 v2」无 Alpha 双适配图标；默认极简素墨 + 4 套克制强调色（`monochrome / amber / terracotta / sage / mist`）；`VoiceOrb` 呼吸云场与纯黑深色首屏；`usePresence` 同步退场动画与 `Aria-hidden` 隔离；统一 1.8px 线性图标集并移除 `lottie-web`（主包 `894 KB` → `570 KB`）。
+- **S3 iOS 路线 B 原生壳**：`DrawerGlyphIcon`、欢迎态原生 Liquid Glass「对话 / 语音」分段胶囊、左缘向右拉开侧栏手势、Face ID / 密码锁与后台模糊遮罩、`SFSpeechRecognizer` 原生 ASR 与触觉反馈（CI `37b8092` 全部 5 项工作流通过并经模拟器视觉核对）。
+- **S4 多模型协同与高频极简体验**：换模型重答、按需双模型并排/分页对比（`ArenaCompare`）、无痕临时对话、`/` 指令与预设面板、助手划词浮动追问/解释/翻译、消息节点分叉、辅助模型与超限智能浓缩（`compaction.ts`）、已知单价费用估算、HTML/SVG 严格沙盒 Live Preview（绝不混用 `allow-same-origin`）与长代码折叠、会话置顶/Markdown 导出/Canvas 2x 分享长图、搜索高亮与书签跳转、图片灯箱、URL 一键抓读、桌面快捷键。
+- **S5 语音/同步/发现/工具与捷径**：免提连续语音（VAD 状态机、实时音量驱动 VoiceOrb、句子切分 TTS 与开口打断）、可选端到端 PBKDF2+AES-256-GCM WebDAV 同步与 iOS `saveSnapshot` 文档落地、局域网 Ollama / LM Studio 探测、可选 HTTP MCP JSON-RPC 工具（默认关闭隐藏）、iOS `SolaShortcuts.swift` App Intents 与 `sola://` URL Scheme（build 6）。
+
+### Verification
+- `pnpm type`、`pnpm lint`（172 files, 0/0）、`pnpm test`（29/29）、`pnpm build`（706ms）、`pnpm ios:sync`、`pnpm android:sync` 全通过。
+- Edge E2E（3 视口全覆盖）**96/96** + UI Audit **10/10** + WebKit E2E **42/42** 全通过（148/148）。
+
 ## Unreleased — P10 系统提示词库与模型发现选择器（2026-12-15）
 
 ### Added

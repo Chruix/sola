@@ -40,6 +40,8 @@ import { FontSizeSetting, PersonalizationSettings, AccentColorSetting } from './
 import { VoiceServiceSettings } from './VoiceServiceSettings.js'
 import { SearchServiceSettings } from './SearchServiceSettings.js'
 import { ModelParamsSettings } from './ModelParamsSettings.js'
+import { SyncSettings } from './SyncSettings.js'
+import { McpSettings } from './McpSettings.js'
 import { MobileSettingsSheet } from './MobileSettingsSheet.js'
 import { usePresence } from '../base/usePresence.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
@@ -128,6 +130,7 @@ const SettingsContent = ({
               <VoiceServiceSettings />
               <SearchServiceSettings />
               <ModelParamsSettings />
+              <McpSettings />
               <LocationSetting />
               <FontSizeSetting />
               <PersonalizationSettings />
@@ -140,6 +143,7 @@ const SettingsContent = ({
             <div className={styles.dataPanel}>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
+              <SyncSettings />
               <SettingCell
                 label={t('deleteAllSessions')}
                 status={null}

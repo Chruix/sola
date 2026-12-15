@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
@@ -6,6 +7,7 @@ import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import {
   IconCamera,
   IconCheck,
+  IconColumns,
   IconGlobe,
   IconPaperclip,
   IconPhoto,
@@ -50,6 +52,9 @@ export const AttachmentSheet = ({
   showSearch = false,
   search = false,
   onToggleSearch,
+  showCompare = false,
+  comparing = false,
+  onToggleCompare,
 }: {
   open: boolean
   onClose: () => void
@@ -60,6 +65,9 @@ export const AttachmentSheet = ({
   showSearch?: boolean
   search?: boolean
   onToggleSearch?: () => void
+  showCompare?: boolean
+  comparing?: boolean
+  onToggleCompare?: () => void
 }) => {
   const t = useTranslate()
   const { mounted, closing } = usePresence(open, 160)
@@ -91,7 +99,13 @@ export const AttachmentSheet = ({
     >
       <button type="button" className={styles.backdrop} aria-label={t('close')} onClick={onClose} />
       <div className={styles.sheet}>
-        <div className={styles.options}>
+        <div
+          className={clsx(
+            styles.options,
+            Number(showThinking) + Number(showSearch) + Number(showCompare) > 2 &&
+              styles.optionsCompact
+          )}
+        >
           <Option icon={<IconCamera />} label={t('attachmentTakePhoto')} onClick={() => onPick('camera')} />
           <Option icon={<IconPhoto />} label={t('attachmentChoosePhoto')} onClick={() => onPick('photos')} />
           <Option icon={<IconPaperclip />} label={t('attachmentChooseFile')} onClick={() => onPick('files')} />
@@ -111,6 +125,15 @@ export const AttachmentSheet = ({
               selected={search}
               check
               onClick={onToggleSearch}
+            />
+          ) : null}
+          {showCompare && onToggleCompare ? (
+            <Option
+              icon={<IconColumns />}
+              label={t('compareModels')}
+              selected={comparing}
+              check
+              onClick={onToggleCompare}
             />
           ) : null}
         </div>

@@ -4,5 +4,7 @@ declare const styles: {
   readonly "scrollBottomButton": string;
   readonly "scrollBottomVisible": string;
   readonly "column": string;
+  readonly "compactedBanner": string;
+  readonly "highlighted": string;
 };
 export = styles;

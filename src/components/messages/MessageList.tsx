@@ -8,11 +8,18 @@ import {
   getVisibleMessages,
   type MessageVersions,
 } from '../../services/chat/branches.js'
-import { selectMessageVersion } from '../../services/chat/store.js'
-import type { Session } from '../../services/chat/types.js'
+import {
+  chooseArenaReply,
+  clearJumpMessage,
+  selectMessageVersion,
+  useChatStore,
+} from '../../services/chat/store.js'
+import type { AssistantMessage as AssistantMessageType, Session } from '../../services/chat/types.js'
 import { closeSearchPanel } from '../search/searchPanelState.js'
+import { ArenaCompare } from './ArenaCompare.js'
 import { AssistantMessage } from './AssistantMessage.js'
 import { ScrollToBottomContext } from './scrollContext.js'
+import { SelectionToolbar } from './SelectionToolbar.js'
 import { UserMessage } from './UserMessage.js'
 import type { Message } from '../../services/chat/types.js'
 
@@ -53,6 +60,8 @@ export const MessageList = ({
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const [showScrollBottom, setShowScrollBottom] = useState(false)
+  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const jumpMessageId = useChatStore((state) => state.jumpMessageId)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
   const messages = getVisibleMessages(session)
   const [previousVersions, setPreviousVersions] = useState(() =>
@@ -108,6 +117,24 @@ export const MessageList = ({
 
   useEffect(closeSearchPanel, [session.id, lastMessageId])
 
+  useEffect(() => {
+    if (!jumpMessageId) {
+      return
+    }
+    const target = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(jumpMessageId)}"]`
+    )
+    if (!target) {
+      return
+    }
+    stickyRef.current = false
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedId(jumpMessageId)
+    clearJumpMessage()
+    const timer = window.setTimeout(() => setHighlightedId(null), 1600)
+    return () => window.clearTimeout(timer)
+  }, [jumpMessageId, session.id, messages.length])
+
   const selectVersion = useCallback(
     (messageId: string, anchorTop: number) => {
       if (streaming) {
@@ -155,33 +182,95 @@ export const MessageList = ({
       <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
-            {messages.map((message, index) =>
-              message.role === 'user' ? (
-                <UserMessage
+            {session.compactedSummary?.text ? (
+              <div className={styles.compactedBanner}>
+                {t('compactedBanner', { count: session.compactedSummary.text.length })}
+              </div>
+            ) : null}
+            {messages.map((message, index) => {
+              if (message.role === 'user') {
+                return (
+                  <div
+                    key={message.id}
+                    data-message-id={message.id}
+                    className={highlightedId === message.id ? styles.highlighted : undefined}
+                  >
+                    <UserMessage
+                      sessionId={session.id}
+                      message={message}
+                      retryUploadId={uploadRetryId}
+                      isFirst={index === 0}
+                      isLast={index === lastIndex || index === lastIndex - 1}
+                      busy={streaming}
+                      versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                      onSelectVersion={selectVersion}
+                    />
+                  </div>
+                )
+              }
+              const prev = messages[index - 1]
+              const questionText = prev?.role === 'user' ? prev.content : ''
+              if (message.arenaPairId && !message.arenaResolved) {
+                const arenaPair = session.messages.filter(
+                  (m): m is AssistantMessageType =>
+                    m.role === 'assistant' && m.arenaPairId === message.arenaPairId
+                )
+                if (arenaPair.length === 2) {
+                  const [replyA, replyB] = arenaPair
+                  const renderPane = (reply: AssistantMessageType) => (
+                    <AssistantMessage
+                      sessionId={session.id}
+                      message={reply}
+                      questionText={questionText}
+                      isLast={false}
+                      streaming={
+                        streaming && (reply.status === 'pending' || reply.status === 'streaming')
+                      }
+                      busy={streaming}
+                      versions={EMPTY_VERSIONS}
+                      hideModelMeta
+                      onSelectVersion={selectVersion}
+                    />
+                  )
+                  return (
+                    <div
+                      key={message.id}
+                      data-message-id={message.id}
+                      className={highlightedId === message.id ? styles.highlighted : undefined}
+                    >
+                      <ArenaCompare
+                        replyA={replyA}
+                        replyB={replyB}
+                        nodeA={renderPane(replyA)}
+                        nodeB={renderPane(replyB)}
+                        busy={streaming}
+                        onChoose={(winnerId) => chooseArenaReply(session.id, winnerId)}
+                      />
+                    </div>
+                  )
+                }
+              }
+              return (
+                <div
                   key={message.id}
-                  sessionId={session.id}
-                  message={message}
-                  retryUploadId={uploadRetryId}
-                  isFirst={index === 0}
-                  isLast={index === lastIndex || index === lastIndex - 1}
-                  busy={streaming}
-                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                  onSelectVersion={selectVersion}
-                />
-              ) : (
-                <AssistantMessage
-                  key={message.id}
-                  sessionId={session.id}
-                  message={message}
-                  isLast={index === lastIndex}
-                  streaming={streaming && index === lastIndex}
-                  busy={streaming}
-                  versions={versions.get(message.id) ?? EMPTY_VERSIONS}
-                  onSelectVersion={selectVersion}
-                />
+                  data-message-id={message.id}
+                  className={highlightedId === message.id ? styles.highlighted : undefined}
+                >
+                  <AssistantMessage
+                    sessionId={session.id}
+                    message={message}
+                    questionText={questionText}
+                    isLast={index === lastIndex}
+                    streaming={streaming && index === lastIndex}
+                    busy={streaming}
+                    versions={versions.get(message.id) ?? EMPTY_VERSIONS}
+                    onSelectVersion={selectVersion}
+                  />
+                </div>
               )
-            )}
+            })}
           </div>
+          <SelectionToolbar containerRef={scrollRef} sessionId={session.id} />
         </div>
         <button
           type="button"

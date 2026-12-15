@@ -2,8 +2,15 @@ import clsx from 'clsx'
 import { memo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { IconEditOutline16, IconEllipsisOutline16, IconTrashOutline16 } from '../base/icons.js'
-import { IconMessage } from '../base/referenceIcons.js'
-import { renameSession, selectSession, useChatStore } from '../../services/chat/store.js'
+import { IconDownload, IconMessage, IconPin } from '../base/referenceIcons.js'
+import { loadSession } from '../../services/chat/db.js'
+import { downloadSessionMarkdown } from '../../services/chat/exportSingle.js'
+import {
+  renameSession,
+  selectSession,
+  togglePinSession,
+  useChatStore,
+} from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { IconButton } from '../base/IconButton.js'
 import { Menu } from '../base/Menu.js'
@@ -58,7 +65,7 @@ export const SessionItem = memo(function SessionItem({
       }}
     >
       <span className={styles.itemIcon} aria-hidden="true">
-        <IconMessage />
+        {session.pinned ? <IconPin /> : <IconMessage />}
       </span>
       <div className={styles.title}>{displayTitle}</div>
       {streaming ? <span className={styles.streamingDot} aria-hidden="true" /> : null}
@@ -66,10 +73,30 @@ export const SessionItem = memo(function SessionItem({
         <Menu
           options={[
             {
+              key: 'pin',
+              label: session.pinned ? t('unpinSession') : t('pinSession'),
+              icon: <IconPin width={16} height={16} />,
+              onSelect: () => togglePinSession(session.id),
+            },
+            {
               key: 'rename',
               label: t('sessionItemMenuRenameOption'),
               icon: <IconEditOutline16 />,
               onSelect: () => setEditing(true),
+            },
+            {
+              key: 'exportMd',
+              label: t('exportMarkdown'),
+              icon: <IconDownload width={16} height={16} />,
+              onSelect: () => {
+                void (async () => {
+                  const full =
+                    useChatStore.getState().sessionCache[session.id] ?? (await loadSession(session.id))
+                  if (full) {
+                    downloadSessionMarkdown(full)
+                  }
+                })()
+              },
             },
             {
               key: 'delete',

@@ -12,9 +12,13 @@
 
 .emptyHeader {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr);
   align-items: center;
   gap: 0;
+}
+
+.menuButton {
+  justify-self: start;
 }
 
 .spacer {
@@ -23,7 +27,15 @@
 
 .rightSlot {
   display: flex;
+  align-items: center;
+  gap: 6px;
   justify-self: end;
+}
+
+.circleActive {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
 }
 
 .circleButton {

@@ -12,6 +12,7 @@
 		C0DE00010000000000000003 /* LocalSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000003 /* LocalSchemeHandler.swift */; };
 		C0DE00010000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000005 /* Assets.xcassets */; };
 		C0DE00010000000000000005 /* www in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000007 /* www */; };
+		C0DE00010000000000000006 /* SolaShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000008 /* SolaShortcuts.swift */; };
 		C0DE10010000000000000001 /* ChatDemoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE10020000000000000001 /* ChatDemoUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -23,6 +24,7 @@
 		C0DE00020000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C0DE00020000000000000006 /* ChatDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0DE00020000000000000007 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+		C0DE00020000000000000008 /* SolaShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolaShortcuts.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000001 /* ChatDemoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDemoUITests.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000002 /* ChatDemoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ChatDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -43,6 +45,7 @@
 				C0DE00020000000000000001 /* App.swift */,
 				C0DE00020000000000000002 /* WebView.swift */,
 				C0DE00020000000000000003 /* LocalSchemeHandler.swift */,
+				C0DE00020000000000000008 /* SolaShortcuts.swift */,
 				C0DE00020000000000000004 /* Info.plist */,
 				C0DE00020000000000000005 /* Assets.xcassets */,
 				C0DE00020000000000000007 /* www */,
@@ -161,6 +164,7 @@
 				C0DE00010000000000000001 /* App.swift in Sources */,
 				C0DE00010000000000000002 /* WebView.swift in Sources */,
 				C0DE00010000000000000003 /* LocalSchemeHandler.swift in Sources */,
+				C0DE00010000000000000006 /* SolaShortcuts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -225,7 +229,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -255,7 +259,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;

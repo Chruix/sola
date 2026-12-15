@@ -1,4 +1,5 @@
 declare const styles: {
+  readonly "host": string;
   readonly "wrapper": string;
   readonly "session": string;
   readonly "home": string;
@@ -43,5 +44,12 @@ declare const styles: {
   readonly "voiceMode": string;
   readonly "sendButton": string;
   readonly "disabled": string;
+  readonly "contextChips": string;
+  readonly "contextChip": string;
+  readonly "contextChipLabel": string;
+  readonly "contextChipClose": string;
+  readonly "compareModalList": string;
+  readonly "compareModalOption": string;
+  readonly "compareModalSub": string;
 };
 export = styles;

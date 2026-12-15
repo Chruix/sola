@@ -79,6 +79,9 @@ export type AssistantMessage = MessageBranch & {
   createdAt: number
   /** 未记录模型时为 null，续写使用当前默认模型。 */
   model: ChatModel | null
+  /** 发出该回复时使用的 API 配置 ID 与名称（用于跨配置重答与微标展示） */
+  apiConfigId?: string
+  apiName?: string
   /** 请求时是否开启深度思考 */
   thinking?: boolean
   /** 请求时是否声明 deepseek_web_search；关闭时仍声明 deepseek_read_url */
@@ -94,6 +97,11 @@ export type AssistantMessage = MessageBranch & {
   stopDetails?: StopDetails
   /** 最近一次请求的用量，续写后更新 */
   usage?: MessageUsage
+  /** 是否被收藏 */
+  bookmarked?: boolean
+  /** 双模型并排对比 ID 与选定标记 */
+  arenaPairId?: string
+  arenaResolved?: boolean
   error?: {
     /** upload：发送前补传附件失败，请求没有发出 */
     kind: ApiErrorKind | 'upload'
@@ -107,6 +115,11 @@ export type AssistantMessage = MessageBranch & {
 
 export type Message = UserMessage | AssistantMessage
 
+export type CompactedSummary = {
+  throughMessageId: string
+  text: string
+}
+
 export type Session = {
   id: string
   title: string
@@ -116,10 +129,18 @@ export type Session = {
   messages: Message[]
   /** undefined 表示线性消息列表；null 表示空会话。 */
   rootMessageId?: string | null
+  /** 置顶会话 */
+  pinned?: boolean
+  /** 临时无痕对话：仅存于内存，不写 IndexedDB */
+  ephemeral?: boolean
+  /** 会话级系统提示词预设 ID */
+  systemPromptPresetId?: string
+  /** 一键/预算浓缩的历史摘要 */
+  compactedSummary?: CompactedSummary
 }
 
 /** 会话列表元数据；消息只在打开会话时加载。 */
-export type SessionSummary = Pick<Session, 'id' | 'title' | 'createdAt' | 'updatedAt'>
+export type SessionSummary = Pick<Session, 'id' | 'title' | 'createdAt' | 'updatedAt' | 'pinned'>
 
 /** 显式提取字段，避免将完整会话的消息带进列表。 */
 export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
@@ -127,4 +148,5 @@ export const toSessionSummary = (session: SessionSummary): SessionSummary => ({
   title: session.title,
   createdAt: session.createdAt,
   updatedAt: session.updatedAt,
+  ...(session.pinned ? { pinned: true } : {}),
 })

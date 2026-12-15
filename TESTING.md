@@ -1,8 +1,20 @@
 # TESTING
 
-> 最近更新：2026-12-15（UI/UX 专项重构 · WebView 回归 · Pinky 物理真机测试）。详细记录见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`、`docs/qa/UI_REFACTOR_REPORT.md`、`docs/QA_REPORT.md`、`docs/DEVICE_MATRIX.md`、`docs/IOS_NATIVE.md`。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（Sola S1–S5 完成全量本地单元与多端 Web/WebKit E2E 验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
 
-## 2026-12-15 P10 系统提示词库与模型发现（当前工作区最终状态）
+## 2026-12-16 Sola S1–S5 全量本地验证
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript | `pnpm type` | 0 errors |
+| Lint | `pnpm lint` | 0 warnings / 0 errors（172 files） |
+| 单元测试 | `pnpm test` | **29/29 通过**（含 `s4Features.test.ts` 5 项、`s5Features.test.ts` 5 项） |
+| 构建与同步 | `pnpm build && pnpm ios:sync && pnpm android:sync` | 通过（主包生产编译 706 ms，双端 `www` 同步） |
+| Edge 功能 E2E | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/s5-features.spec.ts tests/e2e/s4-features.spec.ts tests/e2e/p10-prompt-model.spec.ts tests/e2e/interaction-regression.spec.ts tests/e2e/app.spec.ts` | **96/96 通过**（desktop-light / mobile-light / mobile-dark） |
+| Edge UI 审计 | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light` | **10/10 通过** |
+| WebKit E2E | `pnpm test:e2e:webkit` | **42/42 通过**（55.6s） |
+
+## 2026-12-15 P10 系统提示词库与模型发现（历史阶段快照）
 
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
