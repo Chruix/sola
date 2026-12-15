@@ -89,21 +89,27 @@ private struct LiquidGlassTopBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             ZStack {
-                TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
+                if !model.sidebarOpen {
+                    TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
+                        .transition(.opacity)
+                }
                 HStack(spacing: 10) {
                     GlassTopBarButton(
                         systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
                         label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
                     ) { model.toggleSidebar() }
                     Spacer(minLength: 0)
-                    GlassTopBarButton(
-                        systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                        label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                    ) { model.toggleAutoRead() }
-                    GlassTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                    if !model.sidebarOpen {
+                        GlassTopBarButton(
+                            systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                            label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
+                        ) { model.toggleAutoRead() }
+                        GlassTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                    }
                 }
             }
             .padding(.horizontal, 14)
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         }
     }
 }
@@ -141,20 +147,26 @@ private struct LegacyTopBar: View {
 
     var body: some View {
         ZStack {
-            TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
+            if !model.sidebarOpen {
+                TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
+                    .transition(.opacity)
+            }
             HStack(spacing: 8) {
                 LegacyTopBarButton(
                     systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
                     label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
                 ) { model.toggleSidebar() }
                 Spacer(minLength: 0)
-                LegacyTopBarButton(
-                    systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                ) { model.toggleAutoRead() }
-                LegacyTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                if !model.sidebarOpen {
+                    LegacyTopBarButton(
+                        systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                        label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
+                    ) { model.toggleAutoRead() }
+                    LegacyTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                }
             }
             .padding(.horizontal, 14)
+            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         }
     }
 }

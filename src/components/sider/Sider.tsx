@@ -196,7 +196,7 @@ export const MobileSider = () => {
   return (
     <>
       <div className={styles.drawerMask} onClick={closeMobileSider} />
-      <div className={styles.drawer}>
+      <div className={styles.drawer} data-mobile-drawer>
         <Sider mobile />
       </div>
     </>

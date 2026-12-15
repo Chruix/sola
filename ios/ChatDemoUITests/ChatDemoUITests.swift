@@ -43,7 +43,7 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 3), "关闭侧边栏后应恢复菜单按钮")
 
         // 原生新对话按钮触发 React newChat；欢迎语应重新可见
-        let welcome = app.staticTexts["欢迎回来，想从哪里开始？"].firstMatch
+        let welcome = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "欢迎回来", "Welcome back")).firstMatch
         app.buttons["开启新对话"].tap()
         XCTAssertTrue(welcome.waitForExistence(timeout: 5), "点击原生新对话后应回到欢迎页")
 

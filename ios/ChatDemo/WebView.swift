@@ -33,7 +33,7 @@ struct WebView: UIViewRepresentable {
         )
         contentController.add(context.coordinator, name: "appBridge")
         if ProcessInfo.processInfo.arguments.contains("--uitest-seed") {
-            let seed = "try{var c=[{id:'uitest',name:'DeepSeek',protocol:'deepseek',origin:'https://api.deepseek.com',apiKey:'sk-uitest',models:['deepseek-flash'],model:'deepseek-flash'}];localStorage.setItem('chat-demo:api-configs',JSON.stringify(c));localStorage.setItem('chat-demo:active-api-id','uitest')}catch(e){}"
+            let seed = "try{var c=[{id:'uitest',name:'DeepSeek',protocol:'deepseek',origin:'https://api.deepseek.com',apiKey:'sk-uitest',models:['deepseek-flash'],model:'deepseek-flash'}];localStorage.setItem('chat-demo:api-configs',JSON.stringify(c));localStorage.setItem('chat-demo:active-api-id','uitest');localStorage.setItem('chat-demo:locale','zh-CN')}catch(e){}"
             contentController.addUserScript(WKUserScript(source: seed, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         configuration.userContentController = contentController

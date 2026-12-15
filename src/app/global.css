@@ -116,3 +116,7 @@ body[data-chat-font-size='xlarge'] {
 html[data-native-shell='ios'] {
   --native-top-extra: 46px;
 }
+/* iOS 原生壳：抽屉下移，让原生关闭按钮/顶栏不遮挡抽屉搜索框。 */
+html[data-native-shell='ios'] [data-mobile-drawer] {
+  top: calc(18px + 46px);
+}

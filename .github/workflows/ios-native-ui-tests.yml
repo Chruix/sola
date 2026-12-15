@@ -39,6 +39,7 @@ jobs:
           xcrun simctl ui "$UDID" appearance light
       - name: Run XCUITest light
         run: |
+          set -o pipefail
           mkdir -p artifacts/ui-tests/light
           xcodebuild test -project ios/ChatDemo.xcodeproj -scheme ChatDemo \
             -destination "id=$SIMULATOR_UDID" -only-testing:ChatDemoUITests \
@@ -47,6 +48,7 @@ jobs:
             2>&1 | tee artifacts/ui-tests/light/xcodebuild.log
       - name: Switch to dark and rerun XCUITest
         run: |
+          set -o pipefail
           xcrun simctl ui "$SIMULATOR_UDID" appearance dark
           mkdir -p artifacts/ui-tests/dark
           xcodebuild test-without-building -project ios/ChatDemo.xcodeproj -scheme ChatDemo \
