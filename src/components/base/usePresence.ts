@@ -8,30 +8,29 @@ const prefersReducedMotion = () =>
  * `open` 变 false 后保留挂载 `exitMs` 毫秒并标记 `closing = true`，`prefers-reduced-motion` 下直接卸载。
  */
 export const usePresence = (open: boolean, exitMs = 160): { mounted: boolean; closing: boolean } => {
-  const [mounted, setMounted] = useState(open)
-  const [closing, setClosing] = useState(false)
+  const [stayingMounted, setStayingMounted] = useState(open)
+  const reduced = prefersReducedMotion() || exitMs <= 0
 
   useEffect(() => {
     if (open) {
-      setMounted(true)
-      setClosing(false)
+      setStayingMounted(true)
       return
     }
-    if (!mounted) {
+    if (!stayingMounted) {
       return
     }
-    if (prefersReducedMotion() || exitMs <= 0) {
-      setMounted(false)
-      setClosing(false)
+    if (reduced) {
+      setStayingMounted(false)
       return
     }
-    setClosing(true)
     const timer = window.setTimeout(() => {
-      setMounted(false)
-      setClosing(false)
+      setStayingMounted(false)
     }, exitMs)
     return () => window.clearTimeout(timer)
-  }, [open, mounted, exitMs])
+  }, [open, stayingMounted, exitMs, reduced])
+
+  const mounted = open || (!reduced && stayingMounted)
+  const closing = !open && mounted
 
   return { mounted, closing }
 }

@@ -3,6 +3,7 @@
   display: inline-block;
   flex-shrink: 0;
   border-radius: 50%;
+  clip-path: circle(50%);
   overflow: hidden;
   isolation: isolate;
   transition: transform var(--ui-duration-fast) var(--ui-ease);
@@ -12,5 +13,6 @@
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: 50%;
   filter: blur(0.6px);
 }

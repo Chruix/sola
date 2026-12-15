@@ -104,7 +104,7 @@ test('voice tab and CTA enter the real hold-to-talk mode and return cleanly', as
 })
 
 test('hidden native top bar releases its 46px safe-area reservation', async ({ page }) => {
-  await page.goto('/')
+  await openMobile(page)
   await page.evaluate(() => {
     document.documentElement.dataset.nativeShell = 'ios'
   })

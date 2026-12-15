@@ -2,6 +2,18 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（S3 · iOS 路线 B 原生壳升级、系统 ASR 桥、Face ID 锁与 WebKit/CI 修复）
+
+- **iOS 原生壳升级**：`ios/ChatDemo/App.swift` 接入 `DrawerGlyphIcon`、欢迎态「对话 / 语音」分段 Liquid Glass 胶囊、左缘拖动拉开抽屉手势与 `BiometricLockOverlay`（Face ID / 密码解锁 + 后台隐私模糊）；`ios/ChatDemo/WebView.swift` 接入原生触觉反馈 bridge、`biometricLock` 状态同步与 `NativeSpeechManager`（`SFSpeechRecognizer` + `AVAudioEngine` 系统原生语音识别）。`Info.plist` 补齐权限描述并更名 `Sola`（build 5）。
+- **Web 侧适配与回归修复**：新增 `src/services/voice/nativeSpeech.ts`，在 `VoiceServiceSettings.tsx` / `useVoiceInput.ts` 仅当系统原生 ASR 桥就绪时开放系统语音识别；`MobileSettingsSheet.tsx` 与 `PersonalSettings.tsx` 在 iOS 壳中展示「面容 ID / 密码锁定」开关；`usePresence.ts` 修复 `closing` 仅在 `useEffect` 更新造成的首帧 `aria-hidden` 竞态；`VoiceOrb.module.css` 补充 `clip-path: circle(50%)` 与 `.cloud { border-radius: 50% }` 修复 WebKit `filter: blur(0.6px)` 溢出微方角问题。
+- **实际验证（2026-12-16）**：
+  - `Chruix/chat-demo-ios` commit `2b09aec`：**Build iOS IPA** (`49616237779`) success、**iOS Native UI Tests** (`49616237925`) success、**iOS Simulator Matrix** (`49616237927`) success、**Build Android APK** (`49616237869`) success。
+  - 修复 `usePresence.ts`、`VoiceOrb.module.css` 与 `tests/e2e/interaction-regression.spec.ts:106` seed 后：
+    - `pnpm type` / `pnpm lint`（156 files, 0 errors/warnings）/ `pnpm test`（19/19）/ `pnpm build`（768ms）/ `pnpm ios:sync` / `pnpm android:sync` 全通过。
+    - `pnpm test:e2e:webkit`：**42/42 通过**（1.0m）。
+    - `PW_CHANNEL=msedge pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light`：**10/10 通过**（1.3m）。
+  - 待推送本轮修复至 `ios/main` 并复核 `Web E2E Tests` 与 `iOS Simulator Matrix` 最新截图后关闭 S3。
+
 ## 2026-12-16（S1–S2 · Sola 品牌焕新、去蓝化极简体系、动效闭环与包体瘦身）
 
 - **S1 品牌与双适配图标**：全端用户可见品牌由 `Chat Demo` 焕新为 **Sola**（保留 `chat-demo:*` 存储键、IndexedDB 名称与原生桥名，零数据迁移损耗）；生成无 Alpha 通道双外观图标：浅色「素白瓷影 v2」（`ios/ChatDemo/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`、`android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`、`src/assets/icon-light.png`）与深色「曜石晨光 v2」（`AppIcon-1024-Dark.png`、`src/assets/icon-dark.png`），同步更新 `AccentColor.colorset`、`Info.plist`、`project.pbxproj`、`strings.xml` 与 `rspack.config.ts`。

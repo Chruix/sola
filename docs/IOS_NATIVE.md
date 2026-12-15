@@ -60,3 +60,16 @@
 - 这说明当前 `App.swift` 与 `WebView.swift` 源码已通过 Xcode Release 编译；上一节“未编译”状态由本次 CI 结果更新为**已编译**。
 - 产物下载到 `build/ios-direct-port/ChatDemo.ipa`（2,753,507 字节，SHA256 `CC918D08...DDB0`）；Info.plist 为 Chat Demo / com.chruix.chatdemo / 0.1.5 / build 2 / iOS 16.0，包内 Web 资源包含新 UI 标记。
 - 仍未验证：当前包未安装到 iOS Simulator / 物理真机；原生顶栏仍为上一轮源码，不含空白态分段/圆形操作变体；未发布新 GitHub Release。
+
+## 2026-12-16（S3 · 路线 B 原生壳升级：DrawerGlyph / 空白态原生分段 / 边缘手势 / Face ID / 原生语音识别）
+
+- **原生壳升级**：
+  - `ios/ChatDemo/App.swift`：左侧菜单按钮改为 `DrawerGlyphIcon`（两道错位圆角横杠，打开侧栏切换 `xmark`）；欢迎态右侧操作区切换为 Liquid Glass 分段「对话 / 语音」胶囊（iOS < 26 `.ultraThinMaterial` 降级），对话态保留「自动朗读 + 新对话」胶囊；新增左缘 `DragGesture` 右滑拉开侧栏、右滑关闭；新增 `BiometricLockOverlay`（Face ID / Optic ID / 密码锁定，应用进入后台模糊遮罩并锁屏）。
+  - `ios/ChatDemo/WebView.swift`：新增 `haptic`、`biometricLock` bridge 与 `NativeSpeechManager`（`SFSpeechRecognizer` + `AVAudioEngine`），将系统语音转文字注入 `window.__chatDemoNativeSpeech`。
+  - `ios/ChatDemo/Info.plist` / `project.pbxproj`：应用显示名更名为 `Sola`，构建号升至 `build 5`，补齐 `NSFaceIDUsageDescription` 与 `NSSpeechRecognitionUsageDescription`。
+  - `src/services/voice/nativeSpeech.ts` + `src/services/nativeBridge.ts` + `VoiceServiceSettings.tsx` / `useVoiceInput.ts` / `PersonalSettings.tsx` / `MobileSettingsSheet.tsx`：对接原生长按语音、触觉反馈与 iOS 独占「面容 ID / 密码锁定」开关。
+- **CI 验证与本轮修复（2026-12-16）**：
+  - 推送 `Chruix/chat-demo-ios` `main` (`2b09aec`)：**Build iOS IPA** (`49616237779`) success、**iOS Native UI Tests** (`49616237925`) success、**iOS Simulator Matrix** (`49616237927`) success、**Build Android APK** (`49616237869`) success。
+  - 人工核查 iOS 26 模拟器真机截图（`iPhone 17 Pro` light/dark）发现 `VoiceOrb` `.cloud` `filter: blur(0.6px)` 在 WebKit 下溢出 `.orb` 圆角呈现微弱方角；已在 `VoiceOrb.module.css` 为 `.orb` 补 `clip-path: circle(50%)`、为 `.cloud` 补 `border-radius: 50%`。
+  - 修复 `Web E2E Tests` (`49616237898`) 唯一失败点：`usePresence.ts` 改为同步派生 `mounted` 与 `closing`，消除首帧竞态；修复 `tests/e2e/interaction-regression.spec.ts:106` 未 seed API 配置直接 `goto('/')` 触发首次引导弹层导致 `--native-top-extra` 为 `0px` 的用例竞态。
+  - 本机复测：`pnpm test:e2e:webkit` **42/42 通过**；`PW_CHANNEL=msedge pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light` **10/10 通过**。待本轮修复推送 `ios/main` 后复核全套 CI 绿灯及新 Simulator 截图。
