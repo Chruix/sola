@@ -224,8 +224,10 @@ final class Coordinator: NSObject,
         completionHandler: @escaping (URL?) -> Void
     ) {
         let name = suggestedFilename.isEmpty ? "download" : suggestedFilename
-        let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + "-" + name)
+        guard let destination = temporaryDownloadURL(filename: name) else {
+            completionHandler(nil)
+            return
+        }
         downloadDestination = destination
         completionHandler(destination)
     }
@@ -345,6 +347,7 @@ final class Coordinator: NSObject,
         case "theme":
             if let theme = body["theme"] as? String {
                 let style: UIUserInterfaceStyle = theme == "dark" ? .dark : .light
+                webView?.overrideUserInterfaceStyle = style
                 webView?.window?.overrideUserInterfaceStyle = style
             }
         case "download":
@@ -356,8 +359,9 @@ final class Coordinator: NSObject,
             let safeName = filename
                 .replacingOccurrences(of: "/", with: "-")
                 .replacingOccurrences(of: "\\", with: "-")
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString + "-" + (safeName.isEmpty ? "download" : safeName))
+            guard let destination = temporaryDownloadURL(filename: safeName) else {
+                return
+            }
             do {
                 try data.write(to: destination, options: .atomic)
                 presentShareSheet(for: [destination])
@@ -477,6 +481,20 @@ final class Coordinator: NSObject,
         let completion = openPanelCompletion
         openPanelCompletion = nil
         completion?(urls)
+    }
+
+    /// 每次导出使用独立临时目录，但保留原始文件名，避免系统分享面板显示 UUID 前缀。
+    private func temporaryDownloadURL(filename: String) -> URL? {
+        let trimmed = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty || trimmed == "." || trimmed == ".." ? "download" : trimmed
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return directory.appendingPathComponent(name)
+        } catch {
+            return nil
+        }
     }
 
     private func presentShareSheet(for urls: [URL]) {

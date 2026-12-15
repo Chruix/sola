@@ -2,15 +2,16 @@ import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
-  NewChatIcon,
-} from '../base/icons.js'
-import {
-  NativeIconic_checklist_outline_16,
   NativeIconic_ds_search_outline_16,
   NativeIconic_ellipsis_outline,
   NativeIconic_profile,
 } from '../base/officialNativeIcons.js'
-import { WebIconFG, WebIconee } from '../base/officialWebIcons.js'
+import {
+  IconCompose,
+  IconGear,
+  IconSearch,
+  IconX,
+} from '../base/referenceIcons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
 import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
@@ -68,20 +69,35 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         <div className={styles.topActions}>
           <IconButton
             size="m"
-            icon={<WebIconFG />}
+            icon={<IconSearch />}
             tooltip={t('searchConversations')}
             tooltipPlacement="bottom"
             onClick={openConversationSearch}
           />
-          <IconButton
-            size="m"
-            icon={<WebIconee />}
-            tooltip={t('collapseSiderbarButton')}
-            tooltipPlacement="bottom"
-            onClick={() => (mobile ? closeMobileSider() : setSiderCollapsed(true))}
-          />
+          {mobile ? null : (
+            <IconButton
+              size="m"
+              icon={<IconX />}
+              tooltip={t('collapseSiderbarButton')}
+              tooltipPlacement="bottom"
+              onClick={() => setSiderCollapsed(true)}
+            />
+          )}
         </div>
       </div>
+      <button
+        type="button"
+        className={styles.newChat}
+        onClick={() => {
+          newChat()
+          closeMobileSider()
+        }}
+      >
+        <span className={styles.newChatIcon}>
+          <IconCompose />
+        </span>
+        {t('newChat')}
+      </button>
       <button
         type="button"
         className={styles.searchBar}
@@ -93,30 +109,12 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         <NativeIconic_ds_search_outline_16 />
         <span>{t('searchConversations')}</span>
       </button>
-      <button
-        type="button"
-        className={styles.newChat}
-        onClick={() => {
-          newChat()
-          closeMobileSider()
-        }}
-      >
-        <span className={styles.newChatIcon}>
-          <NewChatIcon />
-        </span>
-        {t('newChat')}
-      </button>
       <div className={styles.listWrap}>
         <div className={styles.list}>
           {groups.map((group) => (
             <div key={group.key} className={styles.section}>
               <div className={styles.sectionHeader}>
                 <span>{group.label}</span>
-                {mobile ? (
-                  <span className={styles.sectionSort} aria-hidden="true">
-                    <NativeIconic_checklist_outline_16 />
-                  </span>
-                ) : null}
               </div>
               {group.sessions.map((session) => (
                 <SessionItem
@@ -131,23 +129,50 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         </div>
       </div>
       <div className={styles.bottom}>
-        <button
-          type="button"
-          className={styles.account}
-          aria-label={t('settings')}
-          onClick={() => {
-            closeMobileSider()
-            openSettings('general')
-          }}
-        >
-          <span className={styles.avatar}>
-            <NativeIconic_profile />
-          </span>
-          <span className={styles.accountName}>{t('localUser')}</span>
-          <span className={styles.accountMore}>
-            <NativeIconic_ellipsis_outline />
-          </span>
-        </button>
+        {mobile ? (
+          <>
+            <button
+              type="button"
+              className={styles.mobileNewChat}
+              onClick={() => {
+                newChat()
+                closeMobileSider()
+              }}
+            >
+              <IconCompose />
+              <span>{t('newChat')}</span>
+            </button>
+            <button
+              type="button"
+              className={styles.settingsButton}
+              aria-label={t('settings')}
+              onClick={() => {
+                closeMobileSider()
+                openSettings('general')
+              }}
+            >
+              <IconGear />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={styles.account}
+            aria-label={t('settings')}
+            onClick={() => {
+              closeMobileSider()
+              openSettings('general')
+            }}
+          >
+            <span className={styles.avatar}>
+              <NativeIconic_profile />
+            </span>
+            <span className={styles.accountName}>{t('localUser')}</span>
+            <span className={styles.accountMore}>
+              <NativeIconic_ellipsis_outline />
+            </span>
+          </button>
+        )}
       </div>
       {deleting ? (
         <Modal
@@ -190,18 +215,19 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   )
 }
 
-/** 移动端抽屉：浮在页面上方，点空白区域关闭。 */
+/** 移动端抽屉：位于主界面下层，打开时主界面右移并裁切 54px 圆角，点击主界面遮罩关闭。 */
 export const MobileSider = () => {
   const open = useMobileSider((state) => state.open)
-  if (!open) {
-    return null
-  }
   return (
-    <>
-      <div className={styles.drawerMask} onClick={closeMobileSider} />
-      <div className={styles.drawer} data-mobile-drawer>
-        <Sider mobile />
-      </div>
-    </>
+    <div
+      className={clsx(styles.drawer, !open && styles.drawerHidden)}
+      data-mobile-drawer
+      aria-hidden={!open}
+      ref={(node) => {
+        node?.toggleAttribute('inert', !open)
+      }}
+    >
+      <Sider mobile />
+    </div>
   )
 }

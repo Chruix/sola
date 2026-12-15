@@ -13,21 +13,44 @@ export const ModelParamsSettings = () => {
   const t = useTranslate()
   const p = useSettings((state) => state.modelParams)
   return (
-    <div className={styles.setting}>
-      <span className={styles.label}>{t('settingsModelParams')}</span>
-      <div className={styles.row}>
-        <span className={styles.hint}>{t('settingsModelTemperature')}</span>
-        <input className={styles.select} inputMode="decimal" value={p.temperature === null ? '' : String(p.temperature)} placeholder="0.7" onChange={(e) => setModelParams({ temperature: parse(e.target.value) })} />
+    <div className={styles.serviceSection}>
+      <span className={styles.groupLabel}>{t('settingsModelParams')}</span>
+      <div className={styles.serviceCard}>
+        <div className={styles.serviceRow}>
+          <span className={styles.serviceLabel}>{t('settingsModelTemperature')}</span>
+          <input
+            className={styles.compactInput}
+            inputMode="decimal"
+            aria-label={t('settingsModelTemperature')}
+            value={p.temperature === null ? '' : String(p.temperature)}
+            placeholder="0.7"
+            onChange={(event) => setModelParams({ temperature: parse(event.target.value) })}
+          />
+        </div>
+        <div className={styles.serviceRow}>
+          <span className={styles.serviceLabel}>{t('settingsModelMaxTokens')}</span>
+          <input
+            className={styles.compactInput}
+            inputMode="numeric"
+            aria-label={t('settingsModelMaxTokens')}
+            value={p.maxTokens === null ? '' : String(p.maxTokens)}
+            placeholder="8192"
+            onChange={(event) => setModelParams({ maxTokens: parse(event.target.value) })}
+          />
+        </div>
+        <div className={styles.serviceRow}>
+          <span className={styles.serviceLabel}>{t('settingsContextBudget')}</span>
+          <input
+            className={styles.compactInput}
+            inputMode="numeric"
+            aria-label={t('settingsContextBudget')}
+            value={p.contextBudgetTokens === null ? '' : String(p.contextBudgetTokens)}
+            placeholder="24000"
+            onChange={(event) => setModelParams({ contextBudgetTokens: parse(event.target.value) })}
+          />
+        </div>
+        <span className={styles.cardHint}>{t('settingsModelParamsHint')}</span>
       </div>
-      <div className={styles.row}>
-        <span className={styles.hint}>{t('settingsModelMaxTokens')}</span>
-        <input className={styles.select} inputMode="numeric" value={p.maxTokens === null ? '' : String(p.maxTokens)} placeholder="8192" onChange={(e) => setModelParams({ maxTokens: parse(e.target.value) })} />
-      </div>
-      <div className={styles.row}>
-        <span className={styles.hint}>{t('settingsContextBudget')}</span>
-        <input className={styles.select} inputMode="numeric" value={p.contextBudgetTokens === null ? '' : String(p.contextBudgetTokens)} placeholder="24000" onChange={(e) => setModelParams({ contextBudgetTokens: parse(e.target.value) })} />
-      </div>
-      <span className={styles.hint}>{t('settingsModelParamsHint')}</span>
     </div>
   )
 }

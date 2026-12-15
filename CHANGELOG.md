@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## Unreleased — chatgpt-ios-ui UI 直接移植（2026-12-15）
+
+### Added
+- 新增 `VoiceOrb`（翻译参考 `VoiceCloudField` 分形云场）、`ThinkingGauge`、`composerUiState` 与参考风格线性 SVG 图标；空白态欢迎页改为 96px VoiceOrb + 玻璃 CTA「开始语音」，复用真实按住说话语音输入。
+- 空白态顶栏改为 44px 圆形菜单 + 72×39 分段胶囊（真实「对话 / 语音」模式）+ 圆形自动朗读；会话态保留新对话 + 自动朗读操作胶囊。
+
+### Changed
+- 输入区/附件：会话空闲态 52px 玻璃胶囊（总水平内缩 34px），展开态 28px 表面/12px 内边距；主按钮按空闲语音/可发送上箭头/回复中停止切换；附件气泡改为 280px/48px 圆角、68px 行高、44px 圆形图标，含真实附件与能力开关。
+- 抽屉改为下层直角抽屉 + 主界面右移裁切 54px 圆角 + 8% 白色遮罩点击关闭；移动设置改为全屏页面，根页右上关闭/子页左返回，72px 头像、26px 卡片、52px 行高、52px 缩进分隔线及线性图标。
+- 消息等待指示改为单个 11px 圆点，助手操作区间距/底部留白对齐参考；Markdown/公式/代码/引用/流式渲染保留现有真实实现。
+- 文档：新增 `docs/qa/UI_DIRECT_PORT_PLAN.md`，更新 `DESIGN_SYSTEM.md`、`docs/ARCHITECTURE.md`、`THIRD_PARTY_NOTICES.md`、`ROADMAP.md`、`docs/PROGRESS.md`、`TESTING.md`、`docs/qa/UI_REFACTOR_REPORT.md`。
+
+### Verification
+- `pnpm type`、`pnpm lint`（0 warnings / 0 errors）、`pnpm test`（16/16）、`pnpm build` 全部通过。
+- `PW_CHANNEL=chrome pnpm test:e2e`：**84/84 通过**（约 4.0 分钟）。
+- `UI_CAPTURE_STAGE=direct-port-1` UI 审计 10/10 场景通过，最终证据整理为 `docs/qa/screenshots/ui-refactor/direct-port-final/`（70 张），已人工检查移动浅/深色核心页面与桌面页面。
+
+### Not verified
+- 本机无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏仍为上一轮未编译源码（不含空白态分段/圆形操作变体），当前 WebView 改动未装入新 IPA，不能表述为真机通过；E2E 仍使用本地 mock HTTP/SSE。
+
+## Unreleased — UI/UX 专项重构（2026-12-15）
+
+### Changed
+- 以 MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）为视觉参考重建 `DESIGN_SYSTEM.md`：钴蓝强调色 `#3863F2`、浅色纯白/深色纯黑画布、SF Pro / PingFang SC 系统字体栈、17/24 正文、17/25 Markdown、22px 用户气泡、28px 展开输入区、26px 设置卡片、52px 设置行高。
+- WebView 核心页面统一：空白态、移动顶栏、输入区、附件面板、侧栏、设置首页与子页、模型/API 配置、菜单、删除确认、Toast、Markdown/代码/公式；新增「设置 → 当前模型」跨壳模型入口。
+- 新增 `THIRD_PARTY_NOTICES.md` 记录参考项目与 MIT 许可；同步更新 `AGENTS.md`、`ROADMAP.md`、`docs/ARCHITECTURE.md`、`docs/PROGRESS.md`、`TESTING.md`、`docs/IOS_NATIVE.md` 与 `docs/qa/UI_REFACTOR_REPORT.md`。
+- `ios/ChatDemo/App.swift` 顶栏源码调整为左侧圆形玻璃菜单 + 右侧操作胶囊（iOS 26 `GlassEffectContainer` / `.glassEffect`，旧系统 `.ultraThinMaterial`）。**当前环境无 Xcode，未编译/未模拟器验证。**
+
+### Fixed
+- 深色首屏旧灰背景：`src/index.html` theme-boot 从 `rgb(21,21,23)` 改为纯黑 `rgb(0,0,0)`；完整 E2E 由 63/69 恢复为 69/69。
+- 移动输入区附件按钮位置与紧凑态文字 padding；语音设置选项组底部圆角丢失；设置头像青绿色；深色抽屉边界不可辨。
+- 移动端同一 API 下多模型无法切换：设置页新增当前模型子页，复用 `selectModel()`，桌面保留快捷模型按钮。
+- 物理真机（Pinky / iPhone 13）发现的原生壳顶部安全区、空闲态附件按钮不可点击、键盘遮挡附件面板、旧模型快照能力字段泄漏、设置滚动头部/键盘视口/滚动恢复、ASR system 占位选项、API 状态被 footer 遮挡、能力开关选中态透明等问题已修复；详见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`。
+- `WebView.swift` 补充 WKWebView 主题 override，并以独立临时目录保留导出原始文件名（两项 Swift 修复未编译、未真机验证）。
+- 使用帮助中英文“通用与外观”文案改为“应用”/“App”。
+
+### Verification
+- `pnpm type`、`pnpm lint`（0 warnings / 0 errors）、`pnpm test`（16/16）、`pnpm build` 全部通过。
+- `PW_CHANNEL=chrome pnpm test:e2e`：84/84 通过（约 4.5 分钟）。
+- `UI_CAPTURE_STAGE=after-12` UI 审计：10/10 场景通过，70 张最终截图；证据位于 `docs/qa/screenshots/ui-refactor/after-12/`，改造前位于 `before/`。
+- Pinky 物理真机：YukiPhone（iPhone 13，iOS 27.2.1）对已安装 0.1.5 完成探索性回归，33 张截图位于 `docs/qa/screenshots/real-device-2026-12-15/`；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测。
+
+### Not verified
+- 当前工作区无 Xcode / iOS Simulator / Android Emulator；当前 SwiftUI/`WebView.swift` 源码未编译，当前 Web 修复未装入新 IPA，不能表述为真机复测通过。此前 CI 成功记录不代表当前未提交源码。
+- 真机使用局域网 mock HTTP/SSE，无真实第三方 API Key；导出/导入实际保存/选择、附件实际选择上传、DeepSeek ASR 成功识别、强杀冷启动与 Android 真机/模拟器仍未验证。
+
 ## 0.1.5 — 2026-12-15
 
 ### Fixed

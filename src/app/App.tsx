@@ -24,9 +24,8 @@ import { onUploadNotice } from '../services/attachments.js'
 import { Button } from '../components/base/Button.js'
 import { stopReadAloud } from '../services/speech/readAloud.js'
 import { CollapsedSider } from '../components/sider/CollapsedSider.js'
-import { closeMobileSider } from '../components/sider/mobileSiderState.js'
+import { closeMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { MobileSider, Sider } from '../components/sider/Sider.js'
-import { useMobileSider } from '../components/sider/mobileSiderState.js'
 import { ConversationSearch } from '../components/sider/ConversationSearch.js'
 import styles from './App.module.css'
 
@@ -61,6 +60,7 @@ export const App = () => {
   const chatBackgroundImage = useSettings((state) => state.chatBackgroundImage)
   // 移动端侧边栏以独立抽屉管理开合状态
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
+  const mobileSiderOpen = useMobileSider((state) => state.open)
   const ready = useChatStore((state) => state.ready)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
@@ -78,8 +78,6 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
-  const mobileSiderOpen = useMobileSider((state) => state.open)
-
   usePreventPageScroll(isMobile)
 
   useEffect(() => {
@@ -115,7 +113,15 @@ export const App = () => {
         style={chatBackgroundStyle(chatBackground, chatBackgroundImage)}
       >
         {isMobile ? <MobileSider /> : siderCollapsed ? null : <Sider />}
-        <main className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainDrawerOpen)}>
+        <main className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainPushed)}>
+          {isMobile && mobileSiderOpen ? (
+            <button
+              type="button"
+              className={styles.drawerDismiss}
+              aria-label={t('close')}
+              onClick={closeMobileSider}
+            />
+          ) : null}
           {saveError ? (
             <div className={styles.saveError} role="alert">
               <span>{t('sessionSaveFailed')}</span>

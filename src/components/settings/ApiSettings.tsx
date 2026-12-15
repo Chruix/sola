@@ -22,6 +22,7 @@ import {
 import { Button } from '../base/Button.js'
 import { IconCheckOutline16, IconEditOutline16, IconTrashOutline16 } from '../base/icons.js'
 import { IconButton } from '../base/IconButton.js'
+import { IconPlus } from '../base/referenceIcons.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import styles from './Settings.module.css'
@@ -119,7 +120,14 @@ export const ApiSettings = () => {
           )
         })}
       </div>
-      <Button variant="outlined" size="m" onClick={() => setEditing('new')}>
+      <Button
+        block
+        variant="outlined"
+        size="m"
+        className={styles.apiAdd}
+        onClick={() => setEditing('new')}
+      >
+        <IconPlus />
         {t('apiConfigAdd')}
       </Button>
       {editing ? (
@@ -297,6 +305,20 @@ const ApiConfigEditor = ({
       className={styles.apiEditor}
       overlayClassName={styles.nestedOverlay}
       onClose={onClose}
+      notice={
+        status ? (
+          <div
+            className={clsx(
+              status.kind === 'success' && styles.apiTestSuccess,
+              status.kind === 'error' && styles.error
+            )}
+            role="status"
+            aria-live="polite"
+          >
+            {status.text}
+          </div>
+        ) : null
+      }
       footer={
         <>
           <Button variant="outlined" size="m" onClick={onClose}>
@@ -456,18 +478,6 @@ const ApiConfigEditor = ({
             </div>
           ) : null}
         </div>
-        {status ? (
-          <div
-            className={clsx(
-              styles.apiFieldHint,
-              status.kind === 'success' && styles.apiTestSuccess,
-              status.kind === 'error' && styles.error
-            )}
-            role="status"
-          >
-            {status.text}
-          </div>
-        ) : null}
       </div>
     </Modal>
   )

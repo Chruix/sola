@@ -86,8 +86,9 @@ ChatInput → sendMessage() → store.streamReply()
 
 ## 6. 测试
 
-- `pnpm test`：`src/services/api/__tests__/adapters.test.ts` 6 个 node:test 单测（不依赖浏览器）：协议 URL 规则、能力矩阵、OpenAI 消息转换、usage 映射、OpenAI 流事件、Anthropic 请求清洗。
-- 浏览器 E2E：用本地 `mock-openai-server.mjs`（build 临时文件，不入库）验证 OpenAI 协议配置 → 发送 → 思考块/正文/用量显示；见 `docs/PROGRESS.md` 记录。
+- `pnpm test`：`src/services/api/__tests__/adapters.test.ts` 16 个 node:test 单测（不依赖浏览器）：协议 URL 规则、能力矩阵、OpenAI/Anthropic/Gemini 流、图片内联、PDF/DOCX 本地解析、语音/搜索适配、语音配置归一与自动标题。
+- 浏览器 E2E：Playwright 3 个 project（`desktop-light`、`mobile-light`、`mobile-dark`）共 84 个用例；覆盖欢迎页、协议能力门控、流式回复、附件/本地文档、个性化、主题持久化、移动无横向溢出、v4-pro mock 回归与完整 UI 审计。
+- UI 审计：`tests/e2e/ui-audit.spec.ts` 在 390×844（dpr3）与 1280×800 下生成浅/深色核心页面、设置子页、当前模型、API 状态、富文本、键盘代理、侧栏、菜单/弹窗/Toast 截图；`UI_CAPTURE_STAGE` 控制证据目录。
 
 ## 7. API Key 的安全存储
 
@@ -109,3 +110,15 @@ ChatInput → sendMessage() → store.streamReply()
 ## 9. 文档体系
 
 见 AGENTS.md「文档地图」；路线 ROADMAP.md、需求 PRD.md、测试 TESTING.md、版本 CHANGELOG.md，证据 QA_REPORT.md / DEVICE_MATRIX.md / IOS_NATIVE.md。
+
+## 10. UI 设计系统与混合壳边界
+
+- **统一语义层**：`DESIGN_SYSTEM.md` 定义颜色、字体、间距、圆角、组件、动画与无障碍规则；WebView 在 `src/app/theme.css` 用 `--ui-*` 变量实现，并把旧 `--dsw-*` 变量映射到同一语义，避免上游样式继续产生第二套色板。
+- **参考来源与直接移植**：MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）是 iOS 26+ SwiftUI 库；当前项目为 React WebView + iOS 16+/Android/Web，故采用**组件级翻译移植**而不是链接 SwiftUI 包（原因与映射见 `docs/qa/UI_DIRECT_PORT_PLAN.md`）。已落地 `VoiceOrb`（翻译 `VoiceCloudField` 分形云场）、`ThinkingGauge`、参考式顶栏/欢迎页/输入区/附件气泡/抽屉推入/设置页面；强调色 `#3863F2`、浅色 `#FFFFFF`、深色 `#000000`。不复用其品牌、Logo、业务数据或未实现页面；许可见 `THIRD_PARTY_NOTICES.md`。
+- **直接移植的共享状态**：`src/components/chatInput/composerUiState.ts` 用 zustand 共享移动端 `voiceMode`，使欢迎页 CTA、空白态顶栏分段与输入区按住说话进入同一真实语音输入路径；`AttachmentSheet` 复用当前真实附件选择与能力矩阵开关，不增加假功能。
+- **原生/WebView 分工**：SwiftUI 负责窗口、主题、顶栏、系统玻璃、SF Symbols、触觉、文件选择与安全存储；WKWebView 负责聊天、Markdown、公式、代码、输入、附件、侧栏、设置与模型/API 配置。WebView 的半透明材质是跨平台降级，不宣称是 iOS 26 Liquid Glass。
+- **模型选择位置**：移动端统一放在「设置 → 当前模型」，由 WebView 设置页读取 `apiConfigs` 并调用 `selectModel()`；这样 iOS 原生壳、Android 与浏览器行为一致。桌面输入区保留快捷 `ModelSwitcher`。原生顶栏不重复实现模型菜单。
+- **渐进原生化**：先统一 WebView 视觉并保留现有桥，再评估设置导航和附件动作菜单迁移。任何 SwiftUI 迁移必须经过 macOS/Xcode 编译与模拟器交互验证，不以未经运行的代码作为完成证据。本轮 `App.swift` 顶栏源码已调整为左侧圆形菜单 + 右侧操作胶囊，但本机无 Xcode，状态为未验证。
+- **跨层安全区**：`--native-top-extra` 与 `--safe-top` 是原生顶栏到 WebView 的唯一布局契约；原生顶栏隐藏时由页面状态桥更新，不通过魔法选择器互相猜高度。
+- **视觉回归**：`tests/e2e/ui-audit.spec.ts` 在 iPhone 13 逻辑尺寸与桌面尺寸下生成深浅色核心页面截图；第一轮改造前证据在 `docs/qa/screenshots/ui-refactor/before/`、`after-12/`，直接移植最终证据在 `direct-port-final/`（70 张）。浏览器截图只验证 WebView，iOS 证据仍由模拟器工作流提供。
+- **当前验证边界**：直接移植后 WebView 已通过 84/84 Playwright 与静态回归；当前 SwiftUI 源码未在本机编译（原生顶栏仍为上一轮源码，不含空白态分段/圆形操作变体），iOS Simulator / Android Emulator 未验证当前改动，详见 `docs/PROGRESS.md` 与 `docs/IOS_NATIVE.md`。

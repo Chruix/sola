@@ -25,3 +25,8 @@ android/app/build/
 .dsh-meow/
 scripts/magpie-proxy.mjs
 start.cmd
+
+# UI 重构中间轮次截图：本地保留用于追溯，不提交（before / after-12 / direct-port-final 为正式证据）
+docs/qa/screenshots/ui-refactor/after-[1-9]/
+docs/qa/screenshots/ui-refactor/after-1[01]/
+docs/qa/screenshots/ui-refactor/current/

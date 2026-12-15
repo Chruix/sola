@@ -1,5 +1,7 @@
 # Chat Demo 工程质量审查与移动端测试报告（2026-12-15）
 
+> UI/UX 专项重构的 WebView 验收、问题修复记录与截图索引见 `docs/qa/UI_REFACTOR_REPORT.md`；2026-12-15 Pinky 物理真机测试见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`；本文保留工程质量审查与 v0.1.5 原生回归记录，历史 CI 结果不代表当前未提交源码。
+
 ## 1. 范围与结论
 
 对 0.1.4 多模型版本做质量审查、移动端兼容性验证和问题修复；不新增产品功能、不做大规模改版。
@@ -74,3 +76,52 @@
 - 修复：见 CHANGELOG 0.1.5、docs/IOS_NATIVE.md；新增 XCUITest 目标与 ios-native-ui-tests.yml（真实点击，非仅启动截图）。
 - 验证：Playwright 39/39（含 v4-pro mock SSE）；XCUITest #49456594740 light/dark 均通过；Build iOS IPA #49456594862 success；Web E2E #49456594789 success；截图 docs/qa/screenshots/ios26-uitest/。
 - 限制：模拟器验证仍非物理真机；真实 DeepSeek API 未测，只复现了服务端文案对应的请求形态；旧 iOS<26 未运行。
+
+## 8. 2026-12-15 Pinky 物理真机测试
+
+### 8.1 范围与结论
+
+- 设备：YukiPhone（iPhone 13，iOS 27.2.1，1170×2532，竖屏）；应用：已安装 Chat Demo 0.1.5。
+- 方法：Pinky 真机操作与屏幕/无障碍树观察；模型、搜索和错误场景使用局域网 mock HTTP/SSE，无真实第三方 API Key。
+- 结论：完成设置、模型/API、主题与国际化、原生顶栏/抽屉、流式聊天、富文本、错误重试、搜索注入、键盘/草稿、附件面板、会话管理、系统面板、后台/前台恢复等探索性回归。真机发现 13 项问题；当前工作区已修复 10 项 Web/WebView 问题与 1 项文案，2 项 Swift 修复未编译、未真机验证。
+- 证据：`docs/qa/screenshots/real-device-2026-12-15/`（33 张）；逐项根因、修复和边界见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`。
+
+### 8.2 真机确认的关键问题
+
+| 编号 | 问题 | 当前处理 | 验证状态 |
+| --- | --- | --- | --- |
+| RD-01 | 原生壳消息内容压状态栏/原生顶栏 | `SessionView` 原生壳补顶部安全区 | Web 回归通过；待新 IPA 真机复测 |
+| RD-02 | 空闲态附件“+”不可点击 | 恢复 `.compact .leading` 的指针事件 | Web 回归通过；待新 IPA 真机复测 |
+| RD-03 | 键盘遮挡附件面板 | portal 到 body + visual viewport 变量绑定 | Web 回归通过；待新 IPA 真机复测 |
+| RD-04 | 旧模型快照仍向 OpenAI mock 发送 `reasoning_effort` | 新增请求能力清洗并覆盖 create/continue/stream | mock 请求检查 + 单测通过；待新 IPA 真机复测 |
+| RD-05 | 设置滚动头部透明/裁切 | header 不透明背景与 z-index | Web 回归通过；待新 IPA 真机复测 |
+| RD-06 | 设置/API 编辑器键盘弹出后头部滚出视口 | overlay 绑定 visual viewport 高度与偏移 | Web 回归通过；待新 IPA 真机复测 |
+| RD-07 | ASR 暴露 system 占位并失败 | 移除 ASR system 选项，历史值归一为 deepseek，TTS 保留 system | 单测 + Web E2E 通过；待新 IPA 真机复测 |
+| RD-08 | API 状态被 footer 遮挡 | Modal 增加 footer 上方 notice 区域 | Web E2E viewport 断言通过；待新 IPA 真机复测 |
+| RD-09 | 能力开关选中态透明 | 使用 accent soft token | Web E2E 通过；待新 IPA 真机复测 |
+| RD-10 | 设置子页返回后根页滚动位置重置 | 记录并恢复 root scrollTop | Web E2E 通过；待新 IPA 真机复测 |
+| RD-11 | 深色主聊天键盘 accessory bar 为白色 | `WebView.swift` 增加 `webView?.overrideUserInterfaceStyle` | **仅源码修改；未编译、未真机验证** |
+| RD-12 | 导出分享面板文件名带 UUID 前缀 | `WebView.swift` 使用独立临时目录并保留原始文件名 | **仅源码修改；未编译、未真机验证** |
+| RD-13 | 使用帮助“通用与外观”文案不一致 | 中英文改为“应用”/“App” | 已修正；随新 IPA 复测 |
+
+### 8.3 当前验证与未覆盖
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm type` | 通过 |
+| `pnpm lint` | 0 warnings / 0 errors |
+| `pnpm test` | 16/16 通过 |
+| `pnpm build` | 通过 |
+| `PW_CHANNEL=chrome pnpm test:e2e` | 84/84 通过（约 4.5 分钟） |
+
+- 已安装的 0.1.5 真机包不包含当前工作区修复；上述 Web 修复不能标为“真机复测通过”。
+- 导出/导入只验证系统面板打开/取消，未完成实际保存/选择闭环；附件面板未验证实际相机/相册/文件上传；DeepSeek ASR 未做成功识别；未做强制冷启动；Android 未在本轮覆盖。
+- 测试后配置已恢复：DeepSeek API/`deepseek-v4-pro`、DeepSeek 原生搜索、DeepSeek ASR/TTS、跟随系统外观；临时 Mock Device 已删除；「真机测试会话」按用户要求保留。
+
+## 9. 2026-12-15 chatgpt-ios-ui UI 直接移植验收
+
+- 范围：克隆参考仓库（`dc6e6a52b14a67051f6534cc674cc32ddd9cb9d1`）后，把主聊天、欢迎页、悬浮顶栏/分段胶囊、输入区/附件气泡/思考仪表、抽屉推入与设置全屏分组组件级翻译到 React WebView；详细映射见 `docs/qa/UI_DIRECT_PORT_PLAN.md`。
+- 静态与单测：`pnpm type` 通过；`pnpm lint` 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过。
+- 浏览器 E2E：`PW_CHANNEL=chrome pnpm test:e2e` **84/84 通过**（约 4.0 分钟，desktop-light / mobile-light / mobile-dark）。
+- 视觉证据：`docs/qa/screenshots/ui-refactor/direct-port-final/` 70 张；已人工检查移动浅/深色空白态、附件气泡、设置、对话、抽屉、键盘代理与桌面页面。
+- 未验证：本机无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏仍为上一轮未编译源码且不含空白态变体；当前 WebView 改动未装入新 IPA；真实第三方 API 未测（E2E 为本地 mock HTTP/SSE）。

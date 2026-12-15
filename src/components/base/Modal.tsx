@@ -13,6 +13,7 @@ const openModals: object[] = []
 export const Modal = ({
   title,
   children,
+  notice,
   footer,
   closable = false,
   className,
@@ -22,6 +23,7 @@ export const Modal = ({
 }: {
   title: ReactNode
   children?: ReactNode
+  notice?: ReactNode
   footer?: ReactNode
   /** 标题栏右侧显示关闭按钮 */
   closable?: boolean
@@ -77,6 +79,7 @@ export const Modal = ({
           ) : null}
         </div>
         {children ? <div className={clsx(styles.main, mainClassName)}>{children}</div> : null}
+        {notice ? <div className={styles.notice}>{notice}</div> : null}
         {footer ? <div className={styles.footer}>{footer}</div> : null}
       </div>
     </div>,

@@ -1,7 +1,7 @@
 :root {
   --dsw-font-family:
-    system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
-    'Open Sans', 'Helvetica Neue', sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB',
+    'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
   font-variant-ligatures: no-contextual;
 }
 
@@ -250,4 +250,186 @@ body {
   --dsw-font-s-strong-14: 500 14px/22px var(--dsw-font-family);
 
   --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
+}
+
+/* Chat Demo design system. Palette, spacing, radii and type follow the MIT-licensed
+   chatgpt-ios-ui visual study (see THIRD_PARTY_NOTICES.md), with independent branding. */
+body {
+  --ui-bg-canvas: #ffffff;
+  --ui-bg-sidebar: #f7f7f7;
+  --ui-bg-settings: #f2f2f7;
+  --ui-bg-surface: #f2f2f2;
+  --ui-bg-card: #ffffff;
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-fill: #f2f2f2;
+  --ui-bg-fill-strong: #e8e8e8;
+  --ui-segment-bg: #e8e8e8;
+  --ui-segment-selected: #ffffff;
+  --ui-text-primary: #000000;
+  --ui-text-secondary: #8e8e93;
+  --ui-text-tertiary: #a1a1a6;
+  --ui-separator-soft: rgba(60, 60, 67, 0.08);
+  --ui-separator: rgba(60, 60, 67, 0.13);
+  --ui-separator-strong: rgba(60, 60, 67, 0.22);
+  --ui-accent: #3863f2;
+  --ui-accent-hover: #2d55dc;
+  --ui-accent-soft: rgba(56, 99, 242, 0.08);
+  --ui-accent-soft-strong: rgba(56, 99, 242, 0.14);
+  --ui-accent-border: rgba(56, 99, 242, 0.34);
+  --ui-danger: #ff3b30;
+  --ui-danger-hover: #d70015;
+  --ui-danger-soft: rgba(255, 59, 48, 0.1);
+  --ui-success: #248a3d;
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: rgba(56, 99, 242, 0.08);
+  --ui-user-bubble-text: var(--ui-accent);
+  --ui-glass-bg: rgba(255, 255, 255, 0.72);
+  --ui-glass-border: rgba(60, 60, 67, 0.12);
+  --ui-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --ui-scrim: rgba(0, 0, 0, 0.26);
+  --ui-hover: rgba(60, 60, 67, 0.06);
+  --ui-active: rgba(60, 60, 67, 0.1);
+  --ui-toast-bg: var(--ui-glass-bg);
+  --ui-toast-text: var(--ui-text-primary);
+  --ui-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --ui-shadow-menu: 0 0 0 0.5px rgba(0, 0, 0, 0.07), 0 16px 44px rgba(0, 0, 0, 0.15);
+
+  --ui-radius-s: 10px;
+  --ui-radius-m: 14px;
+  --ui-radius-l: 22px;
+  --ui-radius-xl: 28px;
+  --ui-radius-card: 26px;
+  --ui-radius-pill: 999px;
+
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-7: 28px;
+  --ui-space-8: 32px;
+  --ui-space-12: 48px;
+
+  --ui-font-display: 600 24px/30px var(--dsw-font-family);
+  --ui-font-title: 600 17px/22px var(--dsw-font-family);
+  --ui-font-headline: 600 17px/22px var(--dsw-font-family);
+  --ui-font-body: 400 17px/24px var(--dsw-font-family);
+  --ui-font-callout: 400 15px/20px var(--dsw-font-family);
+  --ui-font-subhead: 500 13px/18px var(--dsw-font-family);
+  --ui-font-caption: 400 12px/16px var(--dsw-font-family);
+
+  --ui-duration-fast: 150ms;
+  --ui-duration-standard: 220ms;
+  --ui-duration-slow: 320ms;
+  --ui-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --ui-control-min: 44px;
+  --ui-content-max: 768px;
+
+  --dsw-font-markdown-h1: 600 22px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 600 20px/26px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 600 18px/24px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 17px/24px var(--dsw-font-family);
+  --dsw-font-markdown-base: 400 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-table: 400 15px/22px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 600 15px/22px var(--dsw-font-family);
+  --dsw-font-markdown-small: 400 15px/22px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 15px/22px var(--dsw-font-family);
+  --dsw-font-markdown-code: 400 14px/22px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 400 13px/22px var(--ds-font-family-code);
+}
+
+body[data-ds-dark-theme] {
+  --ui-bg-canvas: #000000;
+  --ui-bg-sidebar: #0a0a0a;
+  --ui-bg-settings: #000000;
+  --ui-bg-surface: #1f1f1f;
+  --ui-bg-card: #1f1f1f;
+  --ui-bg-elevated: #2c2c2e;
+  --ui-bg-fill: #1f1f1f;
+  --ui-bg-fill-strong: #2c2c2e;
+  --ui-segment-bg: #2c2c2e;
+  --ui-segment-selected: #3a3a3c;
+  --ui-text-primary: #ffffff;
+  --ui-text-secondary: #98989d;
+  --ui-text-tertiary: #6e6e73;
+  --ui-separator-soft: rgba(255, 255, 255, 0.06);
+  --ui-separator: rgba(255, 255, 255, 0.1);
+  --ui-separator-strong: rgba(255, 255, 255, 0.18);
+  --ui-accent: #3863f2;
+  --ui-accent-hover: #5274ff;
+  --ui-accent-soft: rgba(56, 99, 242, 0.18);
+  --ui-accent-soft-strong: rgba(56, 99, 242, 0.28);
+  --ui-accent-border: rgba(86, 119, 255, 0.5);
+  --ui-danger: #ff453a;
+  --ui-danger-hover: #ff6961;
+  --ui-danger-soft: rgba(255, 69, 58, 0.16);
+  --ui-success: #30d158;
+  --ui-on-accent: #ffffff;
+  --ui-user-bubble: #04055f;
+  --ui-user-bubble-text: #ffffff;
+  --ui-glass-bg: rgba(36, 36, 38, 0.74);
+  --ui-glass-border: rgba(255, 255, 255, 0.1);
+  --ui-glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 10px 28px rgba(0, 0, 0, 0.22);
+  --ui-scrim: rgba(0, 0, 0, 0.52);
+  --ui-hover: rgba(255, 255, 255, 0.07);
+  --ui-active: rgba(255, 255, 255, 0.12);
+  --ui-toast-bg: var(--ui-glass-bg);
+  --ui-toast-text: #ffffff;
+  --ui-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --ui-shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.09), 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+
+/* Keep legacy --dsw-* consumers on the same semantic palette in both themes. */
+body,
+body[data-ds-dark-theme] {
+  --dsw-alias-bg-base: var(--ui-bg-canvas);
+  --dsw-alias-bg-layer-2: var(--ui-bg-card);
+  --dsw-alias-bg-layer-3: var(--ui-bg-elevated);
+  --dsw-alias-bg-skeleton: var(--ui-bg-fill);
+  --dsw-alias-border-inverted: transparent;
+  --dsw-alias-border-l1: var(--ui-separator-soft);
+  --dsw-alias-border-l2-darkmode-thin: var(--ui-separator-soft);
+  --dsw-alias-border-l2: var(--ui-separator);
+  --dsw-alias-border-l3: var(--ui-separator-strong);
+  --dsw-alias-brand-primary: var(--ui-accent);
+  --dsw-alias-brand-primary-invert: var(--ui-accent);
+  --dsw-alias-brand-text: var(--ui-accent);
+  --dsw-alias-button-contrast-fill: var(--ui-text-primary);
+  --dsw-alias-button-elevated-fill: var(--ui-bg-card);
+  --dsw-alias-button-ghost-active-border: var(--ui-accent-border);
+  --dsw-alias-button-ghost-active-fill: var(--ui-accent-soft);
+  --dsw-alias-button-ghost-active-hover: var(--ui-accent-soft-strong);
+  --dsw-alias-button-primary-fill: var(--ui-accent);
+  --dsw-alias-button-primary-hover: var(--ui-accent-hover);
+  --dsw-alias-interactive-bg-active: var(--ui-active);
+  --dsw-alias-interactive-bg-hover: var(--ui-hover);
+  --dsw-alias-interactive-bg-hover-accent: var(--ui-active);
+  --dsw-alias-interactive-bg-hover-danger: var(--ui-danger-soft);
+  --dsw-alias-label-caption: var(--ui-text-tertiary);
+  --dsw-alias-label-dimmed: var(--ui-bg-fill-strong);
+  --dsw-alias-label-primary-foreground: var(--ui-on-accent);
+  --dsw-alias-label-primary-inverted: var(--ui-on-accent);
+  --dsw-alias-label-primary: var(--ui-text-primary);
+  --dsw-alias-label-secondary: var(--ui-text-secondary);
+  --dsw-alias-label-tertiary: var(--ui-text-tertiary);
+  --dsw-alias-markdown-code-block-banner: var(--ui-bg-fill);
+  --dsw-alias-markdown-code-block: var(--ui-bg-fill);
+  --dsw-alias-markdown-inline-code: var(--ui-bg-fill);
+  --dsw-alias-markdown-placeholder: var(--ui-bg-fill);
+  --dsw-alias-markdown-tag: var(--ui-bg-fill);
+  --dsw-alias-state-error-primary: var(--ui-danger);
+  --dsw-alias-state-error-secondary: var(--ui-danger-hover);
+  --dsw-alias-toast-bg: var(--ui-toast-bg);
+  --dsw-alias-tooltip-bg: var(--ui-toast-bg);
+  --dsw-specific-bubble: var(--ui-user-bubble);
+  --dsw-specific-input-major: var(--ui-bg-surface);
+  --dsw-specific-login-input: var(--ui-bg-fill);
+  --dsw-specific-menu: var(--ui-bg-elevated);
+  --dsw-specific-selector: var(--ui-bg-fill);
+  --dsw-specific-sidebar-fill: var(--ui-bg-sidebar);
+  --dsw-specific-sidebar-nav-item-active-accent: var(--ui-accent-soft);
+  --dsw-specific-sidebar-nav-item-hover: var(--ui-hover);
+  --dsw-shadow-lv3: var(--ui-shadow-menu);
 }

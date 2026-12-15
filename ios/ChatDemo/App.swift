@@ -63,52 +63,34 @@ struct NativeTopBar: View {
     }
 }
 
-/// 顶栏标题：固定语义字号随 Dynamic Type 缩放，切换会话时交叉淡入，不因标题长短改变基线。
-private struct TopBarTitle: View {
-    let text: String
-    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 17
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: titleSize, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .truncationMode(.tail)
-            .contentTransition(.opacity)
-            .animation(.easeInOut(duration: 0.2), value: text)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 62)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 @available(iOS 26.0, *)
 private struct LiquidGlassTopBar: View {
     @ObservedObject var model: NativeBridgeModel
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
-            ZStack {
+            HStack(spacing: 10) {
+                GlassTopBarButton(
+                    systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
+                    label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
+                ) { model.toggleSidebar() }
+                Spacer(minLength: 0)
                 if !model.sidebarOpen {
-                    TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
-                        .transition(.opacity)
-                }
-                HStack(spacing: 10) {
-                    GlassTopBarButton(
-                        systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
-                        label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
-                    ) { model.toggleSidebar() }
-                    Spacer(minLength: 0)
-                    if !model.sidebarOpen {
-                        GlassTopBarButton(
+                    HStack(spacing: 0) {
+                        GlassTopBarIcon(
                             systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
                             label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
                         ) { model.toggleAutoRead() }
-                        GlassTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                        GlassTopBarIcon(systemName: "square.and.pencil", label: "开启新对话") {
+                            model.newChat()
+                        }
                     }
+                    .padding(.horizontal, 6)
+                    .frame(height: 44)
+                    .glassEffect(.regular.interactive(), in: Capsule())
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         }
     }
@@ -141,33 +123,61 @@ private struct GlassTopBarButton: View {
     }
 }
 
+@available(iOS 26.0, *)
+private struct GlassTopBarIcon: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: iconSize, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .symbolMorph()
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .accessibilityLabel(Text(label))
+    }
+}
+
 /// iOS 15–25 的降级：系统 Material 圆形按钮，不冒充 Liquid Glass。
 private struct LegacyTopBar: View {
     @ObservedObject var model: NativeBridgeModel
 
     var body: some View {
-        ZStack {
+        HStack(spacing: 10) {
+            LegacyTopBarButton(
+                systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
+                label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
+            ) { model.toggleSidebar() }
+            Spacer(minLength: 0)
             if !model.sidebarOpen {
-                TopBarTitle(text: model.title.isEmpty ? "Chat Demo" : model.title)
-                    .transition(.opacity)
-            }
-            HStack(spacing: 8) {
-                LegacyTopBarButton(
-                    systemName: model.sidebarOpen ? "xmark" : "line.3.horizontal",
-                    label: model.sidebarOpen ? "关闭边栏" : "打开边栏"
-                ) { model.toggleSidebar() }
-                Spacer(minLength: 0)
-                if !model.sidebarOpen {
-                    LegacyTopBarButton(
+                HStack(spacing: 0) {
+                    LegacyTopBarIcon(
                         systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
                         label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
                     ) { model.toggleAutoRead() }
-                    LegacyTopBarButton(systemName: "square.and.pencil", label: "开启新对话") { model.newChat() }
+                    LegacyTopBarIcon(systemName: "square.and.pencil", label: "开启新对话") {
+                        model.newChat()
+                    }
                 }
+                .padding(.horizontal, 6)
+                .frame(height: 44)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
             }
-            .padding(.horizontal, 14)
-            .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         }
+        .padding(.horizontal, 16)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
     }
 }
 
@@ -192,6 +202,31 @@ private struct LegacyTopBarButton: View {
                 .overlay(Circle().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
         }
         .buttonStyle(.plain)
+        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .accessibilityLabel(Text(label))
+    }
+}
+
+private struct LegacyTopBarIcon: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: iconSize, weight: .semibold))
+                .symbolRenderingMode(.hierarchical)
+                .symbolMorph()
+                .frame(width: 32, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
         .accessibilityLabel(Text(label))
     }

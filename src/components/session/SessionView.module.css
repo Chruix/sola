@@ -9,20 +9,20 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  height: 60px;
-  padding: 12px 18px 0;
+  height: 52px;
+  padding: 8px 16px 0;
   box-sizing: border-box;
   background: var(--dsw-alias-bg-base);
 }
 
 .title {
   max-width: 480px;
-  padding: 8px 12px;
+  padding: 6px 10px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font: var(--dsw-font-s-strong-14);
-  color: var(--dsw-alias-label-primary);
+  font: var(--ui-font-title);
+  color: var(--ui-text-primary);
 }
 
 .withCollapsedSider {
@@ -40,13 +40,8 @@
   width: calc(var(--message-list-max-width) - 64px);
   max-width: calc(100% - 32px);
   margin: auto auto 0;
-  background: linear-gradient(
-    to bottom,
-    transparent 0%,
-    transparent 30%,
-    var(--dsw-alias-bg-base) 30%,
-    var(--dsw-alias-bg-base) 100%
-  );
+  padding-bottom: 8px;
+  background: transparent;
 }
 
 .caveat {
@@ -60,6 +55,10 @@
 }
 
 @media not all and (min-width: 768px) {
+  :global(html[data-native-shell='ios']) .view {
+    padding-top: var(--safe-top);
+  }
+
   .inputContainer {
     position: relative;
     bottom: auto;
@@ -67,7 +66,7 @@
     width: calc(100% - 24px);
     max-width: none;
     margin: 0 auto;
-    padding-bottom: var(--safe-bottom);
+    padding-bottom: calc(6px + var(--safe-bottom));
     background: transparent;
   }
 }

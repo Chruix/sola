@@ -5,6 +5,8 @@ declare const styles: {
   readonly "navItem": string;
   readonly "navItemActive": string;
   readonly "content": string;
+  readonly "generalPanel": string;
+  readonly "dataPanel": string;
   readonly "cell": string;
   readonly "row": string;
   readonly "text": string;
@@ -35,6 +37,13 @@ declare const styles: {
   readonly "apiKeyMissing": string;
   readonly "apiMeta": string;
   readonly "apiActions": string;
+  readonly "apiAdd": string;
+  readonly "aboutPanel": string;
+  readonly "aboutBlock": string;
+  readonly "aboutHeading": string;
+  readonly "aboutText": string;
+  readonly "aboutMultiline": string;
+  readonly "aboutLink": string;
   readonly "apiEditor": string;
   readonly "nestedOverlay": string;
   readonly "apiForm": string;

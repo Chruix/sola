@@ -6,7 +6,7 @@ const { apiModelsUrl, getProtocolCapabilities, openAiApiBase, anthropicApiBase }
 const { mapOpenAIUsage, streamOpenAIMessage, toOpenAIMessages } = await import('../openai.js')
 const { streamAnthropicMessage, toAnthropicMessages } = await import('../anthropic.js')
 const { mapGeminiUsage, streamGeminiMessage, toGeminiContents } = await import('../gemini.js')
-const { getModelCapabilities } = await import('../modelCapabilities.js')
+const { getModelCapabilities, resolveRequestCapabilities } = await import('../modelCapabilities.js')
 import type { CreateMessageRequest, MessageStreamEvent } from '../types.js'
 
 const body = (overrides: Partial<CreateMessageRequest> = {}): CreateMessageRequest => ({
@@ -235,6 +235,20 @@ test('model capability inference: reasoning/vision model names enable UI capabil
   assert.equal(getModelCapabilities('deepseek', 'deepseek-v4-pro').autoTitle, false)
   assert.equal(getModelCapabilities('deepseek', 'deepseek-flash').search, true)
 })
+test('request capability gating drops unsupported thinking and allows custom search', () => {
+  assert.deepEqual(
+    resolveRequestCapabilities('openai', 'mock-gpt', { thinking: true, search: false }),
+    { thinking: false, search: false }
+  )
+  assert.deepEqual(
+    resolveRequestCapabilities('openai', 'mock-gpt', { thinking: false, search: true }, 'custom'),
+    { thinking: false, search: true }
+  )
+  assert.deepEqual(
+    resolveRequestCapabilities('openai', 'o3-mini', { thinking: true, search: false }),
+    { thinking: true, search: false }
+  )
+})
 test('inline base64 image blocks map to OpenAI image_url and Gemini inlineData', () => {
   const withImage = body({ messages: [{ role: 'user', content: [{ type: 'text', text: '看图' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }] })
   const openai = toOpenAIMessages(withImage)
@@ -284,6 +298,12 @@ test('voice service adapter: independent ASR/TTS provider selection via OpenAI-c
     settings.setVoiceService(settings.DEFAULT_VOICE_SERVICE)
     globalThis.fetch = original
   }
+})
+test('voice settings normalize legacy system ASR while keeping system TTS', async () => {
+  const settings = await import('../../settings.js')
+  const normalized = settings.normalizeVoiceService({ asr: 'system', tts: 'system' })
+  assert.equal(normalized.asr, 'deepseek')
+  assert.equal(normalized.tts, 'system')
 })
 test('search service adapter: custom endpoint query and result parsing', async () => {
   const settings = await import('../../settings.js')

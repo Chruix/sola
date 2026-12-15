@@ -7,7 +7,9 @@
 1. `docs/ARCHITECTURE.md` — 目录结构、数据流、统一模型适配层的设计。
 2. `docs/DEVELOPMENT.md` — 开发命令、测试方法、如何新增协议/供应商。
 3. `docs/PROGRESS.md` — 开发进度、已验证项、已知限制与待办。
-4. `ROADMAP.md` / `PRD.md` / `TESTING.md` / `CHANGELOG.md` — 路线、需求、测试与版本记录。
+4. `DESIGN_SYSTEM.md` — 语义颜色、文字层级、组件、动画、无障碍及原生/WebView 边界。
+5. `ROADMAP.md` / `PRD.md` / `TESTING.md` / `CHANGELOG.md` — 路线、需求、测试与版本记录。
+6. `THIRD_PARTY_NOTICES.md` — 参考项目的 MIT 许可、commit 与独立品牌边界。
 
 ## 不可违反的约定
 
@@ -51,6 +53,11 @@ pnpm ios:sync     # 把 dist 复制到 ios/ChatDemo/www（产物不入库）
 - 公共错误类型与请求封装在 `src/services/api/http.ts`：适配器不得导入 `client.ts`（避免 import/no-cycle，oxlint 会报错）。
 - 新协议实现要新增到 `API_PROTOCOL_CAPABILITIES`，并按能力在 `ChatInput.tsx` 等处隐藏不可用的控件。
 - 不要给非 DeepSeek 协议发送 `thinking / safety_check / tools / title` 等 DeepSeek 专属字段；由适配器自行清洗。
+- UI 改动必须使用 `DESIGN_SYSTEM.md` 的语义 token 与基础组件；不在页面内新增硬编码主题色、随意圆角或仿系统玻璃效果。
+- 视觉参考来自 MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）：强调色固定为 `#3863F2`，浅色画布纯白、深色画布纯黑，字体栈以系统 SF Pro / PingFang SC 为优先；不要退回旧 `#007AFF` 系统蓝或网页默认字体。
+- 移动端模型选择放在「设置 → 当前模型」，保证 iOS 原生壳、Android 与浏览器一致；不要在 WebView 顶栏和原生顶栏各自实现一套模型入口。
+- 原生层与 WebView 共享视觉规范，但系统玻璃、SF Symbols、触觉与系统材质只能由原生 API 实现。
+- 未在真实平台运行的视觉改动必须标明“未验证”，浏览器截图不能替代 iOS Simulator / Android Emulator 证据。
 
 ## 修改后必须做
 
@@ -77,7 +84,10 @@ pnpm type && pnpm lint && pnpm test && pnpm build
 - PRD.md — 定位/功能需求/范围/验收标准
 - ARCHITECTURE.md（docs/）— 实际架构与决策
 - DEVELOPMENT.md（docs/）— 环境/运行/构建/调试/部署
+- DESIGN_SYSTEM.md — 设计原则、语义 token、组件规范、渐进原生化边界与视觉验收矩阵
+- THIRD_PARTY_NOTICES.md — 第三方设计参考、MIT 许可文本与品牌独立性说明
 - PROGRESS.md（docs/）— 当前进度/待办/阻塞/已知问题
 - TESTING.md — 测试策略/设备适配矩阵/实际结果/复现
 - CHANGELOG.md — 版本变更/修复/兼容性
 - QA_REPORT.md、DEVICE_MATRIX.md、IOS_NATIVE.md（docs/）— 专项证据
+- docs/qa/UI_DIRECT_PORT_PLAN.md — chatgpt-ios-ui 直接移植的架构决策、组件映射、真实功能替代与验收结果

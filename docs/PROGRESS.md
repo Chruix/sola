@@ -2,6 +2,61 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-15（UI/UX 专项重构 · 阶段 1–4：落地与 WebView 验收）
+
+### 设计与参考落地
+
+- 重写 `DESIGN_SYSTEM.md`：以 MIT 许可的 `chatgpt-ios-ui`（commit `dc6e6a5`）为视觉参考，采用 `#3863F2` 钴蓝、浅色纯白/深色纯黑画布、SF Pro / PingFang SC 系统字体栈、17/24 正文与 17/25 Markdown、22px 用户气泡、28px 展开输入区、26px 设置卡片、52px 设置行高、44pt 触控与 32px 移动底部 Sheet 圆角。
+- 新增 `THIRD_PARTY_NOTICES.md`，记录参考项目、commit、MIT 全文与独立品牌边界；`AGENTS.md` 增加参考来源、固定强调色、移动模型入口与许可文档约束。
+- 明确分层：WebView 负责聊天、Markdown/公式/代码、输入、附件、侧栏、设置与模型/API 配置；SwiftUI 负责原生壳、顶栏、系统玻璃、SF Symbols、触觉与安全存储。WebView 半透明材质是跨平台降级，不冒充原生 Liquid Glass。
+
+### 页面与组件重构
+
+- 主题：`src/app/theme.css` 全面切换到新语义 token，保留 `--dsw-*` 映射；`src/app/global.css` 统一字体渲染、17px 基础字号与 768px 内容宽度。
+- 主聊天：用户气泡、助手正文、消息操作、Markdown 表格/代码块/KaTeX 公式、思考块与错误提示统一；移动输入区改为空闲玻璃胶囊 / 展开 28px 表面，附件按钮移到左下，语音与发送保持 32px 钴蓝圆按钮。
+- 顶栏与模型：WebView 顶栏改为左侧 44px 圆形玻璃菜单 + 右侧玻璃操作胶囊；移动端模型选择放到「设置 → 当前模型」，读取 `apiConfigs` 并复用 `selectModel()`，保证 iOS 原生壳/Android/浏览器一致；桌面保留输入区 `ModelSwitcher`。
+- 侧栏：抽屉宽 `min(310px, 100vw - 72px)`、右侧 40px 圆角，移除重复整行搜索入口，搜索/关闭为玻璃圆按钮，补深色 0.5px 右边界；会话菜单、删除确认与搜索页统一。
+- 设置：移动设置 Sheet 顶部 32px 圆角，分组 26px 卡片/52px 行/17px 文字，钴蓝选中；头像由青绿色改为钴蓝柔和底 + 钴蓝描边/图标；修复语音选项组底部圆角丢失；桌面设置/数据/关于卡片化。
+- API：列表卡片、使用中 badge、添加 API 行、统一 Select、编辑器字段、固定底部操作栏、获取模型 chips、连接成功/失败语义色；错误 Toast 改为 22px 多行卡片。
+- 原生源码：`ios/ChatDemo/App.swift` 顶栏调整为参考式左侧圆形玻璃菜单 + 右侧自动朗读/新对话胶囊；iOS 26 使用 `GlassEffectContainer` / `.glassEffect`，旧系统使用 `.ultraThinMaterial`。**本机无 Xcode，未编译、未运行，不计为已验证。**
+
+### 多轮视觉审查与修复
+
+- 完成 `after-1` 至 `after-12` 多轮截图检查，修复移动附件按钮位置、输入区紧凑态文字 padding、语音选项圆角、头像青绿色、深色抽屉边界、模型入口位置与深色首屏背景。
+- 深色首屏根因：`src/index.html` theme-boot 把深色 `body` 写成 `rgb(21,21,23)`；改为 `rgb(0,0,0)` 后，完整 E2E 从 63/69 恢复为 69/69。
+- 最终证据：`docs/qa/screenshots/ui-refactor/before/`（20 张）与 `docs/qa/screenshots/ui-refactor/after-12/`（70 张）；详细问题/修复记录见 `docs/qa/UI_REFACTOR_REPORT.md`。
+
+### 实际验证
+
+- `pnpm type`：通过。
+- `pnpm lint`：0 warnings / 0 errors。
+- `pnpm test`：14/14 通过。
+- `pnpm build`：rspack production 通过。
+- `PW_CHANNEL=chrome pnpm test:e2e`：69/69 通过（desktop-light / mobile-light / mobile-dark）。
+- `UI_CAPTURE_STAGE=after-12` + `ui-audit.spec.ts --project=desktop-light`：10/10 场景通过，生成 70 张截图并完成人工复查。
+
+### 未验证 / 遗留
+
+- 当前环境为 Windows，无 Xcode / iOS Simulator / Android Emulator；当前 `App.swift` 改动未编译，iOS/Android 原生与模拟器验收未完成。
+- 仓库此前 CI 成功记录属于之前版本，不能作为当前未提交源码的原生验证证据。
+- 无真实第三方 API Key，E2E 仅使用本地 mock HTTP/SSE；真实设备键盘动画、触感、Liquid Glass 性能与物理真机仍需后续验证。
+- D1 状态保持「进行中（WebView 核心已完成；原生待 macOS 验证）」，不把未运行平台标为完成。
+
+## 2026-12-15（UI/UX 专项重构 · 阶段 0：审查与设计系统）
+
+### 计划与范围
+
+- 目标：暂停新增业务功能，以移动端优先的统一设计系统重构空白态、聊天、顶栏、输入/附件、侧栏、设置、模型与 API 配置、菜单/弹窗/反馈；保持业务数据与请求路径不变。
+- 先审查再改样式：建立 `DESIGN_SYSTEM.md`、语义 token、原生/WebView 边界和视觉验收矩阵，再按页面实施与逐轮截图检查。
+- 原生化决策：保留聊天 WebView 与现有 SwiftUI 顶栏；设置导航、附件动作菜单列为后续候选。本机为 Windows，无 `xcrun` / Xcode，新增 SwiftUI 改动无法本地编译验证，因此本轮不把未经模拟器验证的原生迁移标为完成。
+
+### 已完成：改造前基线
+
+- 新增 `tests/e2e/ui-audit.spec.ts`，真实启动构建产物与 mock 服务，保存空白页、附件面板、侧栏、设置、API 设置、聊天、模型菜单和 API 编辑器；证据位于 `docs/qa/screenshots/ui-refactor/before/`（浅/深色共 20 张）。
+- 静态基线：`pnpm type`、`pnpm lint`、`pnpm test`（14/14）、`pnpm build` 均通过。
+- 审查发现：① 原生顶栏、Web 顶栏、设置分组和输入区分别使用不同圆角/描边/底色；② 移动设置大量硬编码 `#fff/#f7f7f7/#0f0f0f`，深色与系统语义脱节；③ 附件面板展示伪造示例缩略图，不符合真实状态原则；④ 输入区、侧栏抽屉与设置 Sheet 过度圆角且层级靠描边堆叠；⑤ API 配置依赖蓝色粗边框强调当前项；⑥ 缺少 reduced-motion 与统一 44pt 触控规范；⑦ 空白页只有一行问候，信息层级偏弱。
+- 验收标准：核心页面浅/深色截图人工检查通过；无横向溢出；键盘/安全区/触控尺寸不退化；业务 E2E 与视觉审查回归通过；文档同步并区分已验证与未验证平台。
+
 ## 2026-12-14（本轮继续）
 
 ### 已完成：统一模型适配层（OpenAI Compatible / Anthropic 原生）
@@ -112,3 +167,26 @@
 - P8 上下文/用量（2026-12-15）：modelParams.contextBudgetTokens（按 JSON 字符/4 估 token，从最早轮次截断，toRequestMessages 新参）；AssistantMessage 底部显示 message.usage ↑input/↓output；ModelParamsSettings 加 context budget 输入 + i18n。type/lint/test14/build 通过。
 - 下一阶段收尾（2026-12-15）：P4–P8 完成（含限制备注）；最终验证 pnpm type/lint、pnpm test 14/14、pnpm build、Playwright 36/36 全通过。
 - **2026-12-15 v0.1.5 用户反馈修复（iOS 原生顶栏 / 字体漂移 / 动画 / v4-pro 报错）**：用户真机截图显示仍是旧 HTML 顶栏且 deepseek-v4-pro 报 server-side tool calls 与 title generation unavailable。根因：① 最新 GitHub Release 仍是 v0.1.4-mobile.2 旧包，之前只上传 CI artifact 未发新 Release；② 原生顶栏仅在 nativeReady 后才显示，无过渡；③ 抽屉打开时原生标题压住搜索框；④ 从抽屉打开设置未关闭抽屉，关闭设置后顶栏未按预期恢复；⑤ store 对所有 DeepSeek 模型发送 tools/title。修复：本地提交 8472789/0d247ec/5e18281/ddbf219/75db2c3；App.swift 启动即显示原生顶栏、TopBarTitle 固定基线+Dynamic Type、symbolMorph/SF Symbol 替换动画、spring+轻触感、sidebarOpen 时隐藏标题/右侧按钮并下移抽屉；Sider 打开设置前 closeMobileSider；modelCapabilities 对 deepseek-v4-pro 关闭 native search/autoTitle，store 不发 tools/title 且对同类错误自动降级重试；自定义搜索 UI 任意模型可用。新增 XCUITest target/scheme/workflow（ios-native-ui-tests.yml），修复管道吞失败问题（set -o pipefail）。验证：本地 pnpm type/lint、pnpm test 14/14、pnpm build、Playwright 39/39；CI Build iOS IPA #49456594862 success、iOS Native UI Tests #49456594740 success（light 35.145s、dark 26.497s，真实点击原生按钮/自动朗读/菜单关闭/新对话/设置隐藏恢复）、Web E2E #49456594789 success、Android APK #49456594827 success、iOS Simulator Matrix #49456594737 success。新 IPA v0.1.5 build 2 已打包（2,756,348B，SHA256 AB98E3...9FD4）。证据截图 docs/qa/screenshots/ios26-uitest/。限制：无物理真机、无真实第三方 API key（v4-pro 仅 mock SSE 回归）、iOS<26 未运行验证；Liquid Glass 仅 iOS26+ 原生 API。
+
+## 2026-12-15 物理真机全面测试（Pinky / YukiPhone）
+
+- 设备与应用：YukiPhone（iPhone 13，iOS 27.2.1，1170×2532，竖屏），已安装 Chat Demo 0.1.5；本机 Windows 无 Xcode，未构建/重装当前工作区源码。
+- 测试方式：Pinky 真机操作与屏幕/无障碍树观察；模型、搜索与错误场景使用局域网 mock HTTP/SSE，无真实第三方 API Key。完整报告见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`，33 张截图归档于 `docs/qa/screenshots/real-device-2026-12-15/`。
+- 已实测：设置根页与子页、当前模型、API 校验/模板/获取模型/测试连接/保存激活、v4-pro/flash 能力门控、中英文与浅深色/跟随系统、个性化背景、原生顶栏菜单/抽屉/搜索/自动朗读/新对话、流式 reasoning/content/usage、Markdown/表格/代码/KaTeX、500 错误与重试、停止/版本切换/继续生成、自定义搜索与网页内容注入、输入键盘/草稿、附件面板、会话重命名/删除确认（取消）/导出分享面板/导入文件选择器（取消）、后台/前台恢复、系统 TTS 路径与系统 ASR 占位失败。
+- 真机发现 13 项问题：消息内容越过原生顶栏安全区；空闲附件按钮不可点击；键盘遮挡附件面板；OpenAI `mock-gpt` 仍发送 `reasoning_effort`；设置滚动头部透明/裁切；设置/API 编辑器键盘弹出后头部滚出视口；ASR 暴露 system 占位；API 状态被 footer 遮挡；能力开关选中态透明；设置子页返回滚动位置重置；深色键盘 accessory bar 为白色；导出分享文件名带 UUID 前缀；使用帮助“通用与外观”文案不一致。
+- 当前工作区修复：前 10 项 Web/WebView 问题已修复并在 Chrome/Playwright 回归；帮助文案已修正；`WebView.swift` 已补 `webView?.overrideUserInterfaceStyle` 和保留原始文件名的独立临时导出目录，但这两项 Swift 修改**未编译、未真机验证**。逐项根因与证据见真机报告。
+- 自动化验证（实际执行）：`pnpm type` 通过；`pnpm lint` 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过；`PW_CHANNEL=chrome pnpm test:e2e` 84/84（约 4.5 分钟）。
+- 真机测试后已恢复：当前配置切回 DeepSeek、模型 `deepseek-v4-pro`；删除临时 Mock Device；搜索恢复 DeepSeek 原生；ASR/TTS 恢复 DeepSeek；外观恢复跟随系统。按用户要求保留「真机测试会话」。
+- 待办/边界：需构建包含当前工作区改动的新 IPA，在真机复测 10 项 Web 修复与 2 项 Swift 修复；真实第三方 API、完整导出/导入与附件选择闭环、DeepSeek ASR 实际识别、强杀冷启动、Android 真机/模拟器仍未验证。未验证项不得标记为真机通过。
++
+## 2026-12-15 chatgpt-ios-ui UI 直接移植（D1.2）
+
+- 参考仓库已克隆到 `build/chatgpt-ios-ui`（提交 `dc6e6a52b14a67051f6534cc674cc32ddd9cb9d1`，`build/` 已忽略）；确认参考是 iOS 26+ SwiftUI `ChatGPTUI` 库，只含视图与展示状态。当前项目是 React 18 + TypeScript + CSS Modules WebView，覆盖 iOS 16+/Android/Web；因此采用**组件级翻译移植**而非直接链接 SwiftUI 包，完整原因与映射见 `docs/qa/UI_DIRECT_PORT_PLAN.md`。
+- 新增 `VoiceOrb`（逐函数翻译 `VoiceCloudField.swift` 的确定性分形云场，Canvas 110×110 渲染）、`ThinkingGauge`、`composerUiState`（欢迎页/顶栏分段/输入区共享真实 `voiceMode`）、参考风格线性 SVG 图标集。
+- 顶栏/欢迎页：空白态为 44px 圆形菜单 + 47px 高玻璃分段胶囊（72×39 项，真实「对话 / 语音」模式）+ 右侧圆形自动朗读；会话态为圆形菜单 + 新对话/自动朗读玻璃胶囊。空白态加入 96px VoiceOrb 主视觉与 44px 玻璃 CTA「开始语音」，标题保留真实欢迎语。
+- 输入区/附件：会话空闲态收缩为 52px 高玻璃胶囊（总水平内缩 34px）；展开态 28px 表面、12px 内边距、最小高 92px；移动端主按钮按空闲语音波形/可发送上箭头/回复中停止切换，保留独立麦克风按钮；附件气泡重写为 280px/48px 圆角、68px 行高、44px 圆形图标、底部对齐，含真实拍照/相册/文件及当前模型支持的深度思考/智能搜索开关。
+- 抽屉/设置：移动抽屉改为位于主界面下层、直角、宽 `min(310px, 100vw - 72px)`；打开时主界面右移同宽、裁切左侧 54px 圆角并覆盖 8% 白色点击关闭遮罩（关闭时延迟 380ms 隐藏）。设置改为全屏分组页面：根页右上关闭、子页左返回+居中标题；72px 头像、26px 卡片、52px 行高、52px 缩进分隔线、参考风格线性图标；子页卡片与选择行同步。
+- 测试维护：`ui-audit.spec.ts` 移动能力开关改断言 `aria-pressed`，关闭抽屉改点击主界面遮罩按钮（`关闭`）；业务回归与能力门控断言未放宽。
+- 实际验证（2026-12-15）：`pnpm type` 通过；`pnpm lint` 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过；`PW_CHANNEL=chrome pnpm test:e2e` **84/84 通过**（约 4.0 分钟）。
+- 视觉证据：`docs/qa/screenshots/ui-refactor/direct-port-final/` 共 70 张（移动浅/深色核心页与全部设置子页/API 状态/富文本/键盘代理/附件/抽屉/菜单；桌面浅/深色欢迎/设置/数据/关于/模型菜单/API 编辑器/富文本），已人工检查空白态、附件气泡、设置、聊天、侧栏、键盘代理及深色对应页面。
+- 未验证边界：本机 Windows 无 Xcode / iOS Simulator / Android Emulator；`ios/ChatDemo/App.swift` 原生顶栏仍为上一轮未编译源码，未包含空白态分段/圆形操作变体；当前 WebView 改动未装入新 IPA，不能表述为真机通过。真实第三方 API 仍未验证（E2E 使用本地 mock HTTP/SSE）。

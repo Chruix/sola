@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/')
     await expect(page.locator('body')).toContainText('欢迎回来')
     const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-    expect(bg).toBe(theme === 'dark' ? 'rgb(21, 21, 23)' : 'rgb(255, 255, 255)')
+    expect(bg).toBe(theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
     await page.screenshot({ path: resolve(OUT, 'welcome-' + theme + '-' + test.info().project.name + '.png') })
   })
 }

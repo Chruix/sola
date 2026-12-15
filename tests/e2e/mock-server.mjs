@@ -42,11 +42,36 @@ http.createServer((req, res) => {
       const body = last.body ?? {}
       const lastUser = [...(body.messages ?? [])].reverse().find(m => m.role === 'user')
       const text = typeof lastUser?.content === 'string' ? lastUser.content : ''
-      if (text.includes('__error__')) { json(res, 500, { error: { message: 'mock upstream failure' } }); return }
+      if (text.includes('__error__') || text.includes('服务异常')) { json(res, 500, { error: { message: 'mock upstream failure' } }); return }
       res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
       const chunk = o => res.write('data: ' + JSON.stringify(o) + '\n\n')
       chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: { role: 'assistant', reasoning_content: '我先想一想。' } }] })
-      chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: { content: '这是 OpenAI 兼容模拟回答：' + text } }] })
+      const rich = [
+        '## 移动端检查清单',
+        '',
+        '保持层级清晰、触控准确，并验证深浅色模式。',
+        '',
+        '1. **导航与标题**：长标题保持单行截断。',
+        '2. **输入与键盘**：底部操作始终留在安全区内。',
+        '3. **内容渲染**：表格、代码和公式不产生横向溢出。',
+        '',
+        '| 模块 | 状态 | 重点 |',
+        '| --- | --- | --- |',
+        '| 导航 | 通过 | 44pt 命中区 |',
+        '| 消息 | 通过 | 代码与公式 |',
+        '',
+        '```ts',
+        "const bottom = 'env(safe-area-inset-bottom)'",
+        '```',
+        '',
+        '行内公式 $E = mc^2$。',
+        '',
+        '$$',
+        '\\int_0^1 x^2 \\, dx = \\frac{1}{3}',
+        '$$',
+      ].join('\n')
+      const content = text.includes('__rich__') || text.includes('表格、代码和公式') ? rich : '这是 OpenAI 兼容模拟回答：' + text
+      chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: { content } }] })
       chunk({ id: 'chatcmpl-e2e', model: 'mock-gpt', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 11, completion_tokens: 7 } })
       res.write('data: [DONE]\n\n'); res.end()
     }); return

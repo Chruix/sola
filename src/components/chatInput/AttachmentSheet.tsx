@@ -1,26 +1,64 @@
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
+import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import {
-  NativeIconic_camera_outline_20,
-  NativeIconic_paperclip_outline_20,
-  NativeIconic_photo_outline_20,
-} from '../base/officialNativeIcons.js'
+  IconCamera,
+  IconCheck,
+  IconGlobe,
+  IconPaperclip,
+  IconPhoto,
+} from '../base/referenceIcons.js'
 import styles from './AttachmentSheet.module.css'
 
 export type AttachmentPick = 'camera' | 'photos' | 'files'
 
-/**
- * 原生 App 同款附件面板：从输入框下方展开，把输入框整体抬高 270pt。
- * 上半部分是相册最近照片（这里保留可预览的示例缩略图），下方是拍照 / 相册 / 文件。
- */
+type OptionProps = {
+  icon: ReactNode
+  label: string
+  selected?: boolean
+  check?: boolean
+  onClick: () => void
+}
+
+const Option = ({ icon, label, selected = false, check = false, onClick }: OptionProps) => (
+  <button
+    type="button"
+    className={styles.option}
+    data-selected={selected ? 'true' : undefined}
+    onClick={onClick}
+  >
+    <span className={styles.optionIcon}>{icon}</span>
+    <span className={styles.optionLabel}>{label}</span>
+    {check ? (
+      <span className={styles.optionCheck} aria-hidden="true">
+        <IconCheck />
+      </span>
+    ) : null}
+  </button>
+)
+
+/** 参考 ChatGPTView.attachmentPopover：280px/48px 圆角底部气泡，68px 行高、44px 圆形图标；只呈现当前真实可执行动作。 */
 export const AttachmentSheet = ({
   open,
   onClose,
   onPick,
+  showThinking = false,
+  thinking = false,
+  onToggleThinking,
+  showSearch = false,
+  search = false,
+  onToggleSearch,
 }: {
   open: boolean
   onClose: () => void
   onPick: (kind: AttachmentPick) => void
+  showThinking?: boolean
+  thinking?: boolean
+  onToggleThinking?: () => void
+  showSearch?: boolean
+  search?: boolean
+  onToggleSearch?: () => void
 }) => {
   const t = useTranslate()
 
@@ -41,31 +79,35 @@ export const AttachmentSheet = ({
     return null
   }
 
-  return (
+  return createPortal(
     <div className={styles.root} role="dialog" aria-label={t('uploadFile')}>
+      <button type="button" className={styles.backdrop} aria-label={t('close')} onClick={onClose} />
       <div className={styles.sheet}>
-        <div className={styles.thumbs} aria-hidden="true">
-          {[0, 1, 2, 3, 4].map((index) => (
-            <div key={index} className={styles.thumb} data-tone={index}>
-              <span className={styles.thumbPick} />
-            </div>
-          ))}
-        </div>
         <div className={styles.options}>
-          <button type="button" className={styles.option} onClick={() => onPick('camera')}>
-            <NativeIconic_camera_outline_20 className={styles.optionIcon} />
-            <span>{t('attachmentTakePhoto')}</span>
-          </button>
-          <button type="button" className={styles.option} onClick={() => onPick('photos')}>
-            <NativeIconic_photo_outline_20 className={styles.optionIcon} />
-            <span>{t('attachmentChoosePhoto')}</span>
-          </button>
-          <button type="button" className={styles.option} onClick={() => onPick('files')}>
-            <NativeIconic_paperclip_outline_20 className={styles.optionIcon} />
-            <span>{t('attachmentChooseFile')}</span>
-          </button>
+          <Option icon={<IconCamera />} label={t('attachmentTakePhoto')} onClick={() => onPick('camera')} />
+          <Option icon={<IconPhoto />} label={t('attachmentChoosePhoto')} onClick={() => onPick('photos')} />
+          <Option icon={<IconPaperclip />} label={t('attachmentChooseFile')} onClick={() => onPick('files')} />
+          {showThinking && onToggleThinking ? (
+            <Option
+              icon={<ThinkingGauge />}
+              label={t('thinkingSwitch')}
+              selected={thinking}
+              check
+              onClick={onToggleThinking}
+            />
+          ) : null}
+          {showSearch && onToggleSearch ? (
+            <Option
+              icon={<IconGlobe />}
+              label={t('search')}
+              selected={search}
+              check
+              onClick={onToggleSearch}
+            />
+          ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

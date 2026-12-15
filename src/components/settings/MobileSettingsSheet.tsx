@@ -1,58 +1,71 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { clearHistory, exportHistory, importHistory } from '../../services/chat/backup.js'
 import {
+  selectModel,
+  setFontSize,
   setLocale,
   setThemePreference,
   setTtsVoice,
   useSettings,
+  type FontSizePreference,
   type ThemePreference,
 } from '../../services/settings.js'
 import {
-  NativeIconic_check_outline_20,
-  NativeIconic_chevron_expand_vertical_outline_20,
-  NativeIconic_chevron_left_outline_20,
-  NativeIconic_chevron_right_outline_20_small,
-  NativeIconic_close_outline_24,
-  NativeIconic_data_regular,
-  NativeIconic_globe_language_regular,
-  NativeIconic_help_outline,
-  NativeIconic_info_outline,
-  NativeIconic_list_pen_regular,
-  NativeIconic_play_media_outline_20,
-  NativeIconic_size_regular,
-  NativeIconic_sun_regular,
-  NativeIconic_user_regular,
-  NativeIconic_wand,
-} from '../base/officialNativeIcons.js'
+  IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUpDown,
+  IconDatabase,
+  IconDoc,
+  IconGlobe,
+  IconHelp,
+  IconInfo,
+  IconLock,
+  IconPerson,
+  IconSearch,
+  IconSliders,
+  IconSparkle,
+  IconSpeaker,
+  IconSun,
+  IconType,
+  IconX,
+} from '../base/referenceIcons.js'
 import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
-import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
+import { PersonalizationSettings } from './PersonalSettings.js'
 import { VoiceServiceSettings } from './VoiceServiceSettings.js'
 import { SearchServiceSettings } from './SearchServiceSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
-type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help' | 'search'
+type Page = 'root' | 'model' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help' | 'search'
 
-// 所有图标均取自官方 App（DeepSeek 2.10.1）的矢量资源，按原尺寸绘制。
+const FONT_OPTIONS: { value: FontSizePreference; label: 'settingsFontStandard' | 'settingsFontLarge' | 'settingsFontXLarge' }[] = [
+  { value: 'standard', label: 'settingsFontStandard' },
+  { value: 'large', label: 'settingsFontLarge' },
+  { value: 'xlarge', label: 'settingsFontXLarge' },
+]
+
+// 图标统一使用参考仓库 SF Symbols 风格的线性 SVG，保持 20–23px 视觉尺寸与 1.8 线宽。
 const Chevron = ({ expand = false }: { expand?: boolean }) =>
   expand ? (
-    <NativeIconic_chevron_expand_vertical_outline_20 className={styles.chevron} />
+    <IconChevronUpDown className={styles.chevron} />
   ) : (
-    <NativeIconic_chevron_right_outline_20_small className={styles.chevron} />
+    <IconChevronRight className={styles.chevron} />
   )
 
-const Back = () => <NativeIconic_chevron_left_outline_20 />
-const PersonIcon = () => <NativeIconic_user_regular />
-const GlobeIcon = () => <NativeIconic_globe_language_regular />
-const SunIcon = () => <NativeIconic_sun_regular />
-const FontIcon = () => <NativeIconic_size_regular />
-const SparkleIcon = () => <NativeIconic_wand />
-const SpeakerIcon = () => <NativeIconic_play_media_outline_20 />
-const InfoIcon = () => <NativeIconic_info_outline />
-const TermsIcon = () => <NativeIconic_list_pen_regular />
-const HelpIcon = () => <NativeIconic_help_outline />
+const Back = () => <IconChevronLeft />
+const PersonIcon = () => <IconPerson />
+const GlobeIcon = () => <IconGlobe />
+const SunIcon = () => <IconSun />
+const FontIcon = () => <IconType />
+const SparkleIcon = () => <IconSparkle />
+const SearchIcon = () => <IconSearch />
+const SpeakerIcon = () => <IconSpeaker />
+const InfoIcon = () => <IconInfo />
+const TermsIcon = () => <IconDoc />
+const HelpIcon = () => <IconHelp />
 
 const Row = ({
   icon,
@@ -84,13 +97,33 @@ export const MobileSettingsSheet = () => {
   const themePreference = useSettings((state) => state.themePreference)
   const locale = useSettings((state) => state.locale)
   const ttsVoice = useSettings((state) => state.ttsVoice)
+  const fontSize = useSettings((state) => state.fontSize)
+  const apiConfigs = useSettings((state) => state.apiConfigs)
+  const activeApiId = useSettings((state) => state.activeApiId)
+  const activeConfig = apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
   const [importing, setImporting] = useState(false)
   const [deleteConfirming, setDeleteConfirming] = useState(false)
   const importInput = useRef<HTMLInputElement>(null)
+  const rootScrollRef = useRef<HTMLDivElement>(null)
+  const rootScrollTop = useRef(0)
 
   const back = () => setPage('root')
+  const openPage = (next: Page) => {
+    if (page === 'root') {
+      rootScrollTop.current = rootScrollRef.current?.scrollTop ?? rootScrollTop.current
+    }
+    setPage(next)
+  }
+
+  useLayoutEffect(() => {
+    if (page === 'root' && rootScrollRef.current) {
+      rootScrollRef.current.scrollTop = rootScrollTop.current
+    }
+  }, [page])
   const title = (() => {
     switch (page) {
+      case 'model':
+        return t('modelSwitch')
       case 'api':
         return t('settingDialogAsideApiOptionLabel')
       case 'data':
@@ -156,41 +189,72 @@ export const MobileSettingsSheet = () => {
               <Back />
             </button>
           )}
-          <div className={styles.title}>{title}</div>
-          <button type="button" className={styles.close} aria-label={t('close')} onClick={closeSettings}>
-            <NativeIconic_close_outline_24 />
-          </button>
+          <div className={styles.title}>{page === 'root' ? '' : title}</div>
+          {page === 'root' ? (
+            <button type="button" className={styles.close} aria-label={t('close')} onClick={closeSettings}>
+              <IconX />
+            </button>
+          ) : (
+            <span className={styles.headerSide} />
+          )}
         </div>
 
         {page === 'root' ? (
-          <div className={styles.content}>
+          <div ref={rootScrollRef} className={styles.content}>
+            <div className={styles.profile}>
+              <div className={styles.profileAvatar}>
+                <PersonIcon />
+              </div>
+              <div className={styles.profileName}>{t('localUser')}</div>
+              <div className={styles.profileMeta}>{t('settingsLocalOnly')}</div>
+            </div>
             <div className={styles.groupLabel}>{t('settingsAccountGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<PersonIcon />} label={t('settingsAccountManage')} onClick={() => setPage('api')} />
-              <Row icon={<NativeIconic_data_regular />} label={t('settingsDataManage')} onClick={() => setPage('data')} />
+              <Row icon={<IconSliders />} label={t('settingsCurrentModel')} value={activeConfig.model} onClick={() => openPage('model')} />
+              <Row icon={<PersonIcon />} label={t('settingsAccountManage')} onClick={() => openPage('api')} />
+              <Row icon={<SearchIcon />} label={t('settingsSearchService')} onClick={() => openPage('search')} />
+              <Row icon={<IconDatabase />} label={t('settingsDataManage')} onClick={() => openPage('data')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsAppGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<GlobeIcon />} label={t('settingsLocalePreference')} value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')} onClick={() => setPage('language')} />
-              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => setPage('appearance')} expand />
-              <Row icon={<FontIcon />} label={t('settingsFontSize')} onClick={() => setPage('font')} />
-              <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} onClick={() => setPage('personal')} />
+              <Row icon={<GlobeIcon />} label={t('settingsLocalePreference')} value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')} onClick={() => openPage('language')} />
+              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => openPage('appearance')} expand />
+              <Row icon={<FontIcon />} label={t('settingsFontSize')} onClick={() => openPage('font')} />
+              <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} onClick={() => openPage('personal')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsVoiceGroup')}</div>
             <div className={styles.group}>
-              <Row icon={<SpeakerIcon />} label={t('settingsTtsVoice')} onClick={() => setPage('voice')} />
+              <Row icon={<SpeakerIcon />} label={t('settingsTtsVoice')} onClick={() => openPage('voice')} />
             </div>
             <div className={styles.groupLabel}>{t('settingsAboutGroup')}</div>
             <div className={styles.group}>
               <Row icon={<InfoIcon />} label={t('settingsCheckUpdate')} value={document.querySelector('meta[name="application-version"]')?.getAttribute('content') ?? '0.1.4'} onClick={() => window.open('https://github.com/Chruix/chat-demo-ios/releases', '_blank', 'noopener')} />
-              <Row icon={<TermsIcon />} label={t('settingsTerms')} onClick={() => setPage('terms')} />
-              <Row icon={<TermsIcon />} label={t('settingsPrivacy')} onClick={() => setPage('privacy')} />
-              <Row icon={<HelpIcon />} label={t('settingsHelpFeedback')} onClick={() => setPage('help')} />
+              <Row icon={<TermsIcon />} label={t('settingsTerms')} onClick={() => openPage('terms')} />
+              <Row icon={<IconLock />} label={t('settingsPrivacy')} onClick={() => openPage('privacy')} />
+              <Row icon={<HelpIcon />} label={t('settingsHelpFeedback')} onClick={() => openPage('help')} />
             </div>
             <div className={styles.footer}>
               <div>{t('settingsFooterTagline')}</div>
               <div>{t('contentCaveat')}</div>
             </div>
+          </div>
+        ) : null}
+
+        {page === 'model' ? (
+          <div className={styles.pageContent}>
+            {apiConfigs.flatMap((config) =>
+              config.models.map((model) => (
+                <ChoiceRow
+                  key={`${config.id}:${model}`}
+                  label={apiConfigs.length > 1 ? `${model} · ${config.name}` : model}
+                  selected={config.id === activeConfig.id && model === activeConfig.model}
+                  onClick={() => {
+                    selectModel(config.id, model)
+                    back()
+                  }}
+                />
+              ))
+            )}
           </div>
         ) : null}
 
@@ -257,15 +321,31 @@ export const MobileSettingsSheet = () => {
 
         {page === 'voice' ? (
           <div className={styles.pageContent}>
-            <ChoiceRow label={t('settingsTtsVoiceStella')} selected={ttsVoice === 'stella'} onClick={() => { setTtsVoice('stella'); back() }} />
-            <ChoiceRow label={t('settingsTtsVoiceTide')} selected={ttsVoice === 'tide'} onClick={() => { setTtsVoice('tide'); back() }} />
+            <div className={styles.choiceGroup}>
+              <ChoiceRow label={t('settingsTtsVoiceStella')} selected={ttsVoice === 'stella'} onClick={() => { setTtsVoice('stella'); back() }} />
+              <ChoiceRow label={t('settingsTtsVoiceTide')} selected={ttsVoice === 'tide'} onClick={() => { setTtsVoice('tide'); back() }} />
+            </div>
             <VoiceServiceSettings />
           </div>
         ) : null}
 
-        {page === 'font' ? <div className={styles.pageContent}><FontSizeSetting /></div> : null}
+        {page === 'font' ? (
+          <div className={styles.pageContent}>
+            {FONT_OPTIONS.map((option) => (
+              <ChoiceRow
+                key={option.value}
+                label={t(option.label)}
+                selected={fontSize === option.value}
+                onClick={() => {
+                  setFontSize(option.value)
+                  back()
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
         {page === 'personal' ? <div className={styles.pageContent}><PersonalizationSettings /></div> : null}
-        {page === 'search' ? <div className={styles.pageContent}><SearchServiceSettings /></div> : null}
+        {page === 'search' ? <div className={styles.pageContent}><SearchServiceSettings showLabel={false} /></div> : null}
         {page === 'terms' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsTermsContent')}</div></div> : null}
         {page === 'privacy' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsPrivacyContent')}</div></div> : null}
         {page === 'help' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsHelpContent')}</div></div> : null}
@@ -289,7 +369,7 @@ const ChoiceRow = ({ label, selected, onClick }: { label: string; selected: bool
     <span>{label}</span>
     {selected ? (
       <span className={styles.check}>
-        <NativeIconic_check_outline_20 />
+        <IconCheck />
       </span>
     ) : null}
   </button>

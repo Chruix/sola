@@ -111,7 +111,7 @@ const SettingsContent = ({
         </div>
         <div role="tabpanel" className={styles.content}>
           {section === 'general' ? (
-            <>
+            <div className={styles.generalPanel}>
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
@@ -121,13 +121,13 @@ const SettingsContent = ({
               <LocationSetting />
               <FontSizeSetting />
               <PersonalizationSettings />
-            </>
+            </div>
           ) : section === 'api' ? (
             <ApiSettings />
           ) : section === 'about' ? (
             <AboutSettings />
           ) : (
-            <>
+            <div className={styles.dataPanel}>
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -145,7 +145,7 @@ const SettingsContent = ({
                   </Button>
                 }
               />
-            </>
+            </div>
           )}
         </div>
       </Modal>

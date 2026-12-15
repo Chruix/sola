@@ -12,7 +12,7 @@ import {
   useUploads,
 } from '../attachments.js'
 import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
-import { getModelCapabilities } from '../api/modelCapabilities.js'
+import { getModelCapabilities, resolveRequestCapabilities } from '../api/modelCapabilities.js'
 import { loadInlineImages } from '../files/inlineImages.js'
 import { loadLocalFileTexts } from '../files/localDocumentText.js'
 import { deriveTitleFromQuestion } from './title.js'
@@ -275,14 +275,22 @@ export const bindChatPersistence = () => {
 
 /** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
 const createReply = (): AssistantMessage => {
-  const { thinking, search } = useSettings.getState()
+  const model = getActiveModel()
+  const config = getActiveApiConfig()
+  const state = useSettings.getState()
+  const capabilities = resolveRequestCapabilities(
+    config.protocol,
+    model,
+    { thinking: state.thinking, search: state.search },
+    state.searchService.provider
+  )
   return {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
-    model: getActiveModel(),
-    thinking,
-    search,
+    model,
+    thinking: capabilities.thinking,
+    search: capabilities.search,
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -727,13 +735,20 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const model = previous.model ?? getActiveModel()
+  const config = getActiveApiConfig()
+  const capabilities = resolveRequestCapabilities(
+    config.protocol,
+    model,
+    { thinking: previous.thinking, search: previous.search },
+    useSettings.getState().searchService.provider
+  )
   const reply: AssistantMessage = {
     ...previous,
     // 未记录请求配置的回复，续写时使用当前模型和当前开关。
-    model: previous.model ?? getActiveModel(),
-    thinking: previous.thinking ?? thinking,
-    search: previous.search ?? search,
+    model,
+    thinking: capabilities.thinking,
+    search: capabilities.search,
     status: 'pending',
     stopReason: undefined,
     stopDetails: undefined,
@@ -1020,7 +1035,26 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       let receivedContent = false
       try {
         const activeConfig = getActiveApiConfig()
-        const modelCaps = getModelCapabilities(activeConfig.protocol, initial.model ?? activeConfig.model)
+        const activeModel = initial.model ?? getActiveModel()
+        const modelCaps = getModelCapabilities(activeConfig.protocol, activeModel)
+        const searchProvider = useSettings.getState().searchService.provider
+        const requestedCapabilities = resolveRequestCapabilities(
+          activeConfig.protocol,
+          activeModel,
+          { thinking: initial.thinking, search: initial.search },
+          searchProvider
+        )
+        if (
+          reply.thinking !== requestedCapabilities.thinking ||
+          reply.search !== requestedCapabilities.search
+        ) {
+          reply = {
+            ...reply,
+            thinking: requestedCapabilities.thinking,
+            search: requestedCapabilities.search,
+          }
+          updateReply(sessionId, reply)
+        }
         const prepared = modelCaps.files ? await prepareFiles(sessionId, request, controller.signal) : request
         preparing = false
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
@@ -1053,15 +1087,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           prepared.history,
           prepared.question,
           prepared.prefix,
-          initial.thinking ?? false,
+          requestedCapabilities.thinking,
           latestReminder,
           inlineImages,
           localTexts,
           params.contextBudgetTokens
         )
         let searchContext = ''
-        const searchProvider = useSettings.getState().searchService.provider
-        if (initial.search && searchProvider === 'custom') {
+        if (requestedCapabilities.search && searchProvider === 'custom') {
           const searchResponse = await searchWeb(prepared.question.content, controller.signal)
           searchContext = formatSearchContext(searchResponse)
           const firstUrl = searchResponse.results[0]?.url
@@ -1076,7 +1109,6 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
           }
         }
-        const activeModel = initial.model ?? getActiveModel()
         const allowServerTools = activeConfig.protocol === 'deepseek' && modelCaps.search && searchProvider !== 'custom' && !serverToolsDisabled
         const allowAutoTitle = activeConfig.protocol === 'deepseek' && modelCaps.autoTitle && !serverToolsDisabled
         const events = streamChatMessage(
@@ -1085,9 +1117,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             model: activeModel,
             system: effectiveSystemPrompt() + searchContext,
             messages,
-            thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+            thinking: { type: requestedCapabilities.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
-            ...(allowServerTools ? { tools: serverTools(initial.search ?? false) } : {}),
+            ...(allowServerTools ? { tools: serverTools(requestedCapabilities.search) } : {}),
             ...(titleRequests.has(controller) && allowAutoTitle ? { title: { enabled: true } } : {}),
             ...(params.temperature === null ? {} : { temperature: params.temperature }),
             ...(params.maxTokens === null ? {} : { max_tokens: params.maxTokens }),

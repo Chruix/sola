@@ -28,3 +28,28 @@
 - 模拟器截图（iPhone17 Pro light/dark）确认 Circle Glass 按钮 + SF Symbols 顶栏、无 HTML 顶栏、无重复品牌行。
 - 2026-12-15 v0.1.5 用户反馈旧安装包仍是 HTML 顶栏后修复：补发新 Release，并新增 XCUITest 触摸级测试（ios-native-ui-tests.yml）：iOS Native UI Tests #49456594740 success（light 35.145s、dark 26.497s）；Build iOS IPA #49456594862 success；截图见 docs/qa/screenshots/ios26-uitest/。测试覆盖：原生菜单/关闭按钮、自动朗读切换、原生新对话回到欢迎页、标题不重叠、设置弹层隐藏顶栏、关闭设置恢复顶栏。XCUITest 发现并修复了抽屉标题压住搜索框、打开设置后关闭未恢复顶栏两个真实交互缺陷。
 - 限制：仍未在 iOS<26 模拟器实跑（仅同 deployment target iOS16 编译通过，fallback 走系统 material 源码）；无物理真机，Liquid Glass 仅在 iOS26 模拟器验证；真机仍需用户侧载确认。
+
+## 2026-12-15 UI/UX 专项重构（当前工作区，未验证）
+
+### 源码调整
+
+- `ios/ChatDemo/App.swift` 的原生顶栏改为参考式布局：左侧 44pt 圆形玻璃菜单按钮，右侧 44pt 玻璃胶囊（自动朗读 + 新对话）；移除居中标题，避免与 WebView 标题/搜索框争抢层级。
+- iOS 26+ 继续使用 `GlassEffectContainer` + `.glassEffect(.regular.interactive(), in: .circle / Capsule())` 与 SF Symbols（`line.3.horizontal` / `xmark`、`speaker.wave.2.fill` / `speaker.slash.fill`、`square.and.pencil`）；iOS < 26 使用 `.ultraThinMaterial` + 0.5pt 描边降级。
+- 顶栏图标使用 `@ScaledMetric` 随 Dynamic Type 缩放，保留 `accessibilityLabel`、轻触感与 spring 状态动画；侧栏打开时隐藏右侧操作胶囊，由抽屉关闭按钮接管。
+- 移动端模型选择统一放在 WebView「设置 → 当前模型」，不在原生顶栏重复实现模型菜单，避免原生壳与浏览器/Android 行为不一致。
+
+### 验证状态
+
+- **未编译、未运行**：当前环境为 Windows，没有 `xcrun` / Xcode / iOS Simulator；不能确认当前 SwiftUI 源码可编译或交互正常。
+- 仓库之前的 CI 成功记录（iOS IPA、XCUITest、Simulator Matrix）属于 v0.1.5 之前版本，不代表当前未提交源码。
+- 下一步（需 macOS）：编译当前工程 → iPhone 13 / 当前 iPhone 模拟器浅/深色截图 → 运行 XCUITest 点击级回归 → 检查安全区、Liquid Glass 与键盘状态；未通过前不将本轮原生顶栏标为完成。
+
+## 2026-12-15 物理真机观察与待编译修复（Pinky）
+
+- 已在 YukiPhone（iPhone 13，iOS 27.2.1）上对已安装 Chat Demo 0.1.5 完成原生顶栏、抽屉、搜索、自动朗读、新对话、系统 TTS、设置弹层显隐和后台/前台恢复的探索性测试；详见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`。
+- 真机确认两项需原生层处理的问题：
+  - 深色主题下主聊天键盘 accessory bar 仍为浅色：`WebView.swift` 的 theme 分支补充 `webView?.overrideUserInterfaceStyle = style`，让 WKWebView 自身跟随应用主题，而不只设置宿主窗口。
+  - 导出分享面板显示 `UUID-文件名`：`WebView.swift` 新增 `temporaryDownloadURL(filename:)`，每次导出创建独立临时目录，但保留原始文件名，避免共享面板显示 UUID 前缀。
+- 上述两项目前仅完成源码修改；本机无 Xcode，**未编译、未生成新 IPA、未在真机复测**，不能标为已通过。
+- 物理真机还观察到消息内容越过原生顶栏安全区、空闲附件按钮不可点击、键盘遮挡附件面板等问题；Web/WebView 修复与浏览器回归结果见真机报告，仍需新 IPA 真机复测。
+- 物理真机测试针对已安装 0.1.5，不代表当前工作区未提交 `App.swift`/`WebView.swift` 已通过编译或运行。

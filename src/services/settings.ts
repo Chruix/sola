@@ -364,20 +364,21 @@ export const DEFAULT_VOICE_SERVICE: VoiceServiceSettings = {
   ttsVoice: 'alloy',
 }
 
+export const normalizeVoiceService = (value: Partial<VoiceServiceSettings>): VoiceServiceSettings => ({
+  asr: value.asr === 'openai-compatible' ? 'openai-compatible' : 'deepseek',
+  tts: value.tts === 'openai-compatible' || value.tts === 'system' ? value.tts : 'deepseek',
+  origin: typeof value.origin === 'string' ? value.origin : '',
+  apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
+  asrModel: typeof value.asrModel === 'string' && value.asrModel ? value.asrModel : 'whisper-1',
+  ttsModel: typeof value.ttsModel === 'string' && value.ttsModel ? value.ttsModel : 'tts-1',
+  ttsVoice: typeof value.ttsVoice === 'string' && value.ttsVoice ? value.ttsVoice : 'alloy',
+})
+
 const initialVoiceService = (): VoiceServiceSettings => {
   try {
     const raw = read(KEYS.voiceService)
     if (!raw) {return { ...DEFAULT_VOICE_SERVICE }}
-    const value = JSON.parse(raw) as Partial<VoiceServiceSettings>
-    return {
-      asr: value.asr === 'openai-compatible' || value.asr === 'system' ? value.asr : 'deepseek',
-      tts: value.tts === 'openai-compatible' || value.tts === 'system' ? value.tts : 'deepseek',
-      origin: typeof value.origin === 'string' ? value.origin : '',
-      apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
-      asrModel: typeof value.asrModel === 'string' && value.asrModel ? value.asrModel : 'whisper-1',
-      ttsModel: typeof value.ttsModel === 'string' && value.ttsModel ? value.ttsModel : 'tts-1',
-      ttsVoice: typeof value.ttsVoice === 'string' && value.ttsVoice ? value.ttsVoice : 'alloy',
-    }
+    return normalizeVoiceService(JSON.parse(raw) as Partial<VoiceServiceSettings>)
   } catch {
     return { ...DEFAULT_VOICE_SERVICE }
   }
@@ -615,7 +616,7 @@ export const setFontSize = (fontSize: FontSizePreference) => {
   useSettings.setState({ fontSize })
 }
 export const setVoiceService = (patch: Partial<VoiceServiceSettings>) => {
-  const next = { ...useSettings.getState().voiceService, ...patch }
+  const next = normalizeVoiceService({ ...useSettings.getState().voiceService, ...patch })
   write(KEYS.voiceService, JSON.stringify(next))
   useSettings.setState({ voiceService: next })
 }

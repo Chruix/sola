@@ -27,3 +27,17 @@ export const getModelCapabilities = (protocol: ApiProtocol, model: string): ApiP
   }
   return base
 }
+
+/** 按模型能力清洗一次请求的能力开关；自定义搜索端点可在不原生支持搜索的模型上独立启用。 */
+export const resolveRequestCapabilities = (
+  protocol: ApiProtocol,
+  model: string,
+  requested: { thinking?: boolean; search?: boolean },
+  searchProvider: 'deepseek' | 'custom' = 'deepseek'
+): { thinking: boolean; search: boolean } => {
+  const capabilities = getModelCapabilities(protocol, model)
+  return {
+    thinking: requested.thinking === true && capabilities.thinking,
+    search: requested.search === true && (capabilities.search || searchProvider === 'custom'),
+  }
+}

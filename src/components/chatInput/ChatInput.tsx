@@ -1,20 +1,21 @@
 import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  IconStopFill16,
-} from '../base/icons.js'
+  IconArrowUp,
+  IconGlobe,
+  IconMic,
+  IconPlus,
+  IconStop,
+  IconVoiceBars,
+} from '../base/referenceIcons.js'
+import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import { LottieToggleIcon } from '../base/OfficialLottie.js'
 import {
   globeAnimation,
   thinkAnimation,
 } from '../base/officialLotties.js'
 import {
-  NativeIconic_add_outline_26,
-  NativeIconic_close_outline_24,
   NativeIconic_keyboard_outline_26,
-  NativeIconic_send_fill_20,
-  NativeIconic_stop_fill_20,
-  NativeIconic_voice_outline_26,
 } from '../base/officialNativeIcons.js'
 import { WebIconNH, WebIconjL } from '../base/officialWebIcons.js'
 import {
@@ -49,6 +50,7 @@ import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import { AttachmentSheet, type AttachmentPick } from './AttachmentSheet.js'
+import { useComposerUi } from './composerUiState.js'
 import { getModelCapabilities } from '../../services/api/modelCapabilities.js'
 import { isLocallyParseableFile } from '../../services/files/localDocumentText.js'
 import styles from './ChatInput.module.css'
@@ -77,11 +79,19 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
   const searchProvider = useSettings((state) => state.searchService.provider)
+  const showThinking = capabilities.thinking
+  const showSearch = capabilities.search || searchProvider === 'custom'
+  const hasToggles = showThinking || showSearch
+  const hasAttachmentAction = capabilities.files || capabilities.vision
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
-  const [voiceMode, setVoiceMode] = useState(false)
+  const voiceMode = useComposerUi((state) => state.voiceMode)
+  const setVoiceMode = useComposerUi((state) => state.setVoiceMode)
+  const [composerFocused, setComposerFocused] = useState(false)
+
+  useEffect(() => () => setVoiceMode(false), [setVoiceMode])
 
   useLayoutEffect(() => {
     const toggles = togglesRef.current
@@ -98,7 +108,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     const observer = new ResizeObserver(updateLabels)
     observer.observe(toggles)
     return () => observer.disconnect()
-  }, [t])
+  }, [t, hasToggles])
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
@@ -181,6 +191,16 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
+  const compact =
+    isMobile &&
+    sessionId !== null &&
+    !composerFocused &&
+    text === '' &&
+    attachments.length === 0 &&
+    voice.status === 'idle' &&
+    !voiceMode &&
+    !streaming &&
+    !importingHistory
 
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
@@ -210,7 +230,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       className={clsx(
         styles.wrapper,
         sessionId === null ? styles.home : styles.session,
-        isMobile && attachmentSheetOpen && styles.sheetOpen
+        isMobile && hasToggles && styles.withToggles,
+        compact && styles.compact,
+        compact && hasAttachmentAction && styles.withAttachment,
+        composerFocused && styles.isFocused,
+        isMobile && voiceMode && styles.voiceMode
       )}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
@@ -230,6 +254,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           disabled={importingHistory}
           value={text}
           onChange={(event) => setText(event.target.value)}
+          onFocus={() => setComposerFocused(true)}
+          onBlur={() => setComposerFocused(false)}
           onMouseDown={(event) => {
             // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
             if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
@@ -277,97 +303,140 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </div>
       </div>
       <div className={styles.functionRow}>
-        {/* 模型切换 / 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
-        <div ref={togglesRef} className={styles.toggles}>
-          <ModelSwitcher disabled={streaming || importingHistory} />
-          {capabilities.thinking ? (
-            <Tooltip content={t('deactivatedThinkTooltip')}>
-              <button
-                type="button"
-                className={clsx(styles.toggle, thinking && styles.selected)}
-                aria-label={t('thinkingSwitch')}
-                aria-pressed={thinking}
-                onClick={() => setThinking(!thinking)}
-              >
-                <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
-                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-              </button>
-            </Tooltip>
-          ) : null}
-          {capabilities.search || searchProvider === 'custom' ? (
-            <Tooltip content={t('deactivatedSearchTooltip')}>
-              <button
-                type="button"
-                className={clsx(styles.toggle, search && styles.selected)}
-                aria-label={t('search')}
-                aria-pressed={search}
-                onClick={() => setSearch(!search)}
-              >
-                <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
-                <span className={styles.toggleLabel}>{t('search')}</span>
-              </button>
-            </Tooltip>
-          ) : null}
-        </div>
-        <div className={styles.right}>
-          {isMobile && voiceMode ? (
-            <>
-              {(capabilities.files || capabilities.vision) ? (
+        {isMobile && hasAttachmentAction ? (
+          <div className={styles.leading}>
+            <button
+              type="button"
+              className={styles.nativeIconButton}
+              aria-label={t('uploadFile')}
+              aria-expanded={attachmentSheetOpen}
+              aria-haspopup="dialog"
+              onClick={() => {
+                if (ensureApiKey()) {
+                  setAttachmentSheetOpen((open) => !open)
+                }
+              }}
+            >
+              <IconPlus />
+            </button>
+          </div>
+        ) : null}
+        {isMobile ? (
+          <div className={styles.mobileTools}>
+            {!voiceMode && showThinking ? (
+              <Tooltip content={t('deactivatedThinkTooltip')}>
                 <button
                   type="button"
-                  className={styles.nativeIconButton}
-                  aria-label={t('uploadFile')}
-                  onClick={() => {
-                    if (ensureApiKey()) {
-                      setAttachmentSheetOpen(true)
-                    }
-                  }}
+                  className={clsx(styles.gaugeButton, thinking && styles.gaugeActive)}
+                  aria-label={t('thinkingSwitch')}
+                  aria-pressed={thinking}
+                  onClick={() => setThinking(!thinking)}
                 >
-                  <NativeIconic_add_outline_26 />
+                  <ThinkingGauge />
                 </button>
-              ) : null}
+              </Tooltip>
+            ) : null}
+            {!voiceMode && showSearch ? (
+              <Tooltip content={t('deactivatedSearchTooltip')}>
+                <button
+                  type="button"
+                  className={clsx(styles.globeToggle, search && styles.selected)}
+                  aria-label={t('search')}
+                  aria-pressed={search}
+                  onClick={() => setSearch(!search)}
+                >
+                  <IconGlobe />
+                </button>
+              </Tooltip>
+            ) : null}
+          </div>
+        ) : (
+          <div ref={togglesRef} className={styles.toggles}>
+            <ModelSwitcher disabled={streaming || importingHistory} />
+            {showThinking ? (
+              <Tooltip content={t('deactivatedThinkTooltip')}>
+                <button
+                  type="button"
+                  className={clsx(styles.toggle, thinking && styles.selected)}
+                  aria-label={t('thinkingSwitch')}
+                  aria-pressed={thinking}
+                  onClick={() => setThinking(!thinking)}
+                >
+                  <LottieToggleIcon animationData={thinkAnimation} active={thinking} size={16} />
+                  <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+                </button>
+              </Tooltip>
+            ) : null}
+            {showSearch ? (
+              <Tooltip content={t('deactivatedSearchTooltip')}>
+                <button
+                  type="button"
+                  className={clsx(styles.toggle, search && styles.selected)}
+                  aria-label={t('search')}
+                  aria-pressed={search}
+                  onClick={() => setSearch(!search)}
+                >
+                  <LottieToggleIcon animationData={globeAnimation} active={search} size={16} />
+                  <span className={styles.toggleLabel}>{t('search')}</span>
+                </button>
+              </Tooltip>
+            ) : null}
+          </div>
+        )}
+        <div className={styles.right}>
+          {isMobile && voiceMode ? (
+            <button
+              type="button"
+              className={styles.nativeIconButton}
+              aria-label={t('switchToKeyboard')}
+              onClick={() => {
+                voice.cancel()
+                setVoiceMode(false)
+                requestAnimationFrame(() => textareaRef.current?.focus())
+              }}
+            >
+              <NativeIconic_keyboard_outline_26 />
+            </button>
+          ) : isMobile ? (
+            <>
               <button
                 type="button"
                 className={styles.nativeIconButton}
-                aria-label={t('switchToKeyboard')}
+                aria-label={t('voiceInput')}
+                aria-disabled={!voice.available}
                 onClick={() => {
-                  voice.cancel()
-                  setVoiceMode(false)
-                  requestAnimationFrame(() => textareaRef.current?.focus())
+                  if (voice.available && voice.status === 'idle' && ensureApiKey()) {
+                    setVoiceMode(true)
+                  }
                 }}
               >
-                <NativeIconic_keyboard_outline_26 />
+                <IconMic />
               </button>
-            </>
-          ) : (
-            <>
-              {isMobile && (capabilities.files || capabilities.vision) ? (
-                attachmentSheetOpen ? (
-                  <button
-                    type="button"
-                    className={styles.closeAttachmentButton}
-                    aria-label={t('close')}
-                    onClick={() => setAttachmentSheetOpen(false)}
-                  >
-                    <span className={styles.closeAttachmentCircle}>
-                      <NativeIconic_close_outline_24 />
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.nativeIconButton}
-                    aria-label={t('uploadFile')}
-                    onClick={() => ensureApiKey() && setAttachmentSheetOpen(true)}
-                  >
-                    <NativeIconic_add_outline_26 />
-                  </button>
-                )
-              ) : null}
-              {isMobile ? (
+              {streaming && sessionId ? (
                 <button
                   type="button"
-                  className={styles.nativeIconButton}
+                  className={styles.sendButton}
+                  aria-label={t('chatInputStopButtonTooltip')}
+                  onClick={() => {
+                    stopReadAloud()
+                    stopReply(sessionId)
+                  }}
+                >
+                  <IconStop />
+                </button>
+              ) : canSend ? (
+                <button
+                  type="button"
+                  className={styles.sendButton}
+                  aria-label={t('send')}
+                  onClick={send}
+                >
+                  <IconArrowUp />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.sendButton}
                   aria-label={t('voiceInput')}
                   aria-disabled={!voice.available}
                   onClick={() => {
@@ -376,24 +445,26 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                     }
                   }}
                 >
-                  <NativeIconic_voice_outline_26 />
+                  <IconVoiceBars />
                 </button>
-              ) : (
-                <VoiceButton
-                  status={voice.status}
-                  disabled={!voice.available}
-                  seconds={voice.seconds}
-                  onClick={() => {
-                    if (
-                      voice.status !== 'idle' ||
-                      (!useChatStore.getState().importingHistory && ensureApiKey())
-                    ) {
-                      void voice.toggle()
-                    }
-                  }}
-                />
               )}
-              {!isMobile && (capabilities.files || capabilities.vision) ? (
+            </>
+          ) : (
+            <>
+              <VoiceButton
+                status={voice.status}
+                disabled={!voice.available}
+                seconds={voice.seconds}
+                onClick={() => {
+                  if (
+                    voice.status !== 'idle' ||
+                    (!useChatStore.getState().importingHistory && ensureApiKey())
+                  ) {
+                    void voice.toggle()
+                  }
+                }}
+              />
+              {hasAttachmentAction ? (
                 <IconButton
                   size="m"
                   tone="primary"
@@ -402,6 +473,28 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   disabled={importingHistory}
                   onClick={() => ensureApiKey() && fileInputRef.current?.click()}
                 />
+              ) : null}
+              {streaming && sessionId ? (
+                <button
+                  type="button"
+                  className={styles.sendButton}
+                  aria-label={t('chatInputStopButtonTooltip')}
+                  onClick={() => {
+                    stopReadAloud()
+                    stopReply(sessionId)
+                  }}
+                >
+                  <IconStop />
+                </button>
+              ) : canSend ? (
+                <button
+                  type="button"
+                  className={styles.sendButton}
+                  aria-label={t('send')}
+                  onClick={send}
+                >
+                  <WebIconNH />
+                </button>
               ) : null}
             </>
           )}
@@ -416,35 +509,24 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               event.target.value = ''
             }}
           />
-          {streaming && sessionId ? (
-            <button
-              type="button"
-              className={styles.sendButton}
-              aria-label={t('chatInputStopButtonTooltip')}
-              onClick={() => {
-                stopReadAloud()
-                stopReply(sessionId)
-              }}
-            >
-              {isMobile ? <NativeIconic_stop_fill_20 /> : <IconStopFill16 />}
-            </button>
-          ) : !voiceMode && (!isMobile || canSend) ? (
-            <button
-              type="button"
-              className={clsx(styles.sendButton, !canSend && styles.disabled)}
-              aria-label={t('send')}
-              aria-disabled={!canSend}
-              onClick={send}
-            >
-              {isMobile ? <NativeIconic_send_fill_20 /> : <WebIconNH />}
-            </button>
-          ) : null}
         </div>
       </div>
       <AttachmentSheet
         open={attachmentSheetOpen}
         onClose={() => setAttachmentSheetOpen(false)}
         onPick={pickAttachment}
+        showThinking={showThinking}
+        thinking={thinking}
+        onToggleThinking={() => {
+          setThinking(!thinking)
+          setAttachmentSheetOpen(false)
+        }}
+        showSearch={showSearch}
+        search={search}
+        onToggleSearch={() => {
+          setSearch(!search)
+          setAttachmentSheetOpen(false)
+        }}
       />
       {dragging ? <DragMask /> : null}
     </div>

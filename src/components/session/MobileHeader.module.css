@@ -1,54 +1,154 @@
 .header {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-shrink: 0;
   box-sizing: border-box;
-  height: calc(var(--safe-top) + 51px);
-  padding: calc(var(--safe-top) + 3px) 15px 0;
-  gap: 8px;
+  height: calc(var(--safe-top) + 52px);
+  padding: var(--safe-top) 16px 0;
+  gap: 10px;
+  background: var(--ui-bg-canvas);
 }
 
-.title {
-  flex: 1;
-  min-width: 0;
-  margin: 0 12px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font: var(--dsw-font-s-strong-14);
-  color: var(--dsw-alias-label-primary);
+.emptyHeader {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 0;
 }
 
 .spacer {
   flex: 1;
 }
 
-.circleButton {
-  width: 45px;
-  height: 45px;
-  box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background-color: var(--dsw-alias-bg-base);
+.rightSlot {
+  display: flex;
+  justify-self: end;
 }
 
-.menuButton {
-  color: var(--dsw-alias-label-primary);
+.circleButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 50%;
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+  color: var(--ui-text-primary);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.circleButton:hover,
+.circleButton:active {
+  background: var(--ui-glass-bg);
+}
+
+.circleButton svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+
+.modeSwitch {
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  box-sizing: border-box;
+  height: 47px;
+  padding: 4px;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+
+.modeTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 72px;
+  height: 39px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: 500 15px/20px var(--dsw-font-family);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--ui-duration-standard) var(--ui-ease);
+}
+
+.modeTabActive {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+:global(body[data-ds-dark-theme]) .modeTabActive {
+  background: rgba(0, 0, 0, 0.8);
 }
 
 .actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  box-sizing: border-box;
-  height: 45px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
-  background-color: var(--dsw-alias-bg-base);
+  height: 44px;
+  padding: 0 6px;
+  gap: 0;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
 }
 
 .actionButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ui-text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.actionButton:hover,
+.actionButton:active {
+  background: var(--ui-hover);
+}
+
+.actionButton svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+}
+
+.circleButton.actionButton {
   width: 44px;
-  height: 43px;
-  border-radius: 999px;
-  color: var(--dsw-alias-label-primary);
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+}
+
+.circleButton.actionButton:hover,
+.circleButton.actionButton:active {
+  background: var(--ui-bg-fill);
 }

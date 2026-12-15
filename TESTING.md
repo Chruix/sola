@@ -1,6 +1,54 @@
 # TESTING
 
-> 最近更新：2026-12-15（v0.1.5）。详细原始记录见 docs/QA_REPORT.md、docs/DEVICE_MATRIX.md、docs/IOS_NATIVE.md。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-15（UI/UX 专项重构 · WebView 回归 · Pinky 物理真机测试）。详细记录见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`、`docs/qa/UI_REFACTOR_REPORT.md`、`docs/QA_REPORT.md`、`docs/DEVICE_MATRIX.md`、`docs/IOS_NATIVE.md`。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+
+## 2026-12-15 chatgpt-ios-ui UI 直接移植（当前工作区最终状态）
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript | `pnpm type` | 通过 |
+| Lint | `pnpm lint` | 0 warnings / 0 errors |
+| 单元测试 | `pnpm test` | 16/16 通过 |
+| 构建 | `pnpm build` | rspack production 通过 |
+| 完整 Web E2E | `$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='direct-port-1'; pnpm test:e2e` | **84/84 通过**（desktop-light / mobile-light / mobile-dark，约 4.0 分钟） |
+| UI 审计截图 | 同上 `ui-audit.spec.ts` 10 个场景 | 10/10 场景通过，70 张截图整理到 `docs/qa/screenshots/ui-refactor/direct-port-final/` |
+
+- 直接移植范围：VoiceOrb/云场、悬浮顶栏与分段胶囊、欢迎页、输入区/附件气泡/思考仪表、抽屉推入 + 54px 圆角、设置全屏分组与线性图标；详见 `docs/qa/UI_DIRECT_PORT_PLAN.md`。
+- 测试变更：移动能力开关断言由背景色改为 `aria-pressed`；移动抽屉关闭改为点击主界面遮罩 `关闭` 按钮。业务请求体、能力门控、流式回复、附件/本地解析、设置持久化/滚动恢复、安全区等断言保持。
+- 证据与边界：截图只证明 Chrome/WebView（390×844 dpr3 与 1280×800），不证明 iOS 原生顶栏或真机；当前 SwiftUI 顶栏源码未编译、未包含空白态变体，当前 WebView 改动未装入新 IPA。
+
+## 2026-12-15 Pinky 物理真机测试
+
+| 项目 | 结果 |
+| --- | --- |
+| 设备 | YukiPhone（iPhone 13，iOS 27.2.1，1170×2532） |
+| 已安装应用 | Chat Demo 0.1.5；不包含当前工作区未提交修复 |
+| 网络与接口 | 局域网 mock HTTP/SSE；无真实第三方 API Key |
+| 真机覆盖 | 设置与子页、当前模型、API 校验/模板/获取模型/测试连接/保存、能力门控、中英文、浅/深色/跟随系统、个性化背景、原生顶栏/抽屉/搜索/自动朗读/新对话、流式 reasoning/content/usage、Markdown/表格/代码/KaTeX、500 错误与重试、停止/版本/继续、自定义搜索注入、键盘/草稿、附件面板、会话重命名/删除确认（取消）、导出分享面板/导入文件选择器（取消）、后台/前台恢复、系统 TTS 路径与 ASR 占位失败 |
+| 真机发现 | 13 项：10 项 Web/WebView 布局与逻辑问题、1 项帮助文案、2 项 `WKWebView` 原生问题 |
+| 当前工作区修复 | 10 项 Web/WebView 问题与文案已修复并经 Chrome/Playwright 回归；2 项 Swift 修复仅源码修改，未编译、未真机验证 |
+| 证据 | `docs/qa/screenshots/real-device-2026-12-15/`（33 张）与 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md` |
+
+- 真机测试后已恢复：当前模型 `deepseek-v4-pro`、DeepSeek API、DeepSeek 原生搜索、DeepSeek ASR/TTS、跟随系统外观；临时 Mock Device 已删除。
+- 按用户要求保留「真机测试会话」，未删除。
+- 待新 IPA 复测：消息顶部安全区、空闲附件按钮、键盘遮挡附件面板、模型能力请求清洗、设置头部/键盘视口/滚动恢复、ASR 选项归一、API 状态位置、开关选中态，以及 2 项 Swift 修复。
+- 未完成闭环：真实第三方 API、导出/导入实际保存与选择、相机/相册/文件实际上传、DeepSeek ASR 成功识别、强杀冷启动、Android 真机/模拟器。
+
+## 2026-12-15 UI/UX 专项重构（当前工作区）
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript | `pnpm type` | 通过 |
+| Lint | `pnpm lint` | 0 warnings / 0 errors |
+| 单元测试 | `pnpm test` | 16/16 通过 |
+| 构建 | `pnpm build` | rspack production 通过 |
+| 完整 Web E2E | `$env:PW_CHANNEL='chrome'; pnpm test:e2e` | 84/84 通过（desktop-light / mobile-light / mobile-dark，约 4.5 分钟） |
+| UI 审计截图 | `$env:UI_CAPTURE_STAGE='after-12'; $env:PW_CHANNEL='chrome'; pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=desktop-light` | 10/10 场景通过，70 张最终截图 |
+
+- 覆盖：移动浅/深色空白页、聊天、富文本/公式/代码、输入能力、附件面板、键盘代理、侧栏、会话菜单、删除确认、对话搜索、设置根页与子页（当前模型/外观/字体/个性化/语音/搜索/数据）、API 列表/编辑/获取模型/成功/失败、Toast；桌面浅/深色欢迎、设置、数据、关于、API 编辑器、模型菜单、富文本。
+- 证据：改造前 `docs/qa/screenshots/ui-refactor/before/`（20 张）；最终 `after-12/`（70 张）；中间 `after-1` 至 `after-11` 保留用于追溯。
+- 关键回归：`src/index.html` 深色 theme-boot 由旧灰 `rgb(21,21,23)` 改为纯黑 `rgb(0,0,0)`；修复前完整 E2E 63/69，修复后 69/69。
+- **未验证**：本机为 Windows，无 Xcode / iOS Simulator / Android Emulator；当前 `ios/ChatDemo/App.swift`、`WebView.swift` 改动未编译，当前 WebView 修复未装入新 IPA。已完成的物理真机测试针对已安装 0.1.5，不能替代当前未提交源码的新包验收。仓库此前 CI 成功记录属于之前版本。
 
 ## 分层与当前结果
 
@@ -8,9 +56,11 @@
 | --- | --- | --- | --- |
 | 类型 | pnpm type | tsc strict noEmit | 通过 |
 | Lint | pnpm lint | oxlint（含 import/no-cycle/curly） | 0 error |
-| 适配器单测 | pnpm test（node:test + tsx） | adapters.test.ts 14 用例：协议端点、OpenAI/Anthropic/Gemini 流、能力推断、图片内联、PDF/DOCX 文本解析、语音/搜索适配、自动标题 | 14/14 通过 |
-| Web E2E | PW_CHANNEL=chrome pnpm test:e2e | Playwright 3 projects（desktop-light、mobile-light、mobile-dark）×13 =39：欢迎页/OpenAI/系统提示/错误/主题/移动端/本地文档/自定义搜索/DeepSeek v4-pro mock | 本地 39/39；CI #49456594789 success |
+| 适配器单测 | pnpm test（node:test + tsx） | adapters.test.ts 16 用例：协议端点、OpenAI/Anthropic/Gemini 流、能力推断与请求清洗、图片内联、PDF/DOCX 文本解析、语音/搜索适配、历史语音值归一、自动标题 | 16/16 通过 |
+| Web E2E | PW_CHANNEL=chrome pnpm test:e2e | Playwright 3 projects：业务回归 + `ui-audit.spec.ts`；当前工作区 84 个用例 | 本地 84/84；CI #49456594789 success 为 v0.1.5 基线 |
+| UI 审计 | `ui-audit.spec.ts` | 390×844 与 1280×800，浅/深色核心页面与交互状态截图 | 10/10 场景；`after-12` 70 张，已人工复查 |
 | Web 构建 | pnpm build | rspack production | 通过 |
+| 物理真机 | Pinky / YukiPhone | iPhone 13，iOS 27.2.1，Chat Demo 0.1.5 已安装包 | 探索性回归完成；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测 |
 | iOS Simulator Matrix | ios-simulator-matrix.yml | macos-26 + Xcode 26.6 + iOS26 SDK，iPhone17 Pro/17/17e × light/dark 6 截图+日志 | v0.1.5 #49456594737 success；早前 #49350208487 success |
 | iOS 原生交互 | ios-native-ui-tests.yml（XCUITest） | ChatDemoUITests 1 用例 × light/dark：自动朗读切换、菜单/关闭、新对话、标题不重叠、设置弹层隐藏/恢复 | #49456594740 success（light 35.145s，dark 26.497s） |
 | iOS IPA build | build-ios-ipa.yml | macos-26 + Xcode26.6 unsigned IPA | #49456594862 success（v0.1.5 build 2） |
@@ -25,8 +75,8 @@
 
 ## 真实性边界
 
-- 没有真实 API key，所以没有真实第三方模型 API 测试；OpenAI/Gemini/Anthropic/DeepSeek v4-pro 测试均为本地 mock HTTP + SSE。DeepSeek v4-pro 的修复来自用户真机截图中的服务端报错文案，回归仅 mock。
-- 没有物理真机；iOS 结论来自 GitHub Actions iOS 26 模拟器（XCUITest 点击级 + 截图）。真机安装/触感/动画帧率需用户侧载确认。
+- 没有真实 API key，所以没有真实第三方模型 API 测试；OpenAI/Gemini/Anthropic/DeepSeek v4-pro 与真机模型/搜索测试均为本地 mock HTTP + SSE。DeepSeek v4-pro 的修复来自用户真机截图中的服务端报错文案，回归仅 mock。
+- 已完成一轮物理真机探索性测试，但针对的是已安装 0.1.5 旧包；当前工作区修复尚未构建成新 IPA。iOS 模拟器结果来自此前 GitHub Actions，真机结论以 `REAL_DEVICE_TEST_REPORT_2026-12-15.md` 为准，不混用。
 - iOS<26 的 legacy 顶栏仅编译，未旧系统模拟器实跑；Liquid Glass 只适用于 iOS26+。
 - 截图是证据不是像素基线；未设严格像素阈值。Playwright 的 Web 测试不覆盖 SwiftUI 原生层，原生层由 XCUITest 覆盖。
 - 新增测试/修复后同步更新本文件、docs/PROGRESS.md、CHANGELOG.md、docs/IOS_NATIVE.md。

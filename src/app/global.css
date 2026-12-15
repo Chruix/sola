@@ -1,6 +1,6 @@
 :root {
-  --message-list-max-width: 840px;
-  --message-list-padding-horizontal: 44px;
+  --message-list-max-width: 768px;
+  --message-list-padding-horizontal: 16px;
   --native-top-extra: 0px;
   --safe-top: calc(env(safe-area-inset-top, 0px) + var(--native-top-extra));
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -8,9 +8,13 @@
 
 @media (max-width: 1023px) {
   :root {
-    --message-list-max-width: 712px;
-    --message-list-padding-horizontal: 36px;
+    --message-list-max-width: 728px;
+    --message-list-padding-horizontal: 16px;
   }
+}
+
+html {
+  background-color: var(--ui-bg-canvas);
 }
 
 body {
@@ -18,17 +22,20 @@ body {
   margin: 0;
   word-break: break-word;
   font-family: var(--dsw-font-family);
-  font-size: var(--ds-font-size-m);
-  color: var(--dsw-alias-label-primary);
-  background-color: var(--dsw-alias-bg-base);
+  font-size: 17px;
+  line-height: 24px;
+  color: var(--ui-text-primary);
+  background-color: var(--ui-bg-canvas);
   -webkit-text-size-adjust: none;
   -webkit-tap-highlight-color: transparent;
-  font-feature-settings: 'kern';
+  font-feature-settings: 'kern', 'liga' 0, 'clig' 0;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --scroll-color: rgba(0, 0, 0, 0.08);
-  --scroll-color-hover: rgba(0, 0, 0, 0.15);
+  --scroll-color: rgba(60, 60, 67, 0.18);
+  --scroll-color-hover: rgba(60, 60, 67, 0.28);
 }
 
 body.dark {
@@ -36,8 +43,28 @@ body.dark {
 }
 
 body[data-ds-dark-theme] {
-  --scroll-color: rgba(255, 255, 255, 0.15);
-  --scroll-color-hover: rgba(255, 255, 255, 0.24);
+  --scroll-color: rgba(255, 255, 255, 0.18);
+  --scroll-color-hover: rgba(255, 255, 255, 0.28);
+}
+
+::selection {
+  color: var(--ui-text-primary);
+  background: var(--ui-accent-soft-strong);
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+button:focus-visible,
+[role='button']:focus-visible,
+[role='menuitem']:focus-visible,
+[role='option']:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
 }
 
 body.change-theme *,
@@ -82,41 +109,45 @@ body.change-theme *::after {
 
 /* 聊天正文字号：只放大消息正文与 Markdown，不动控件与侧栏。 */
 body[data-chat-font-size='large'] {
-  --dsw-font-markdown-base: 17px/30px var(--dsw-font-family);
-  --dsw-font-markdown-base-strong: 600 17px/30px var(--dsw-font-family);
-  --dsw-font-markdown-h1: 700 26px/36px var(--dsw-font-family);
-  --dsw-font-markdown-h2: 700 24px/34px var(--dsw-font-family);
-  --dsw-font-markdown-h3: 700 22px/32px var(--dsw-font-family);
-  --dsw-font-markdown-h4: 600 18px/30px var(--dsw-font-family);
-  --dsw-font-markdown-table: 16px/26px var(--dsw-font-family);
-  --dsw-font-markdown-table-head: 500 16px/26px var(--dsw-font-family);
-  --dsw-font-markdown-small: 15px/25px var(--dsw-font-family);
-  --dsw-font-markdown-small-strong: 600 15px/25px var(--dsw-font-family);
-  --dsw-font-markdown-code: 15px/23px var(--ds-font-family-code);
-  --dsw-font-markdown-code-block: 14px/23px var(--ds-font-family-code);
-  --ds-font-size-m: 15px;
+  --dsw-font-markdown-base: 400 18px/27px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 18px/27px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 600 24px/30px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 600 22px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 600 20px/26px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 18px/26px var(--dsw-font-family);
+  --dsw-font-markdown-table: 400 16px/24px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 600 16px/24px var(--dsw-font-family);
+  --dsw-font-markdown-small: 400 16px/24px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 16px/24px var(--dsw-font-family);
+  --dsw-font-markdown-code: 400 15px/23px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 400 14px/23px var(--ds-font-family-code);
 }
 
 body[data-chat-font-size='xlarge'] {
-  --dsw-font-markdown-base: 18px/32px var(--dsw-font-family);
-  --dsw-font-markdown-base-strong: 600 18px/32px var(--dsw-font-family);
-  --dsw-font-markdown-h1: 700 28px/38px var(--dsw-font-family);
-  --dsw-font-markdown-h2: 700 26px/36px var(--dsw-font-family);
-  --dsw-font-markdown-h3: 700 24px/34px var(--dsw-font-family);
-  --dsw-font-markdown-h4: 600 20px/32px var(--dsw-font-family);
-  --dsw-font-markdown-table: 17px/27px var(--dsw-font-family);
-  --dsw-font-markdown-table-head: 500 17px/27px var(--dsw-font-family);
-  --dsw-font-markdown-small: 16px/26px var(--dsw-font-family);
-  --dsw-font-markdown-small-strong: 600 16px/26px var(--dsw-font-family);
-  --dsw-font-markdown-code: 16px/24px var(--ds-font-family-code);
-  --dsw-font-markdown-code-block: 15px/24px var(--ds-font-family-code);
-  --ds-font-size-m: 16px;
+  --dsw-font-markdown-base: 400 19px/29px var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 19px/29px var(--dsw-font-family);
+  --dsw-font-markdown-h1: 600 26px/32px var(--dsw-font-family);
+  --dsw-font-markdown-h2: 600 24px/30px var(--dsw-font-family);
+  --dsw-font-markdown-h3: 600 22px/28px var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 20px/28px var(--dsw-font-family);
+  --dsw-font-markdown-table: 400 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 600 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-small: 400 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 17px/25px var(--dsw-font-family);
+  --dsw-font-markdown-code: 400 16px/24px var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: 400 15px/24px var(--ds-font-family-code);
 }
 /* iOS 原生壳：SwiftUI 顶栏占约 52px，Web 的 HTML 顶栏隐藏，安全区变量加上这段高度。 */
 html[data-native-shell='ios'] {
   --native-top-extra: 46px;
 }
-/* iOS 原生壳：抽屉下移，让原生关闭按钮/顶栏不遮挡抽屉搜索框。 */
-html[data-native-shell='ios'] [data-mobile-drawer] {
-  top: calc(18px + 46px);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

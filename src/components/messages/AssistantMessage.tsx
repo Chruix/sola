@@ -77,9 +77,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       ) : null}
       {waiting ? (
         <div className={styles.waiting}>
-          {[0, 1, 2].map((index) => (
-            <span key={index} className={styles.waitingDot} />
-          ))}
+          <span className={styles.waitingDot} />
         </div>
       ) : null}
       {notice?.presentation === 'response' ? (

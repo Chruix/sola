@@ -18,8 +18,12 @@ declare const styles: {
   readonly "toggle": string;
   readonly "selected": string;
   readonly "right": string;
+  readonly "mobileTools": string;
+  readonly "gaugeButton": string;
+  readonly "gaugeActive": string;
+  readonly "globeToggle": string;
+  readonly "voiceMode": string;
   readonly "sendButton": string;
   readonly "disabled": string;
 };
 export = styles;
-

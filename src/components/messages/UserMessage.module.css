@@ -2,10 +2,10 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-bottom: 16px;
+  padding-bottom: 28px;
 
   &.isFirst {
-    padding-top: 34px;
+    padding-top: 22px;
   }
 
   &:hover .actions {
@@ -28,30 +28,30 @@
 }
 
 .bubble {
-  max-width: calc(100% - 88px);
+  max-width: calc(100% - 38px);
   box-sizing: border-box;
-  padding: 10px 16px;
+  padding: 11px 16px;
   border-radius: 22px;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 24px;
-  color: var(--dsw-alias-label-primary);
-  background-color: var(--dsw-specific-bubble);
+  color: var(--ui-user-bubble-text);
+  background-color: var(--ui-user-bubble);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 @media not all and (min-width: 440px) {
   .bubble {
-    max-width: calc(100% - 68px);
+    max-width: calc(100% - 38px);
   }
 }
 
 .bottom {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 28px;
-  margin-top: 6px;
+  gap: 8px;
+  height: 26px;
+  margin-top: 4px;
 }
 
 .actions {
@@ -73,9 +73,9 @@
 .editor {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-brand-primary);
+  border: 1px solid var(--ui-separator);
   border-radius: 22px;
-  background-color: var(--dsw-alias-bg-base);
+  background-color: var(--ui-bg-surface);
   overflow: hidden;
 }
 
@@ -90,9 +90,9 @@
   outline: none;
   resize: none;
   font: inherit;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 24px;
-  color: var(--dsw-alias-label-primary);
+  color: var(--ui-text-primary);
   background: transparent;
 }
 

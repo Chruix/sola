@@ -57,6 +57,16 @@ test('OpenAI compatible: capability gating + streaming answer + strict request s
   expect(last.body).not.toHaveProperty('tools')
 })
 
+test('OpenAI non-reasoning model ignores stale thinking preference', async ({ page }) => {
+  await seed(page, { extra: { 'chat-demo:thinking': 'true' } })
+  await page.goto('/')
+  await page.locator('textarea').first().fill('检查思考门控')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：检查思考门控', { timeout: 15000 })
+  const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
+  expect(last.body).not.toHaveProperty('reasoning_effort')
+})
+
 test('system prompt setting is sent to OpenAI compatible API', async ({ page }) => {
   await seed(page, { extra: { 'chat-demo:system-prompt': '你是测试助手。' } })
   await page.goto('/')
@@ -80,7 +90,7 @@ test('theme preference: system follows matchMedia, manual override persists afte
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
   await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(true)
-  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(21, 21, 23)')
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(0, 0, 0)')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(false)
   await page.evaluate(() => localStorage.setItem('chat-demo:theme-preference', 'dark'))
@@ -155,4 +165,81 @@ test('DeepSeek v4-pro: omits unsupported server tools/title and succeeds', async
   expect(last.body.model).toBe('deepseek-v4-pro')
   expect(last.body.tools).toBeUndefined()
   expect(last.body.title).toBeUndefined()
+})
+
+test('mobile idle attachment button opens a viewport-bound sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seed(page)
+  await page.goto('/')
+  await page.locator('textarea').first().fill('附件入口测试')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：附件入口测试', { timeout: 15000 })
+  await page.getByRole('button', { name: '上传文件' }).click()
+  const sheet = page.getByRole('dialog', { name: '上传文件' }).locator('div').first()
+  await expect(sheet).toBeVisible()
+  await page.evaluate(() => document.documentElement.style.setProperty('--app-viewport-height', '420px'))
+  const box = await sheet.boundingBox()
+  expect(box).not.toBeNull()
+  expect(box!.y).toBeGreaterThanOrEqual(0)
+  expect(box!.y + box!.height).toBeLessThanOrEqual(420)
+})
+
+test('voice settings hide unavailable system ASR and keep system TTS', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seed(page, { configs: [deepseekConfig()] })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开边栏' }).click()
+  await page.getByRole('button', { name: '设置' }).click()
+  await page.getByRole('button', { name: '朗读音色' }).click()
+  await page.getByRole('button', { name: '语音识别（ASR）' }).click()
+  await expect(
+    page.getByRole('listbox', { name: '语音识别（ASR）' }).getByRole('option', { name: '系统语音' })
+  ).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '语音合成（TTS）' }).click()
+  await expect(
+    page.getByRole('listbox', { name: '语音合成（TTS）' }).getByRole('option', { name: '系统语音' })
+  ).toHaveCount(1)
+})
+
+test('mobile settings restore root scroll position and follow visual viewport height', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seed(page, { configs: [deepseekConfig()] })
+  await page.goto('/')
+  await page.getByRole('button', { name: '打开边栏' }).click()
+  await page.getByRole('button', { name: '设置' }).click()
+  const dialog = page.getByRole('dialog', { name: '设置' })
+  const rootContent = dialog.getByText('本机用户').locator('..').locator('..')
+  await rootContent.evaluate((element) => {
+    element.scrollTop = 420
+  })
+  const before = await rootContent.evaluate((element) => element.scrollTop)
+  expect(before).toBeGreaterThan(200)
+  await page.getByRole('button', { name: '朗读音色' }).click()
+  await page.getByRole('button', { name: '返回' }).click()
+  await expect
+    .poll(() => dialog.getByText('本机用户').locator('..').locator('..').evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(before - 20)
+  await page.evaluate(() => document.documentElement.style.setProperty('--app-viewport-height', '520px'))
+  const overlayBox = await dialog.boundingBox()
+  expect(overlayBox).not.toBeNull()
+  expect(overlayBox!.height).toBeCloseTo(520, 0)
+})
+
+test('iOS native shell reserves top safe area for session content', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await seed(page)
+  await page.goto('/')
+  await page.evaluate(() => {
+    document.documentElement.dataset.nativeShell = 'ios'
+  })
+  await page.locator('textarea').first().fill('原生顶栏安全区')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：原生顶栏安全区', { timeout: 15000 })
+  const paddingTop = await page
+    .locator('main > div > div')
+    .filter({ has: page.locator('textarea') })
+    .first()
+    .evaluate((element) => parseFloat(getComputedStyle(element).paddingTop))
+  expect(paddingTop).toBeGreaterThanOrEqual(46)
 })
