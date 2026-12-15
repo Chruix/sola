@@ -69,6 +69,7 @@ export const useNativeBridge = () => {
       return
     }
     const win = window as NativeWindow
+    document.documentElement.dataset.nativeTopVisible = topBarVisible ? 'true' : 'false'
     win.webkit?.messageHandlers?.appBridge?.postMessage({
       type: 'nativeState',
       autoRead,
@@ -76,5 +77,8 @@ export const useNativeBridge = () => {
       title,
       topBarVisible,
     })
+    return () => {
+      delete document.documentElement.dataset.nativeTopVisible
+    }
   }, [autoRead, sidebarOpen, title, activeId, topBarVisible])
 }

@@ -16,6 +16,14 @@
   box-shadow: var(--ui-shadow-menu);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   backdrop-filter: blur(28px) saturate(180%);
+  animation: menu-in 140ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.97);
+  }
 }
 
 .option {
@@ -50,5 +58,11 @@
 
   &:hover {
     background-color: var(--ui-danger-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
   }
 }

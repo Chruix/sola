@@ -141,6 +141,10 @@ body[data-chat-font-size='xlarge'] {
 html[data-native-shell='ios'] {
   --native-top-extra: 46px;
 }
+/* 原生顶栏隐藏（设置/对话搜索全屏打开）时不再为其预留高度，避免全屏页顶部多出 46px 空白。 */
+html[data-native-shell='ios'][data-native-top-visible='false'] {
+  --native-top-extra: 0px;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -59,4 +59,10 @@
 - 实际验证命令与结果（2026-12-15）：`pnpm type` 通过；`pnpm lint` 0 warnings / 0 errors；`pnpm test` 16/16；`pnpm build` 通过；`PW_CHANNEL=chrome pnpm test:e2e` **84/84 通过**（约 4.0 分钟）。
 - 视觉证据：`docs/qa/screenshots/ui-refactor/direct-port-final/`，共 **70 张**（移动浅/深色空白态、对话、富文本/公式/代码、输入能力、附件气泡、键盘代理、侧栏、会话菜单/删除确认/搜索、设置根页与全部子页、API 状态与编辑器；桌面浅/深色欢迎、设置、数据、关于、模型菜单、API 编辑器、富文本）。已人工检查空白态、附件气泡、设置、聊天、侧栏、键盘代理及深色对应页面。
 - 测试维护：`tests/e2e/ui-audit.spec.ts` 将移动能力开关断言由“背景色非透明”改为真实 `aria-pressed`；关闭移动抽屉改为点击参考式主界面遮罩按钮（`关闭`）。
-- 未验证边界：本机 Windows 无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏（`ios/ChatDemo/App.swift`）仍为上一轮未编译源码，尚未包含空白态分段/圆形操作变体；当前 WebView 改动未装入新 IPA，不能表述为真机通过。
+- 未验证边界：本机 Windows 无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏（`ios/ChatDemo/App.swift`）仍为上一轮源码，尚未包含空白态分段/圆形操作变体。当前 WebView 改动已由 GitHub Actions **Build iOS IPA #49509562006**（macos-26 / Xcode 26.6，源码 `52a0182`）成功编译为未签名 IPA：`build/ios-direct-port/ChatDemo.ipa`，2,753,507 字节，SHA256 `CC918D082A21E22AE7C48EB9F1DD76B68D56ECD21AA92D8A1131E0FC68D1DDB0`，0.1.5 build 2，尚未安装到模拟器/真机，也未发布新 Release，不能表述为真机通过。
+
+## 8. 2026-12-15 用户反馈后的动画/交互修复
+
+- 用户反馈“页面过渡动画全部消失，交互逻辑非常混乱，bug 非常多”。根因：`App.module.css` 的 `not all and (min-width:768px)` 与 `prefers-reduced-motion` 写在同一媒体查询，前缀否定使它在所有移动宽度恒真并覆盖 `.main { transition:none }`；`ChatInput` textarea 失焦立即收起让空草稿展开态的首次点击被重排吞掉。
+- 已修复两处根因、补齐 Modal/Menu/settings overlay/page 入场动画与 reduced-motion 关闭；修外观行错误 chevron、语音按钮可访问名重复、原生顶栏隐藏 46px 安全区残留。
+- 新增 `tests/e2e/interaction-regression.spec.ts` 5×3；最终 Playwright 99/99。build number 升到 3，需重新构建 IPA。

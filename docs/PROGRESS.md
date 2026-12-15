@@ -190,3 +190,22 @@
 - 实际验证（2026-12-15）：`pnpm type` 通过；`pnpm lint` 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过；`PW_CHANNEL=chrome pnpm test:e2e` **84/84 通过**（约 4.0 分钟）。
 - 视觉证据：`docs/qa/screenshots/ui-refactor/direct-port-final/` 共 70 张（移动浅/深色核心页与全部设置子页/API 状态/富文本/键盘代理/附件/抽屉/菜单；桌面浅/深色欢迎/设置/数据/关于/模型菜单/API 编辑器/富文本），已人工检查空白态、附件气泡、设置、聊天、侧栏、键盘代理及深色对应页面。
 - 未验证边界：本机 Windows 无 Xcode / iOS Simulator / Android Emulator；`ios/ChatDemo/App.swift` 原生顶栏仍为上一轮未编译源码，未包含空白态分段/圆形操作变体；当前 WebView 改动未装入新 IPA，不能表述为真机通过。真实第三方 API 仍未验证（E2E 使用本地 mock HTTP/SSE）。
++
+## 2026-12-15 构建 iOS 未签名 IPA（UI 直接移植）
+
+- 本地预检：`pnpm build`、`pnpm ios:sync` 通过；将当前提交树以快进方式推送到 `Chruix/chat-demo-ios` `main`：`52a0182f13595819d938648ff13057ea6aa10345`（父 `828cf9d`，工作树与本地 `72ba8c3` 一致）。
+- CI：GitHub Actions **Build iOS IPA #49509562006** success（40s，`macos-26` + Xcode 26.6；Build web app → Sync web assets → Build unsigned app → Package IPA → Upload IPA 全部成功）。这验证了上一轮未编译的 `ios/ChatDemo/App.swift` 与 `WebView.swift` 改动可以通过 Release 编译。
+- 产物：`build/ios-direct-port/ChatDemo.ipa`，**2,753,507 字节**，SHA256 `CC918D082A21E22AE7C48EB9F1DD76B68D56ECD21AA92D8A1131E0FC68D1DDB0`（`build/` 已忽略，不提交）。
+- 产物核验：zip 校验通过（172 entries），二进制 `ChatDemo` 396,160 字节；`Info.plist`：CFBundleDisplayName=`Chat Demo`、CFBundleIdentifier=`com.chruix.chatdemo`、CFBundleShortVersionString=`0.1.5`、CFBundleVersion=`2`、MinimumOSVersion=`16.0`；`Payload/ChatDemo.app/www/static/js/main.1884ee07.js` 包含新 UI 标记（开始语音、`composerModeVoice`、欢迎语）。
+- 未做/边界：未安装到 iOS Simulator 或物理真机复测，未创建新 GitHub Release（最新 Release v0.1.5 仍指向旧包，不能把本地产物表述为已发布版本）；iOS 原生顶栏仍为上一轮源码，不含空白态分段/圆形操作变体。
+
+## 2026-12-15 UI 直接移植反馈修复（动画消失 / 交互混乱）
+
+- 用户反馈：“页面过渡动画全部消失，交互逻辑非常混乱，bug非常多”。定位并修复两条主因：
+  1. `src/app/App.module.css` 的 `@media not all and (min-width: 768px) and (prefers-reduced-motion: reduce)` 是非法优先级组合：`not` 否定整组查询，`min-width` 为 false 使组合在任意移动宽度恒为 true，`.main { transition: none }` 覆盖抽屉 380ms 推入过渡。改为基础 `.main` 过渡 + 独立 `@media (prefers-reduced-motion: reduce)` 才关闭；恢复抽屉推入/回退、主界面 54px 圆角过渡。
+  2. `src/components/chatInput/ChatInput.tsx` 的 textarea `onBlur` 立即 `setComposerFocused(false)`：会话空草稿的展开态里，点同输入区的 + / 麦克风 / 思考仪表 / 搜索 / 主按钮会先触发失焦→`compact` 重排，按钮在原位消失导致首次点击被吞。改为 140ms 延迟收起并检查 activeElement 是否仍在 wrapper 内；焦点回输入区则取消。
+- 补齐动画：`Modal` overlay/content 入场、`Menu` 菜单入场、移动设置 overlay 淡入 + 每个设置页面的 `settings-page-in`（220ms 右移淡入）；全部新增动画都仅放在 `@media (prefers-reduced-motion: reduce)` 外并有对应关闭。
+- 其他交互修正：外观行不再用“上下选择”图标却跳转页面（改回普通 chevron）；移动端主语音按钮使用独立可访问名“开始语音”，与“语音输入”麦克风、“开始语音对话”CTA 区分；原生顶栏隐藏时 `data-native-top-visible=false` 将 `--native-top-extra` 归零（设置/对话搜索全屏页不再多出 46px 顶部空白）。
+- 新增 `tests/e2e/interaction-regression.spec.ts` 5 个用例（3 projects）：抽屉过渡中途采样、设置页/菜单/模态入场动画、失焦前点击不丢失、语音 tab/CTA 往返回归、原生顶栏隐藏安全区释放。
+- 验证：`pnpm type` 通过；`pnpm lint` 0/0；`pnpm test` 16/16；`pnpm build` 通过；Playwright 全量 84→**99 用例**（含新增 5×3）回归通过（首次全量有 4 个 Windows 截图写入 UNKNOWN 临时错误，单独重跑 8 用例全过，随后以全新 stage 再跑确认）。
+- 重新构建：iOS build number 由 2 升到 **3**（MARKETING_VERSION 仍 0.1.5），提交树推送 Chruix/chat-demo-ios main，等待新 Build iOS IPA。

@@ -10,12 +10,14 @@
 | Lint | `pnpm lint` | 0 warnings / 0 errors |
 | 单元测试 | `pnpm test` | 16/16 通过 |
 | 构建 | `pnpm build` | rspack production 通过 |
-| 完整 Web E2E | `$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='direct-port-1'; pnpm test:e2e` | **84/84 通过**（desktop-light / mobile-light / mobile-dark，约 4.0 分钟） |
+| 完整 Web E2E | `$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='direct-port-final'; pnpm test:e2e` | **99/99 通过**（84 既有 + 15 新回归，desktop-light / mobile-light / mobile-dark） |
 | UI 审计截图 | 同上 `ui-audit.spec.ts` 10 个场景 | 10/10 场景通过，70 张截图整理到 `docs/qa/screenshots/ui-refactor/direct-port-final/` |
+| iOS 未签名 IPA | 推送至 `Chruix/chat-demo-ios` main `52a0182` 触发 `build-ios-ipa.yml` | **Build iOS IPA #49509562006 success**（40s）；`build/ios-direct-port/ChatDemo.ipa`，2,753,507 字节，SHA256 `CC918D08...DDB0`，0.1.5 build 2，未发布 Release |
 
 - 直接移植范围：VoiceOrb/云场、悬浮顶栏与分段胶囊、欢迎页、输入区/附件气泡/思考仪表、抽屉推入 + 54px 圆角、设置全屏分组与线性图标；详见 `docs/qa/UI_DIRECT_PORT_PLAN.md`。
 - 测试变更：移动能力开关断言由背景色改为 `aria-pressed`；移动抽屉关闭改为点击主界面遮罩 `关闭` 按钮。业务请求体、能力门控、流式回复、附件/本地解析、设置持久化/滚动恢复、安全区等断言保持。
-- 证据与边界：截图只证明 Chrome/WebView（390×844 dpr3 与 1280×800），不证明 iOS 原生顶栏或真机；当前 SwiftUI 顶栏源码未编译、未包含空白态变体，当前 WebView 改动未装入新 IPA。
+- 新增 `tests/e2e/interaction-regression.spec.ts`：抽屉 380ms 过渡中途采样、设置页/菜单/模态入场动画、失焦前点击不丢失、语音 tab/CTA 往返回归、原生顶栏隐藏安全区释放。
+- 证据与边界：截图只证明 Chrome/WebView（390×844 dpr3 与 1280×800），不证明 iOS 原生顶栏或真机；当前 SwiftUI 顶栏源码已通过 CI Release 编译（#49509562006）但未包含空白态变体，新 IPA 尚未安装到模拟器/真机，未发布 Release。
 
 ## 2026-12-15 Pinky 物理真机测试
 

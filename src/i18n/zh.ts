@@ -199,6 +199,7 @@ export const zh = {
   dragFileDesc: '最多 {count} 个，每个 {size}MB',
   voiceInput: '语音输入',
   startVoice: '开始语音',
+  startVoiceConversation: '开始语音对话',
   composerModeLabel: '输入模式',
   composerModeChat: '对话',
   composerModeVoice: '语音',

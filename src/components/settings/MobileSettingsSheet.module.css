@@ -8,6 +8,7 @@
   display: flex;
   align-items: flex-end;
   background: var(--ui-bg-settings);
+  animation: settings-overlay-in var(--ui-duration-standard) ease-out both;
 }
 
 .sheet {
@@ -27,6 +28,12 @@
 @keyframes settings-sheet-in {
   from {
     transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes settings-overlay-in {
+  from {
+    opacity: 0;
   }
 }
 
@@ -103,6 +110,7 @@
   overflow-y: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  animation: settings-page-in var(--ui-duration-standard) var(--ui-ease) both;
 }
 
 .content::-webkit-scrollbar,
@@ -250,6 +258,14 @@
   padding: 20px 16px calc(28px + var(--safe-bottom));
   overflow-y: auto;
   scrollbar-width: none;
+  animation: settings-page-in var(--ui-duration-standard) var(--ui-ease) both;
+}
+
+@keyframes settings-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
 }
 
 .choiceRow {
@@ -379,7 +395,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .overlay,
-  .sheet {
+  .sheet,
+  .content,
+  .pageContent {
     animation: none;
   }
 }

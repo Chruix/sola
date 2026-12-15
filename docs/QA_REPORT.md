@@ -122,6 +122,12 @@
 
 - 范围：克隆参考仓库（`dc6e6a52b14a67051f6534cc674cc32ddd9cb9d1`）后，把主聊天、欢迎页、悬浮顶栏/分段胶囊、输入区/附件气泡/思考仪表、抽屉推入与设置全屏分组组件级翻译到 React WebView；详细映射见 `docs/qa/UI_DIRECT_PORT_PLAN.md`。
 - 静态与单测：`pnpm type` 通过；`pnpm lint` 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过。
-- 浏览器 E2E：`PW_CHANNEL=chrome pnpm test:e2e` **84/84 通过**（约 4.0 分钟，desktop-light / mobile-light / mobile-dark）。
+- 浏览器 E2E：`PW_CHANNEL=chrome pnpm test:e2e` **99/99 通过**（84 既有 + 15 新交互动画回归，desktop-light / mobile-light / mobile-dark）。
 - 视觉证据：`docs/qa/screenshots/ui-refactor/direct-port-final/` 70 张；已人工检查移动浅/深色空白态、附件气泡、设置、对话、抽屉、键盘代理与桌面页面。
 - 未验证：本机无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏仍为上一轮未编译源码且不含空白态变体；当前 WebView 改动未装入新 IPA；真实第三方 API 未测（E2E 为本地 mock HTTP/SSE）。
+
+## 10. 2026-12-15 用户反馈修复（动画与交互）
+
+- 根因一：`App.module.css` 的组合媒体查询前缀否定优先级错误使 reduced-motion 的 `transition:none` 在全部移动端命中，抽屉推入无动画。已改基础 `.main` transition + 独立 reduced-motion 覆盖；恢复 380ms 推入/回退。
+- 根因二：`ChatInput` textarea 失焦立刻 `setComposerFocused(false)` 使空草稿会话展开态先塌缩，点 +、麦克风、思考/搜索、主按钮首次点击被吞；改 140ms 延迟 + activeElement 判定。
+- 补齐 Modal/Menu/settings overlay/settings page 动画；修外观行错误 chevron、语音按钮可访问名重复、原生顶栏隐藏的 46px 安全区残留。新增 `interaction-regression.spec.ts` 5×3；最终 Playwright **99/99**；全部静态检查通过。

@@ -210,6 +210,8 @@ test('mobile settings restore root scroll position and follow visual viewport he
   await page.getByRole('button', { name: '设置' }).click()
   const dialog = page.getByRole('dialog', { name: '设置' })
   const rootContent = dialog.getByText('本机用户').locator('..').locator('..')
+  // Playwright 的 click 会自动 scrollIntoView；先滚到目标行，再固定测量起点，避免点击本身改变 scrollTop。
+  await page.getByRole('button', { name: '朗读音色' }).scrollIntoViewIfNeeded()
   await rootContent.evaluate((element) => {
     element.scrollTop = 420
   })

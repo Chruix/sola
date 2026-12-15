@@ -53,3 +53,10 @@
 - 上述两项目前仅完成源码修改；本机无 Xcode，**未编译、未生成新 IPA、未在真机复测**，不能标为已通过。
 - 物理真机还观察到消息内容越过原生顶栏安全区、空闲附件按钮不可点击、键盘遮挡附件面板等问题；Web/WebView 修复与浏览器回归结果见真机报告，仍需新 IPA 真机复测。
 - 物理真机测试针对已安装 0.1.5，不代表当前工作区未提交 `App.swift`/`WebView.swift` 已通过编译或运行。
+
+## 2026-12-15 当前工作区 IPA 编译验证
+
+- 已将当前提交树推送到 `Chruix/chat-demo-ios` `main`（`52a0182`），触发 **Build iOS IPA #49509562006**：success（40s，macos-26 / Xcode 26.6，Build web app、Sync web assets、Build unsigned app、Package IPA、Upload IPA 全通过）。
+- 这说明当前 `App.swift` 与 `WebView.swift` 源码已通过 Xcode Release 编译；上一节“未编译”状态由本次 CI 结果更新为**已编译**。
+- 产物下载到 `build/ios-direct-port/ChatDemo.ipa`（2,753,507 字节，SHA256 `CC918D08...DDB0`）；Info.plist 为 Chat Demo / com.chruix.chatdemo / 0.1.5 / build 2 / iOS 16.0，包内 Web 资源包含新 UI 标记。
+- 仍未验证：当前包未安装到 iOS Simulator / 物理真机；原生顶栏仍为上一轮源码，不含空白态分段/圆形操作变体；未发布新 GitHub Release。

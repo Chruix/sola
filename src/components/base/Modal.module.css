@@ -10,6 +10,7 @@
   justify-content: center;
   padding: 16px;
   background-color: var(--ui-scrim);
+  animation: modal-overlay-in 180ms ease-out both;
 }
 
 .content {
@@ -25,6 +26,20 @@
   font: var(--ui-font-body);
   background-color: var(--ui-bg-elevated);
   box-shadow: var(--ui-shadow-menu);
+  animation: modal-content-in var(--ui-duration-standard) var(--ui-ease) both;
+}
+
+@keyframes modal-overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-content-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
 }
 
 .header {
@@ -102,5 +117,12 @@
     flex: 1;
     min-height: 48px;
     font-size: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .content {
+    animation: none;
   }
 }

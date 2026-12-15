@@ -218,7 +218,7 @@ export const MobileSettingsSheet = () => {
             <div className={styles.groupLabel}>{t('settingsAppGroup')}</div>
             <div className={styles.group}>
               <Row icon={<GlobeIcon />} label={t('settingsLocalePreference')} value={locale === 'zh-CN' ? t('settingsLocaleZhCN') : t('settingsLocaleEnUS')} onClick={() => openPage('language')} />
-              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => openPage('appearance')} expand />
+              <Row icon={<SunIcon />} label={t('settingsAppearance')} value={themeLabel(themePreference, t)} onClick={() => openPage('appearance')} />
               <Row icon={<FontIcon />} label={t('settingsFontSize')} onClick={() => openPage('font')} />
               <Row icon={<SparkleIcon />} label={t('settingsPersonalization')} onClick={() => openPage('personal')} />
             </div>

@@ -24,6 +24,7 @@ export const Welcome = () => {
             <button
               type="button"
               className={styles.voiceCta}
+              aria-label={t('startVoiceConversation')}
               onClick={() => {
                 if (ensureApiKey()) {
                   setVoiceMode(true)

@@ -16,9 +16,16 @@
 - `pnpm type`、`pnpm lint`（0 warnings / 0 errors）、`pnpm test`（16/16）、`pnpm build` 全部通过。
 - `PW_CHANNEL=chrome pnpm test:e2e`：**84/84 通过**（约 4.0 分钟）。
 - `UI_CAPTURE_STAGE=direct-port-1` UI 审计 10/10 场景通过，最终证据整理为 `docs/qa/screenshots/ui-refactor/direct-port-final/`（70 张），已人工检查移动浅/深色核心页面与桌面页面。
+- GitHub Actions **Build iOS IPA #49509562006** success（40s，macos-26 / Xcode 26.6，源码 `Chruix/chat-demo-ios` `52a0182`）；未签名 IPA 下载至 `build/ios-direct-port/ChatDemo.ipa`，2,753,507 字节，SHA256 `CC918D082A21E22AE7C48EB9F1DD76B68D56ECD21AA92D8A1131E0FC68D1DDB0`，Info.plist 0.1.5 build 2 / iOS 16.0，包内 Web 资源含新 UI 标记。
 
 ### Not verified
-- 本机无 Xcode / iOS Simulator / Android Emulator；iOS 原生顶栏仍为上一轮未编译源码（不含空白态分段/圆形操作变体），当前 WebView 改动未装入新 IPA，不能表述为真机通过；E2E 仍使用本地 mock HTTP/SSE。
+- 本机无 Xcode / iOS Simulator / Android Emulator；当前 Swift 源码已通过 CI Release 编译，但新 IPA 未安装到模拟器/真机，未发布新 Release，不能表述为真机通过；iOS 原生顶栏仍不含空白态分段/圆形操作变体；E2E 仍使用本地 mock HTTP/SSE。
+
+### Fixed — 2026-12-15 用户反馈（动画 / 交互）
+- **动画消失根因**：`App.module.css` 的 `@media not all and (min-width:768px) and (prefers-reduced-motion:reduce)` 恒真，覆盖 `.main { transition:none }`；改为基础过渡 + 独立的 `@media (prefers-reduced-motion:reduce)`。抽屉 380ms 推入/回退与 54px 圆角恢复。
+- **点击被吞**：`ChatInput` textarea 失焦立即把非空会话收起为 compact，导致点同区 +/麦克风/思考/搜索/主按钮时原位重排、首次点击丢失；改为 140ms 延迟检查 activeElement 的 blur 定时器。
+- 补齐 Modal/Menu/settings overlay/settings page 入场动画（含 reduced-motion 关闭）；外观行移除错误的上/下 chevron；语音按钮可访问名区分（开始语音对话 / 开始语音 / 语音输入）；原生顶栏隐藏时 `--native-top-extra` 归零。
+- 新增 `tests/e2e/interaction-regression.spec.ts` 5 用例×3 projects；最终 Playwright 99/99。iOS 构建号升至 build 3。
 
 ## Unreleased — UI/UX 专项重构（2026-12-15）
 

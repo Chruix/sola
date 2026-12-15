@@ -209,6 +209,7 @@ export const en = {
   dragFileDesc: 'Up to {count} files, {size} MB each',
   voiceInput: 'Voice input',
   startVoice: 'Start voice',
+  startVoiceConversation: 'Start voice chat',
   composerModeLabel: 'Input mode',
   composerModeChat: 'Chat',
   composerModeVoice: 'Voice',

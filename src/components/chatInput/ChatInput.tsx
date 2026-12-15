@@ -85,6 +85,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const hasAttachmentAction = capabilities.files || capabilities.vision
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const blurTimerRef = useRef<number | null>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
   const voiceMode = useComposerUi((state) => state.voiceMode)
@@ -92,6 +94,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const [composerFocused, setComposerFocused] = useState(false)
 
   useEffect(() => () => setVoiceMode(false), [setVoiceMode])
+  useEffect(
+    () => () => {
+      if (blurTimerRef.current !== null) {
+        window.clearTimeout(blurTimerRef.current)
+      }
+    },
+    []
+  )
 
   useLayoutEffect(() => {
     const toggles = togglesRef.current
@@ -227,6 +237,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   return (
     <div
+      ref={wrapperRef}
       className={clsx(
         styles.wrapper,
         sessionId === null ? styles.home : styles.session,
@@ -254,8 +265,27 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           disabled={importingHistory}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          onFocus={() => setComposerFocused(true)}
-          onBlur={() => setComposerFocused(false)}
+          onFocus={() => {
+            if (blurTimerRef.current !== null) {
+              window.clearTimeout(blurTimerRef.current)
+              blurTimerRef.current = null
+            }
+            setComposerFocused(true)
+          }}
+          onBlur={() => {
+            // 移动端失焦会立即把输入区收成紧凑胶囊。若用户点的是同一输入区里的 +、麦克风、
+            // 思考/搜索或发送按钮，先延迟收拢，让这次点击落在原按钮上；焦点回到输入区则取消。
+            if (blurTimerRef.current !== null) {
+              window.clearTimeout(blurTimerRef.current)
+            }
+            blurTimerRef.current = window.setTimeout(() => {
+              blurTimerRef.current = null
+              const active = document.activeElement
+              if (!(active instanceof Node) || !wrapperRef.current?.contains(active)) {
+                setComposerFocused(false)
+              }
+            }, 140)
+          }}
           onMouseDown={(event) => {
             // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
             if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
@@ -437,7 +467,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 <button
                   type="button"
                   className={styles.sendButton}
-                  aria-label={t('voiceInput')}
+                  aria-label={t('startVoice')}
                   aria-disabled={!voice.available}
                   onClick={() => {
                     if (voice.available && voice.status === 'idle' && ensureApiKey()) {
