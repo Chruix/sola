@@ -29,15 +29,17 @@ import styles from './Settings.module.css'
 const DEFAULT_MODELS = DEFAULT_API_MODELS.join(', ')
 
 /** 协议选择器上的名称与说明（i18n key） */
-const PROTOCOL_LABEL: Record<ApiProtocol, 'apiConfigProtocolDeepseek' | 'apiConfigProtocolOpenai' | 'apiConfigProtocolAnthropic'> = {
+const PROTOCOL_LABEL: Record<ApiProtocol, 'apiConfigProtocolDeepseek' | 'apiConfigProtocolOpenai' | 'apiConfigProtocolAnthropic' | 'apiConfigProtocolGoogle'> = {
   deepseek: 'apiConfigProtocolDeepseek',
   openai: 'apiConfigProtocolOpenai',
   anthropic: 'apiConfigProtocolAnthropic',
+  google: 'apiConfigProtocolGoogle',
 }
-const PROTOCOL_HINT: Record<ApiProtocol, 'apiConfigProtocolHintDeepseek' | 'apiConfigProtocolHintOpenai' | 'apiConfigProtocolHintAnthropic'> = {
+const PROTOCOL_HINT: Record<ApiProtocol, 'apiConfigProtocolHintDeepseek' | 'apiConfigProtocolHintOpenai' | 'apiConfigProtocolHintAnthropic' | 'apiConfigProtocolHintGoogle'> = {
   deepseek: 'apiConfigProtocolHintDeepseek',
   openai: 'apiConfigProtocolHintOpenai',
   anthropic: 'apiConfigProtocolHintAnthropic',
+  google: 'apiConfigProtocolHintGoogle',
 }
 
 /** 模型列表允许用中英文逗号或换行分隔 */

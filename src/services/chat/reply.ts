@@ -1,6 +1,7 @@
 import type {
   AssistantBlockParam,
   FileBlockParam,
+  InlineImageBlockParam,
   MessageParam,
   MessageStreamEvent,
   OutputBlockStart,
@@ -21,7 +22,7 @@ import type {
  */
 const toFileBlocks = (files: FileAttachment[]): FileBlockParam[] =>
   files.flatMap(({ serverId, isImage }) =>
-    serverId
+    serverId && !serverId.startsWith('inline:')
       ? [
           {
             type: isImage ? 'image' : 'document',
@@ -201,9 +202,32 @@ const isUsableReply = (message: Message): message is AssistantMessage =>
   !message.blocks.some((block) => block.type === 'text' && block.isTemplate) &&
   getReplyText(message) !== ''
 
-/** 有文件时用内容块数组：先文件后文本，文件按 Files API 的 file_id 引用 */
-const toUserParam = ({ content, files }: UserMessage): MessageParam => {
-  const blocks = toFileBlocks(files)
+export type InlineImageMap = ReadonlyMap<string, { mediaType: string; data: string }>
+export type LocalTextMap = ReadonlyMap<string, string>
+
+/** 有文件时用内容块数组：先文件后文本，文件按 Files API 的 file_id 引用；vision 协议用内联 base64 图片块 */
+const toUserParam = (
+  { content, files }: UserMessage,
+  inlineImages?: InlineImageMap,
+  localTexts?: LocalTextMap
+): MessageParam => {
+  const blocks: (FileBlockParam | InlineImageBlockParam | TextBlockParam)[] = [...toFileBlocks(files)]
+  if (inlineImages) {
+    for (const file of files) {
+      const image = inlineImages.get(file.id)
+      if (image) {
+        blocks.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } })
+      }
+    }
+  }
+  if (localTexts) {
+    for (const file of files) {
+      const text = localTexts.get(file.id)
+      if (text) {
+        blocks.push({ type: 'text', text: `\n\n[文件：${file.name}]\n${text}` })
+      }
+    }
+  }
   return blocks.length === 0
     ? { role: 'user', content }
     : {
@@ -305,7 +329,10 @@ export const toRequestMessages = (
   question: UserMessage,
   prefix?: AssistantMessage,
   thinking = prefix?.thinking ?? false,
-  latestReminder?: string
+  latestReminder?: string,
+  inlineImages?: InlineImageMap,
+  localTexts?: LocalTextMap,
+  contextBudgetTokens?: number | null
 ): MessageParam[] => {
   const messages: MessageParam[] = []
   let previousReminder: string | undefined
@@ -316,16 +343,26 @@ export const toRequestMessages = (
       previousReminder = reminder
     }
   }
-  for (const [user, reply] of getContextRounds(history)) {
+  let rounds = getContextRounds(history)
+  if (contextBudgetTokens && contextBudgetTokens > 0) {
+    const estimate = (pair: [UserMessage, AssistantMessage]) =>
+      Math.ceil(JSON.stringify([toUserParam(pair[0], inlineImages, localTexts), toAssistantParam(pair[1])]).length / 4)
+    let used = rounds.reduce((n, pair) => n + estimate(pair), 0)
+    while (rounds.length > 0 && used > contextBudgetTokens) {
+      used -= estimate(rounds[0])
+      rounds = rounds.slice(1)
+    }
+  }
+  for (const [user, reply] of rounds) {
     // 历史提问没有文字、附件也都没有 serverId 时，提问为空，连同回答一起省略。
-    if (!user.content && toFileBlocks(user.files).length === 0) {
+    if (!user.content && toFileBlocks(user.files).length === 0 && !user.files.some((file) => inlineImages?.has(file.id) || localTexts?.has(file.id))) {
       continue
     }
     appendReminder(reply.latestReminder)
-    messages.push(toUserParam(user), toAssistantParam(reply))
+    messages.push(toUserParam(user, inlineImages, localTexts), toAssistantParam(reply))
   }
   appendReminder(latestReminder)
-  messages.push(toUserParam(question))
+  messages.push(toUserParam(question, inlineImages, localTexts))
   if (prefix?.prefix) {
     const assistant = toAssistantParam(prefix, true, thinking)
     // 没有非空白正文或有效思考时直接重发原问题，避免服务端拒绝空 Prefill。

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
 
 const OPENAI_ORIGIN = 'http://127.0.0.1:18081/v1'
 const MOCK = 'http://127.0.0.1:18081'
@@ -38,7 +39,7 @@ test('OpenAI compatible: capability gating + streaming answer + strict request s
   await page.goto('/')
   await expect(page.getByRole('button', { name: /深度思考/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /智能搜索/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /上传文件/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /上传文件/ })).toHaveCount(1)
   const textarea = page.locator('textarea').first()
   await textarea.fill('你好 E2E')
   await textarea.press('Enter')
@@ -95,4 +96,47 @@ test('mobile viewport: mobile header and no horizontal overflow', async ({ page 
   await expect(page.getByRole('button', { name: '打开边栏' })).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
+})
+
+test('local document upload: text content is parsed into OpenAI request', async ({ page }) => {
+  await seed(page, { configs: [openAIConfig({ model: 'gpt-4o-mini', models: ['gpt-4o-mini'] })], extra: {} })
+  await page.goto('/')
+  const input = page.locator('input[type=file]').first()
+  await input.setInputFiles(resolve(process.cwd(), 'tests/fixtures/sample.txt'))
+  await page.locator('textarea').first().fill('读一下这个文件')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：', { timeout: 15000 })
+  await expect(page.locator('body')).toContainText('Hello TXT file content 2026')
+  const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
+  const messageText = JSON.stringify(last.body.messages)
+  expect(messageText).toContain('Hello TXT file content 2026')
+  expect(messageText).toContain('sample.txt')
+})
+
+for (const [fixture, expected] of [
+  ['sample.pdf', 'Hello PDF 2026'],
+  ['sample.docx', '你好 Word 文档 2026'],
+] as const) {
+  test('local document upload: ' + fixture + ' content is parsed in browser', async ({ page }) => {
+    await seed(page, { configs: [openAIConfig({ model: 'gpt-4o-mini', models: ['gpt-4o-mini'] })], extra: {} })
+    await page.goto('/')
+    await page.locator('input[type=file]').first().setInputFiles(resolve(process.cwd(), 'tests/fixtures/' + fixture))
+    await page.locator('textarea').first().fill('读文件 ' + fixture)
+    await page.locator('textarea').first().press('Enter')
+    await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：', { timeout: 15000 })
+    await expect(page.locator('body')).toContainText(expected)
+    const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
+    expect(JSON.stringify(last.body.messages)).toContain(expected)
+  })
+}
+test('custom search service results enter system context when search enabled on OpenAI', async ({ page }) => {
+  await seed(page, { configs: [openAIConfig()], extra: { 'chat-demo:search': 'true', 'chat-demo:search-service': JSON.stringify({ provider: 'custom', endpoint: 'http://127.0.0.1:18081/search', apiKey: '' }) } })
+  await page.goto('/')
+  await page.locator('textarea').first().fill('搜索一个问题')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('这是 OpenAI 兼容模拟回答：', { timeout: 15000 })
+  const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
+  expect(JSON.stringify(last.body.messages)).toContain('Search Result A')
+  expect(JSON.stringify(last.body.messages)).toContain('[联网搜索结果')
+  expect(JSON.stringify(last.body.messages)).toContain('This is page content A')
 })

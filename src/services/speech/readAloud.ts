@@ -2,8 +2,9 @@ import { create } from 'zustand'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { ApiError } from '../api/client.js'
 import { classifyApiError } from '../api/errors.js'
-import { synthesize, TTS_SAMPLE_RATE } from '../api/speech.js'
-import { getActiveApiKey, useSettings } from '../settings.js'
+import { TTS_SAMPLE_RATE } from '../api/speech.js'
+import { synthesizeAudio, systemSpeechAvailable } from '../voice/service.js'
+import { useSettings } from '../settings.js'
 
 /**
  * 朗读：同一时间只读一条回复。
@@ -36,6 +37,9 @@ const finish = (controller: AbortController) => {
 
 /** 停止当前朗读（发送、停止生成、切换会话等场景调用） */
 export const stopReadAloud = () => {
+  if (systemSpeechAvailable()) {
+    window.speechSynthesis.cancel()
+  }
   if (current) {
     const { controller } = current
     controller.abort()
@@ -92,14 +96,43 @@ export const toggleReadAloud = (
   current = { controller, context }
   useReadAloud.setState({ messageId, status: 'loading' })
   // 音色与 API 在开始朗读时读取，设置中切换后下一次朗读生效
-  const { ttsVoice } = useSettings.getState()
+  const setting = useSettings.getState()
+  if (setting.voiceService.tts === 'system' && systemSpeechAvailable()) {
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.onend = () => {
+      if (useReadAloud.getState().messageId === messageId) {
+        useReadAloud.setState({ messageId: null, status: 'idle' })
+      }
+    }
+    utterance.onerror = (event) => {
+      if (useReadAloud.getState().messageId === messageId) {
+        useReadAloud.setState({ messageId: null, status: 'idle' })
+        onError(new Error(event.error))
+      }
+    }
+    useReadAloud.setState({ status: 'playing' })
+    window.speechSynthesis.speak(utterance)
+    return
+  }
 
   void (async () => {
     let nextTime = 0
     let lastSource: AudioBufferSourceNode | null = null
     let rest = new Uint8Array(0)
     try {
-      const stream = await synthesize(getActiveApiKey(), text, ttsVoice, controller.signal)
+      const synthesized = await synthesizeAudio(text, controller.signal)
+      if (synthesized.kind === 'audio') {
+        const decoded = await context.decodeAudioData(synthesized.data.slice(0))
+        const source = context.createBufferSource()
+        source.buffer = decoded
+        source.connect(context.destination)
+        source.onended = () => finish(controller)
+        useReadAloud.setState({ status: 'playing' })
+        source.start()
+        return
+      }
+      const stream = synthesized.stream
       const reader = stream.getReader()
       controller.signal.addEventListener('abort', () => void reader.cancel().catch(() => {}))
       for (;;) {

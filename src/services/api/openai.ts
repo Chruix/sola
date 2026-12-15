@@ -20,12 +20,37 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** 内部消息 → OpenAI Chat Completions messages；跳过 DeepSeek 专属的 latest_reminder 角色。 */
-type OpenAIMessage = { role: 'system' | 'user' | 'assistant'; content: string }
+type OpenAIContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+type OpenAIMessage = { role: 'system' | 'user' | 'assistant'; content: string | OpenAIContentPart[] }
 
 const textOfBlocks = (blocks: unknown[]): string =>
   blocks
     .map((block) => (isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? block.text : ''))
     .join('')
+
+/** 用户 content：纯文本时仍是字符串（兼容所有兼容服务），有 inline 图片时改多段 image_url。 */
+const toOpenAIUserContent = (content: unknown): string | OpenAIContentPart[] | null => {
+  if (typeof content === 'string') {return content || null}
+  if (!Array.isArray(content)) {return null}
+  const parts: OpenAIContentPart[] = []
+  for (const block of content) {
+    if (!isRecord(block)) {continue}
+    if (block.type === 'text' && typeof block.text === 'string') {
+      if (block.text) {parts.push({ type: 'text', text: block.text })}
+    } else if (
+      block.type === 'image' &&
+      isRecord(block.source) &&
+      block.source.type === 'base64' &&
+      typeof block.source.media_type === 'string' &&
+      typeof block.source.data === 'string'
+    ) {
+      parts.push({ type: 'image_url', image_url: { url: `data:${block.source.media_type};base64,${block.source.data}` } })
+    }
+  }
+  if (parts.length === 0) {return null}
+  if (parts.every((part) => part.type === 'text')) {return (parts as { type: 'text'; text: string }[]).map((part) => part.text).join('')}
+  return parts
+}
 
 export const toOpenAIMessages = (body: CreateMessageRequest): OpenAIMessage[] => {
   const messages: OpenAIMessage[] = []
@@ -37,8 +62,7 @@ export const toOpenAIMessages = (body: CreateMessageRequest): OpenAIMessage[] =>
       continue
     }
     if (message.role === 'user') {
-      const content =
-        typeof message.content === 'string' ? message.content : textOfBlocks(message.content)
+      const content = toOpenAIUserContent(message.content)
       if (content) {
         messages.push({ role: 'user', content })
       }
@@ -102,6 +126,9 @@ export async function* streamOpenAIMessage(
     messages: toOpenAIMessages(body),
     stream: true,
     stream_options: { include_usage: true },
+    ...(body.thinking?.type === 'enabled' ? { reasoning_effort: 'medium' } : {}),
+    ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
+    ...(typeof body.max_tokens === 'number' ? { max_tokens: body.max_tokens } : {}),
   }
   const response = await request(`${openAiApiBase(origin)}/chat/completions`, {
     method: 'POST',

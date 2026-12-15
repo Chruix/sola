@@ -6,6 +6,7 @@ import { readServerSentEvents } from './sse.js'
 import { apiModelsUrl, type ApiProtocol } from './protocols.js'
 import { streamAnthropicMessage } from './anthropic.js'
 import { streamOpenAIMessage } from './openai.js'
+import { streamGeminiMessage } from './gemini.js'
 import type {
   CreateMessageRequest,
   FileObject,
@@ -35,6 +36,9 @@ export const modelListHeaders = (apiKey: string, protocol: ApiProtocol): Record<
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true',
     }
+  }
+  if (protocol === 'google') {
+    return apiKey ? { 'x-goog-api-key': apiKey } : {}
   }
   return apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
 }
@@ -212,6 +216,10 @@ export async function* streamChatMessage(
   }
   if (config.protocol === 'anthropic') {
     yield* streamAnthropicMessage(apiKey, body, signal, config.origin)
+    return
+  }
+  if (config.protocol === 'google') {
+    yield* streamGeminiMessage(apiKey, body, signal, config.origin)
     return
   }
   yield* streamMessage(apiKey, body, signal)

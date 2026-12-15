@@ -64,3 +64,52 @@ export const synthesize = async (
   }
   return response.body
 }
+
+/** OpenAI 兼容语音转写：POST {base}/audio/transcriptions，multipart file + model。 */
+export const transcribeOpenAICompatible = async (
+  origin: string,
+  apiKey: string,
+  model: string,
+  audio: Blob,
+  signal?: AbortSignal
+): Promise<string> => {
+  const form = new FormData()
+  form.append('file', audio, 'recording.wav')
+  form.append('model', model)
+  const base = origin.replace(/\/+$/, '').replace(/\/v1$/i, '')
+  const response = await request(`${base}/v1/audio/transcriptions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal,
+  })
+  const raw = await response.text()
+  try {
+    const body: unknown = JSON.parse(raw)
+    if (typeof body === 'object' && body !== null && 'text' in body && typeof body.text === 'string') {
+      return body.text
+    }
+  } catch {
+    // 也允许纯文本响应
+  }
+  return raw
+}
+
+/** OpenAI 兼容语音合成：POST {base}/audio/speech，返回 mp3 等音频字节。 */
+export const synthesizeOpenAICompatible = async (
+  origin: string,
+  apiKey: string,
+  model: string,
+  voice: string,
+  text: string,
+  signal: AbortSignal
+): Promise<ArrayBuffer> => {
+  const base = origin.replace(/\/+$/, '').replace(/\/v1$/i, '')
+  const response = await request(`${base}/v1/audio/speech`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, input: text, voice, response_format: 'mp3' }),
+    signal,
+  })
+  return response.arrayBuffer()
+}

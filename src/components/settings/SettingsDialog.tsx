@@ -37,6 +37,9 @@ import { showToast } from '../base/toastState.js'
 import { ApiSettings } from './ApiSettings.js'
 import { AboutSettings } from './AboutSettings.js'
 import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
+import { VoiceServiceSettings } from './VoiceServiceSettings.js'
+import { SearchServiceSettings } from './SearchServiceSettings.js'
+import { ModelParamsSettings } from './ModelParamsSettings.js'
 import { MobileSettingsSheet } from './MobileSettingsSheet.js'
 import { closeSettings, useSettingsDialog, type SettingsSection } from './settingsDialogState.js'
 import styles from './Settings.module.css'
@@ -112,6 +115,9 @@ const SettingsContent = ({
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
+              <VoiceServiceSettings />
+              <SearchServiceSettings />
+              <ModelParamsSettings />
               <LocationSetting />
               <FontSizeSetting />
               <PersonalizationSettings />

@@ -85,3 +85,29 @@
 - Workflows: build-ios-ipa.yml / ios-simulator-matrix.yml 改 macos-26 + iPhone17 系列。
 
 - iOS 26 Liquid Glass 验证：Build iOS IPA #49350208343 success；iOS Simulator Matrix #49350208487 success（iPhone17 Pro/17/17e × light/dark，6截图+日志）；详见 docs/IOS_NATIVE.md。
+
+## 2026-12-15 02:00（下一阶段启动：文档与路线）
+
+- 检查当前状态：多模型适配层/个性化/QA/iOS26 原生均已完成，进入多模型能力完善阶段。
+- 新建 ROADMAP.md、PRD.md、TESTING.md、CHANGELOG.md；AGENTS.md 增加 9 条长期文档约束与文档地图；docs/ARCHITECTURE.md 增加文档索引。
+- 下一步（待办）：P4 多模型协议完善（最高优先）→ P5 多模态文件处理 → P6 语音解耦 → P7 搜索 → P8 对话能力。
+- P4 起步（2026-12-15）：ApiProtocolCapabilities 增 vision（协议层）；API_PROVIDER_PRESETS +4：Google Gemini（OpenAI 兼容）、xAI Grok、Mistral、Cerebras。多模态功能仍待开始（vision 只是能力声明，UI/请求路径未接）。
+- P4 继续（2026-12-15）：新增 Google Gemini 原生协议适配器 src/services/api/gemini.ts（streamGenerateContent?alt=sse、thought parts→thinking、usageMetadata、finishReason、x-goog-api-key）；ApiProtocol 增 google、能力矩阵 google thinking/vision、provider 预设 gemini-native；ApiSettings 协议下拉与 i18n；新增 Gemini 单测（7 tests 全过）。
+- P4 模型级能力（2026-12-15）：新增 modelCapabilities.ts getModelCapabilities（OpenAI o1/o3/o4/gpt-5/reasoning→thinking、gpt-4o/4.1/5/vision→vision；Anthropic claude-3-7/4→thinking）；ChatInput 改用模型级能力；OpenAI adapter thinking→reasoning_effort:medium，Anthropic adapter thinking→extended thinking(budget1024)；8 tests pass。
+- P5 起步（2026-12-15）：多模态图片输入——新增服务层 src/services/files/inlineImages.ts（从 IndexedDB 原件读取→resize→base64）；reply.ts 增 InlineImageBlockParam 与 toRequestMessages inlineImages 参数；openai.ts 映射 image_url(data URL)；gemini.ts 映射 inlineData；store.streamReply 对 vision && !files 协议走本地内联不走 Files API；drafts.ts 为 vision-only 图片写 inline 任务；ChatInput 按 vision 允许图片附件并拦截非图片。单测9/9；type/lint/build通过。其余 P5：PDF/Word/TXT/MD 本地解析、拍照、文件大小限制等未做。
+- P5 本地文档解析（2026-12-15）：新增 src/services/files/localDocumentText.ts（txt/md/json/csv 等 text；docx→mammoth.extractRawText；pdf→pdfjs-dist getTextContent），loadLocalFileTexts；reply 增 LocalTextMap，toUserParam 追加 [文件:name] 文本块并进入上下文；store 在 vision-only 下同时加载；drafts 允许 vision-only 本地解析文档走 inline task；ChatInput 门控更新。依赖 pdfjs-dist 6.5.438、mammoth 1.13.1；单测10/10，type/lint/build 通过。
+- P5 Anthropic 图片补充：toAnthropicMessages 支持 inline base64 image block；测试11/11。
+- P5 解析修正：pdfjs-dist 改用 legacy/build/pdf.mjs（Node 提示推荐），docx 在 Node 测试环境用 buffer 分支；真实 PDF/Word 解析仍在浏览器待验证（临时 fixture 测试未通过，未提交，不算证据）。
+- P5 浏览器 E2E（2026-12-15）：Playwright 新增 local document upload case（gpt-4o-mini + sample.txt）：上传→本地解析→[文件：sample.txt] 文本块进入 OpenAI 请求→mock 回答，27/27 pass。rspack Copy 配置复制 pdf.worker.min.mjs，workerSrc 用 document.baseURI。PDF 浏览器真实解析仍待验证。
+- P5 完成验证（2026-12-15）：Playwright 新增 sample.pdf / sample.docx 浏览器解析 E2E 均通过（33/33）；修 serve-dist.mjs 的 .mjs MIME（text/javascript）后 pdfjs worker 正常加载。P5 标完成；P6 语音解耦待开始。
+- P6 起步（2026-12-15）：settings 增 voiceService（asr/tts: deepseek|openai-compatible|system, origin, apiKey, asrModel, ttsModel, ttsVoice）及 setVoiceService；api/speech.ts 增 transcribeOpenAICompatible / synthesizeOpenAICompatible；新增 src/services/voice/service.ts（transcribeAudio/synthesizeAudio/systemSpeechAvailable）；useVoiceInput 改 transcribeAudio；readAloud 接 synthesizeAudio（audio buffer decode）+ speechSynthesis 系统 TTS 分支。type/lint/test/build 通过。设置 UI 选择界面待做。
+- P6 设置 UI（2026-12-15）：新增 VoiceServiceSettings（ASR 可选 deepseek/OpenAI兼容，TTS 可选 deepseek/OpenAI兼容/系统语音；OpenAI 兼容时显示地址/Key/模型/音色输入）；桌面 SettingsDialog 通用页和移动端语音页接入；i18n。type/lint/test/build 通过。
+- P6 收尾（2026-12-15）：voice service adapter 单测（openai-compatible ASR / TTS URL 与返回）通过，tests 12/12；P6 标完成（限制：系统 ASR 未实现且 UI 已排除，系统 TTS 可用）。
+- P7 起步（2026-12-15）：settings.searchService（provider deepseek|custom, endpoint, apiKey）与 setSearchService；新增 src/services/search/service.ts：searchWeb（custom GET endpoint?q=，严格结果解析不伪造）、readWebPage（HTML 文本提取）；单测 13/13。搜索 UI、DeepSeek 原生搜索之外的一体化接入与引用待做。
+- P7 设置 UI（2026-12-15）：新增 SearchServiceSettings（provider deepseek/custom、endpoint、apiKey），桌面通用页与移动端设置新增搜索页；i18n。type/lint/test13/build 通过。
+- P7 搜索接入（2026-12-15）：store.streamReply 对 initial.search 且协议不原生支持搜索时，若 searchService.provider=custom 调 searchWeb 并 formatSearchContext 注入 system；mock /search E2E 36/36 通过。仍限：readWebPage 未接、来源仅为文本编号非原生 citation UI。
+- P7 收尾（2026-12-15）：search 注入后对首条结果调 readWebPage 加 [网页内容] 摘要(<=2000字)，Playwright 36/36 通过。P7 标完成（引用为编号文本非结构化 UI）。
+- P8 起步（2026-12-15）：通用本地自动标题 deriveTitleFromQuestion（首条提问去符号取前24字），store 在非DeepSeek未返回 title 时成功回复后补标题；单测14/14。其余 P8（上下文管理/参数/长文本等）待做。
+- P8 基础模型参数（2026-12-15）：settings.modelParams（temperature,maxTokens null默认）＋ setModelParams；store 请求带 temperature/max_tokens；OpenAI/Anthropic/Gemini 适配器映射相应字段；新增 ModelParamsSettings UI（桌面通用页）、i18n。type/lint/test14/build 通过。
+- P8 上下文/用量（2026-12-15）：modelParams.contextBudgetTokens（按 JSON 字符/4 估 token，从最早轮次截断，toRequestMessages 新参）；AssistantMessage 底部显示 message.usage ↑input/↓output；ModelParamsSettings 加 context budget 输入 + i18n。type/lint/test14/build 通过。
+- 下一阶段收尾（2026-12-15）：P4–P8 完成（含限制备注）；最终验证 pnpm type/lint、pnpm test 14/14、pnpm build、Playwright 36/36 全通过。

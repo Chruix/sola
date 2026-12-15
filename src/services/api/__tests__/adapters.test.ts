@@ -5,6 +5,8 @@ import test from 'node:test'
 const { apiModelsUrl, getProtocolCapabilities, openAiApiBase, anthropicApiBase } = await import('../protocols.js')
 const { mapOpenAIUsage, streamOpenAIMessage, toOpenAIMessages } = await import('../openai.js')
 const { streamAnthropicMessage, toAnthropicMessages } = await import('../anthropic.js')
+const { mapGeminiUsage, streamGeminiMessage, toGeminiContents } = await import('../gemini.js')
+const { getModelCapabilities } = await import('../modelCapabilities.js')
 import type { CreateMessageRequest, MessageStreamEvent } from '../types.js'
 
 const body = (overrides: Partial<CreateMessageRequest> = {}): CreateMessageRequest => ({
@@ -51,6 +53,9 @@ test('protocol endpoints handle /v1 base URLs', () => {
   assert.equal(getProtocolCapabilities('deepseek').search, true)
   assert.equal(getProtocolCapabilities('openai').search, false)
   assert.equal(getProtocolCapabilities('openai').files, false)
+  assert.equal(getProtocolCapabilities('openai').vision, true)
+  assert.equal(apiModelsUrl('google', 'https://generativelanguage.googleapis.com'), 'https://generativelanguage.googleapis.com/v1beta/models')
+  assert.equal(getProtocolCapabilities('google').thinking, true)
 })
 
 test('toOpenAIMessages skips latest_reminder and joins text blocks', () => {
@@ -181,4 +186,117 @@ test('streamAnthropicMessage sends standard fields and forwards SSE events', asy
     globalThis.fetch = originalFetch
   }
   assert.equal(toAnthropicMessages(body()).length, 3)
+})
+
+test('Gemini native: contents mapping and streaming thinking/text/usage', async () => {
+  const contents = toGeminiContents(body())
+  assert.deepEqual(contents.map((c) => c.role), ['user', 'model', 'user'])
+  assert.equal((contents[0].parts[0] as { text?: string }).text, '你好')
+
+  const originalFetch = globalThis.fetch
+  let captured: RequestInit | undefined
+  let capturedUrl = ''
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    captured = init
+    capturedUrl = String(url)
+    return sse([
+      'data: {"candidates":[{"content":{"parts":[{"text":"先想想","thought":true}]}}]}',
+      'data: {"candidates":[{"content":{"parts":[{"text":"你好 Gemini"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":5,"thoughtsTokenCount":2}}',
+    ])
+  }) as typeof fetch
+  try {
+    const events = await collect(streamGeminiMessage('gk-test', body(), new AbortController().signal, 'https://generativelanguage.googleapis.com'))
+    assert.ok(captured)
+    assert.ok(capturedUrl.includes('/v1beta/models/test-model:streamGenerateContent?alt=sse'))
+    assert.equal((captured.headers as Record<string, string>)['x-goog-api-key'], 'gk-test')
+    const text = events
+      .filter((e) => e.type === 'content_block_delta' && e.delta.type === 'text_delta')
+      .map((e) => (e.type === 'content_block_delta' && e.delta.type === 'text_delta' ? e.delta.text : ''))
+      .join('')
+    assert.equal(text, '你好 Gemini')
+    const delta = events.find((e) => e.type === 'message_delta')
+    assert.deepEqual(delta && delta.type === 'message_delta' ? delta.usage : null, mapGeminiUsage({ promptTokenCount: 8, candidatesTokenCount: 5, thoughtsTokenCount: 2 }))
+    assert.equal(events.at(-1)?.type, 'message_stop')
+    const sent = JSON.parse(String(captured?.body)) as Record<string, unknown>
+    assert.ok(isObject(sent.systemInstruction))
+    assert.equal('safety_check' in sent, false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+function isObject(v: unknown): v is Record<string, unknown> { return typeof v === 'object' && v !== null }
+test('model capability inference: reasoning/vision model names enable UI capabilities', () => {
+  assert.equal(getModelCapabilities('openai', 'gpt-4o-mini').vision, true)
+  assert.equal(getModelCapabilities('openai', 'o3-mini').thinking, true)
+  assert.equal(getModelCapabilities('openai', 'some-unknown-model').thinking, false)
+  assert.equal(getModelCapabilities('anthropic', 'claude-3-7-sonnet').thinking, true)
+  assert.equal(getModelCapabilities('deepseek', 'deepseek-v4-pro').search, false)
+  assert.equal(getModelCapabilities('deepseek', 'deepseek-v4-pro').autoTitle, false)
+  assert.equal(getModelCapabilities('deepseek', 'deepseek-flash').search, true)
+})
+test('inline base64 image blocks map to OpenAI image_url and Gemini inlineData', () => {
+  const withImage = body({ messages: [{ role: 'user', content: [{ type: 'text', text: '看图' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }] })
+  const openai = toOpenAIMessages(withImage)
+  const last = openai.at(-1)
+  assert.ok(Array.isArray(last?.content))
+  assert.deepEqual(last?.content, [
+    { type: 'text', text: '看图' },
+    { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+  ])
+  const gm = toGeminiContents(withImage)
+  assert.deepEqual(gm[0].parts, [{ text: '看图' }, { inlineData: { mimeType: 'image/png', data: 'AAAA' } }])
+})
+test('local document text: markdown/txt parsing and parseable file detection', async () => {
+  const { isLocallyParseableFile, readLocalDocumentText } = await import('../../files/localDocumentText.js')
+  assert.equal(isLocallyParseableFile({ name: 'notes.md' }), true)
+  assert.equal(isLocallyParseableFile({ name: 'a.docx' }), true)
+  assert.equal(isLocallyParseableFile({ name: 'a.zip' }), false)
+  const txt = await readLocalDocumentText(new File(['# 标题\n\n正文'], 'notes.md', { type: 'text/markdown' }))
+  assert.equal(txt, '# 标题\n\n正文')
+})
+test('Anthropic messages map inline base64 image blocks', () => {
+  const withImage = body({ messages: [{ role: 'user', content: [{ type: 'text', text: '看图' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }] }] })
+  const ms = toAnthropicMessages(withImage)
+  assert.deepEqual(ms[0].content, [
+    { type: 'text', text: '看图' },
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+  ])
+})
+test('voice service adapter: independent ASR/TTS provider selection via OpenAI-compatible settings', async () => {
+  const settings = await import('../../settings.js')
+  const { transcribeAudio, synthesizeAudio } = await import('../../voice/service.js')
+  const original = globalThis.fetch
+  const urls: string[] = []
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    urls.push(String(url))
+    if (String(url).includes('/audio/transcriptions')) {return new Response(JSON.stringify({ text: 'hello asr' }))}
+    return new Response(new Uint8Array([1, 2, 3]).buffer)
+  }) as typeof fetch
+  try {
+    settings.setVoiceService({ asr: 'openai-compatible', tts: 'openai-compatible', origin: 'https://voice.example/v1', apiKey: 'sk-v', asrModel: 'whisper-1', ttsModel: 'tts-1', ttsVoice: 'alloy' })
+    assert.equal(await transcribeAudio(new Blob(['x'])), 'hello asr')
+    const out = await synthesizeAudio('hi', new AbortController().signal)
+    assert.equal(out.kind, 'audio')
+    assert.equal(urls[0], 'https://voice.example/v1/audio/transcriptions')
+    assert.equal(urls[1], 'https://voice.example/v1/audio/speech')
+  } finally {
+    settings.setVoiceService(settings.DEFAULT_VOICE_SERVICE)
+    globalThis.fetch = original
+  }
+})
+test('search service adapter: custom endpoint query and result parsing', async () => {
+  const settings = await import('../../settings.js')
+  const { searchWeb, formatSearchContext } = await import('../../search/service.js')
+  const original = globalThis.fetch
+  let got = ''
+  globalThis.fetch = (async (url: string | URL | Request) => { got = String(url); return new Response(JSON.stringify({ results: [{ title: 'T', url: 'https://example.com/a', snippet: 'S' }] })) }) as typeof fetch
+  settings.setSearchService({ provider: 'custom', endpoint: 'https://search.example/q', apiKey: 'sk' })
+  try { const r = await searchWeb('hello'); assert.equal(r.results[0].url, 'https://example.com/a'); assert.ok(got.includes('q=hello')); assert.ok(formatSearchContext(r).includes('[1] T')) } finally { settings.setSearchService(settings.DEFAULT_SEARCH_SERVICE); globalThis.fetch = original }
+})
+test('generic auto-title fallback from first question', async () => {
+  const { deriveTitleFromQuestion } = await import('../../chat/title.js')
+  assert.equal(deriveTitleFromQuestion('  hello   world  '), 'hello world')
+  assert.equal(deriveTitleFromQuestion('a'.repeat(30)).length, 25)
+  assert.equal(deriveTitleFromQuestion('   '), '')
 })

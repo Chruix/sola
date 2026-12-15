@@ -3,7 +3,7 @@ import { getAbortReason, throwIfAborted } from '../../utils/abort.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamChatMessage } from '../api/client.js'
 import type { CreateMessageRequest } from '../api/types.js'
-import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
+import { extractFileIds, getFileErrorCode, isRetryableApiError, isUnsupportedServerToolsError } from '../api/errors.js'
 import {
   cancelUpload,
   checkImageFileIds,
@@ -11,7 +11,12 @@ import {
   uploadAttachment,
   useUploads,
 } from '../attachments.js'
-import { getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { getModelCapabilities } from '../api/modelCapabilities.js'
+import { loadInlineImages } from '../files/inlineImages.js'
+import { loadLocalFileTexts } from '../files/localDocumentText.js'
+import { deriveTitleFromQuestion } from './title.js'
+import { formatSearchContext, readWebPage, searchWeb } from '../search/service.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -1007,13 +1012,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   }
   streamFlushes.set(sessionId, flush)
 
+  let serverToolsDisabled = false
   try {
     for (let attempt = 0; ; attempt += 1) {
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
       let receivedContent = false
       try {
-        const prepared = await prepareFiles(sessionId, request, controller.signal)
+        const activeConfig = getActiveApiConfig()
+        const modelCaps = getModelCapabilities(activeConfig.protocol, initial.model ?? activeConfig.model)
+        const prepared = modelCaps.files ? await prepareFiles(sessionId, request, controller.signal) : request
         preparing = false
         // 附件就绪后获取本轮信息；续写沿用原回答快照，重新生成的快照独立保存。
         const latestReminder = prepared.prefix
@@ -1022,23 +1030,67 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
+        const inlineImages = modelCaps.vision && !modelCaps.files
+          ? await loadInlineImages(
+              [
+                ...prepared.question.files,
+                ...getContextRounds(prepared.history).flatMap(([user]) => user.files),
+              ],
+              controller.signal
+            )
+          : undefined
+        const localTexts = modelCaps.vision && !modelCaps.files
+          ? await loadLocalFileTexts(
+              [
+                ...prepared.question.files,
+                ...getContextRounds(prepared.history).flatMap(([user]) => user.files),
+              ],
+              controller.signal
+            )
+          : undefined
+        const params = useSettings.getState().modelParams
         const messages = toRequestMessages(
           prepared.history,
           prepared.question,
           prepared.prefix,
           initial.thinking ?? false,
-          latestReminder
+          latestReminder,
+          inlineImages,
+          localTexts,
+          params.contextBudgetTokens
         )
+        let searchContext = ''
+        const searchProvider = useSettings.getState().searchService.provider
+        if (initial.search && searchProvider === 'custom') {
+          const searchResponse = await searchWeb(prepared.question.content, controller.signal)
+          searchContext = formatSearchContext(searchResponse)
+          const firstUrl = searchResponse.results[0]?.url
+          if (firstUrl) {
+            try {
+              const page = await readWebPage(firstUrl, controller.signal)
+              if (page.text) {
+                searchContext += `\n\n[网页内容：${page.title || firstUrl}]\n${page.text.slice(0, 2000)}`
+              }
+            } catch {
+              // 网页读取失败不阻断搜索摘要继续
+            }
+          }
+        }
+        const activeModel = initial.model ?? getActiveModel()
+        const allowServerTools = activeConfig.protocol === 'deepseek' && modelCaps.search && searchProvider !== 'custom' && !serverToolsDisabled
+        const allowAutoTitle = activeConfig.protocol === 'deepseek' && modelCaps.autoTitle && !serverToolsDisabled
         const events = streamChatMessage(
           getActiveApiKey(),
           {
-            model: initial.model ?? getActiveModel(),
-            system: effectiveSystemPrompt(),
+            model: activeModel,
+            system: effectiveSystemPrompt() + searchContext,
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
-            tools: serverTools(initial.search ?? false),
-            ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
+            ...(allowServerTools ? { tools: serverTools(initial.search ?? false) } : {}),
+            ...(titleRequests.has(controller) && allowAutoTitle ? { title: { enabled: true } } : {}),
+            ...(params.temperature === null ? {} : { temperature: params.temperature }),
+            ...(params.maxTokens === null ? {} : { max_tokens: params.maxTokens }),
           },
           controller.signal
         )
@@ -1065,6 +1117,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
         }
         reply = settleReply(reply, 'done', Date.now())
+        if (titleRequests.has(controller) && !controller.signal.aborted) {
+          const session = getSession(sessionId)
+          if (session && !session.title.trim()) {
+            const derived = deriveTitleFromQuestion(prepared.question.content)
+            if (derived) {updateSession(sessionId, (current) => (current.title ? current : { ...current, title: derived }))}
+          }
+          titleRequests.delete(controller)
+        }
         break
       } catch (error) {
         if (controller.signal.aborted) {
@@ -1079,6 +1139,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             retryable: isRetryableApiError(error),
           })
           break
+        }
+        // 模型不支持服务端工具/自动标题：去掉这些扩展字段后自动重试一次（已收到内容则不重发）。
+        if (!serverToolsDisabled && !receivedContent && isUnsupportedServerToolsError(error)) {
+          serverToolsDisabled = true
+          reply = { ...initial, latestReminder: reply.latestReminder }
+          updateReply(sessionId, reply)
+          continue
         }
         // 附件失效：重新补传后重发。收到过内容块（含丢弃的客户端工具）后不自动重发。
         if (

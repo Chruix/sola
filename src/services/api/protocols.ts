@@ -5,14 +5,14 @@
  * - anthropic：Anthropic 官方 Messages API
  */
 
-export type ApiProtocol = 'deepseek' | 'openai' | 'anthropic'
+export type ApiProtocol = 'deepseek' | 'openai' | 'anthropic' | 'google'
 
-export const API_PROTOCOLS: readonly ApiProtocol[] = ['deepseek', 'openai', 'anthropic']
+export const API_PROTOCOLS: readonly ApiProtocol[] = ['deepseek', 'openai', 'anthropic', 'google']
 
 export const DEFAULT_API_PROTOCOL: ApiProtocol = 'deepseek'
 
 export const isApiProtocol = (value: unknown): value is ApiProtocol =>
-  value === 'deepseek' || value === 'openai' || value === 'anthropic'
+  value === 'deepseek' || value === 'openai' || value === 'anthropic' || value === 'google'
 
 /** 协议能力矩阵：界面与请求构造都以此为准，不向服务端发送协议没有的字段。 */
 export type ApiProtocolCapabilities = {
@@ -24,12 +24,15 @@ export type ApiProtocolCapabilities = {
   files: boolean
   /** 是否支持服务端自动生成会话标题 */
   autoTitle: boolean
+  /** 协议层是否可发送图片内容（具体模型能力仍以模型为准） */
+  vision: boolean
 }
 
 export const API_PROTOCOL_CAPABILITIES: Record<ApiProtocol, ApiProtocolCapabilities> = {
-  deepseek: { thinking: true, search: true, files: true, autoTitle: true },
-  openai: { thinking: false, search: false, files: false, autoTitle: false },
-  anthropic: { thinking: false, search: false, files: false, autoTitle: false },
+  deepseek: { thinking: true, search: true, files: true, autoTitle: true, vision: true },
+  openai: { thinking: false, search: false, files: false, autoTitle: false, vision: true },
+  anthropic: { thinking: false, search: false, files: false, autoTitle: false, vision: true },
+  google: { thinking: true, search: false, files: false, autoTitle: false, vision: true },
 }
 
 export const getProtocolCapabilities = (protocol: ApiProtocol): ApiProtocolCapabilities =>
@@ -49,6 +52,12 @@ export const anthropicApiBase = (origin: string): string => {
   return /\/v1$/i.test(base) ? base : `${base}/v1`
 }
 
+/** Google Gemini Generative Language API base（习惯带 /v1beta）。 */
+export const googleApiBase = (origin: string): string => {
+  const base = trimOrigin(origin)
+  return /\/v1(beta)?$/i.test(base) ? base : `${base}/v1beta`
+}
+
 /** 各协议获取模型列表的地址（OpenAI/Anthropic 官方都有 GET /models，Ollama 也兼容）。 */
 export const apiModelsUrl = (protocol: ApiProtocol, origin: string): string => {
   if (protocol === 'openai') {
@@ -56,6 +65,9 @@ export const apiModelsUrl = (protocol: ApiProtocol, origin: string): string => {
   }
   if (protocol === 'anthropic') {
     return `${anthropicApiBase(origin)}/models`
+  }
+  if (protocol === 'google') {
+    return `${googleApiBase(origin)}/models`
   }
   return `${trimOrigin(origin)}/models`
 }

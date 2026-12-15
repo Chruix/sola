@@ -6,6 +6,29 @@ import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
+export type ModelParamsSettings = {
+  temperature: number | null
+  maxTokens: number | null
+  contextBudgetTokens: number | null
+}
+
+export type SearchServiceSettings = {
+  provider: 'deepseek' | 'custom'
+  endpoint: string
+  apiKey: string
+}
+
+export type VoiceServiceKind = 'deepseek' | 'openai-compatible' | 'system'
+export type VoiceServiceSettings = {
+  asr: VoiceServiceKind
+  tts: VoiceServiceKind
+  origin: string
+  apiKey: string
+  asrModel: string
+  ttsModel: string
+  ttsVoice: string
+}
+
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
 
@@ -59,6 +82,12 @@ type Settings = {
   chatBackgroundImage: string
   /** 聊天正文字号 */
   fontSize: FontSizePreference
+  /** 独立语音服务配置：ASR/TTS 可选 deepseek、OpenAI 兼容或系统语音 */
+  voiceService: VoiceServiceSettings
+  /** 独立搜索服务配置：provider 为 deepseek 时用原生搜索工具；custom 用自定义 HTTP 搜索端点 */
+  searchService: SearchServiceSettings
+  /** 基础模型参数：null 表示不传，使用服务商默认 */
+  modelParams: ModelParamsSettings
 }
 
 const KEYS = {
@@ -79,6 +108,9 @@ const KEYS = {
   chatBackground: 'chat-demo:chat-background',
   chatBackgroundImage: 'chat-demo:chat-background-image',
   fontSize: 'chat-demo:font-size',
+  voiceService: 'chat-demo:voice-service',
+  searchService: 'chat-demo:search-service',
+  modelParams: 'chat-demo:model-params',
 } as const
 
 
@@ -322,11 +354,74 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+export const DEFAULT_VOICE_SERVICE: VoiceServiceSettings = {
+  asr: 'deepseek',
+  tts: 'deepseek',
+  origin: '',
+  apiKey: '',
+  asrModel: 'whisper-1',
+  ttsModel: 'tts-1',
+  ttsVoice: 'alloy',
+}
+
+const initialVoiceService = (): VoiceServiceSettings => {
+  try {
+    const raw = read(KEYS.voiceService)
+    if (!raw) {return { ...DEFAULT_VOICE_SERVICE }}
+    const value = JSON.parse(raw) as Partial<VoiceServiceSettings>
+    return {
+      asr: value.asr === 'openai-compatible' || value.asr === 'system' ? value.asr : 'deepseek',
+      tts: value.tts === 'openai-compatible' || value.tts === 'system' ? value.tts : 'deepseek',
+      origin: typeof value.origin === 'string' ? value.origin : '',
+      apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
+      asrModel: typeof value.asrModel === 'string' && value.asrModel ? value.asrModel : 'whisper-1',
+      ttsModel: typeof value.ttsModel === 'string' && value.ttsModel ? value.ttsModel : 'tts-1',
+      ttsVoice: typeof value.ttsVoice === 'string' && value.ttsVoice ? value.ttsVoice : 'alloy',
+    }
+  } catch {
+    return { ...DEFAULT_VOICE_SERVICE }
+  }
+}
+
 export const normalizeFontSize = (value: string | null): FontSizePreference =>
   value === 'large' || value === 'xlarge' ? value : 'standard'
 
 export const normalizeChatBackground = (value: string | null): ChatBackgroundPreference =>
   value === 'warm' || value === 'mist' || value === 'sage' || value === 'image' ? value : 'default'
+
+export const DEFAULT_MODEL_PARAMS: ModelParamsSettings = { temperature: null, maxTokens: null, contextBudgetTokens: null }
+
+const initialModelParams = (): ModelParamsSettings => {
+  try {
+    const raw = read(KEYS.modelParams)
+    if (!raw) {return { ...DEFAULT_MODEL_PARAMS }}
+    const v = JSON.parse(raw) as Partial<ModelParamsSettings>
+    return {
+      temperature: typeof v.temperature === 'number' && Number.isFinite(v.temperature) ? v.temperature : null,
+      maxTokens: typeof v.maxTokens === 'number' && Number.isFinite(v.maxTokens) ? v.maxTokens : null,
+      contextBudgetTokens: typeof v.contextBudgetTokens === 'number' && Number.isFinite(v.contextBudgetTokens) ? v.contextBudgetTokens : null,
+    }
+  } catch {
+    return { ...DEFAULT_MODEL_PARAMS }
+  }
+}
+
+export const DEFAULT_SEARCH_SERVICE: SearchServiceSettings = { provider: 'deepseek', endpoint: '', apiKey: '' }
+
+const initialSearchService = (): SearchServiceSettings => {
+  try {
+    const raw = read(KEYS.searchService)
+    if (!raw) {return { ...DEFAULT_SEARCH_SERVICE }}
+    const value = JSON.parse(raw) as Partial<SearchServiceSettings>
+    return {
+      provider: value.provider === 'custom' ? 'custom' : 'deepseek',
+      endpoint: typeof value.endpoint === 'string' ? value.endpoint : '',
+      apiKey: typeof value.apiKey === 'string' ? value.apiKey : '',
+    }
+  } catch {
+    return { ...DEFAULT_SEARCH_SERVICE }
+  }
+}
 
 export const useSettings = create<Settings>(() => ({
   apiConfigs: initialConfigs,
@@ -343,6 +438,9 @@ export const useSettings = create<Settings>(() => ({
   chatBackground: normalizeChatBackground(read(KEYS.chatBackground)),
   chatBackgroundImage: read(KEYS.chatBackgroundImage) ?? '',
   fontSize: normalizeFontSize(read(KEYS.fontSize)),
+  voiceService: initialVoiceService(),
+  searchService: initialSearchService(),
+  modelParams: initialModelParams(),
 }))
 
 const commitApiConfigs = (apiConfigs: ApiConfig[], activeApiId?: string) => {
@@ -515,4 +613,19 @@ export const setChatBackgroundImage = (chatBackgroundImage: string) => {
 export const setFontSize = (fontSize: FontSizePreference) => {
   write(KEYS.fontSize, fontSize)
   useSettings.setState({ fontSize })
+}
+export const setVoiceService = (patch: Partial<VoiceServiceSettings>) => {
+  const next = { ...useSettings.getState().voiceService, ...patch }
+  write(KEYS.voiceService, JSON.stringify(next))
+  useSettings.setState({ voiceService: next })
+}
+export const setSearchService = (patch: Partial<SearchServiceSettings>) => {
+  const next = { ...useSettings.getState().searchService, ...patch }
+  write(KEYS.searchService, JSON.stringify(next))
+  useSettings.setState({ searchService: next })
+}
+export const setModelParams = (patch: Partial<ModelParamsSettings>) => {
+  const next = { ...useSettings.getState().modelParams, ...patch }
+  write(KEYS.modelParams, JSON.stringify(next))
+  useSettings.setState({ modelParams: next })
 }

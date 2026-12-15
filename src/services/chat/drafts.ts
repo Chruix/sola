@@ -6,10 +6,14 @@ import {
   isImage,
   resolveMimeType,
   uploadAttachment,
+  useUploads,
   validateFiles,
   type UploadTask,
 } from '../attachments.js'
 import type { FileAttachment } from './types.js'
+import { getActiveApiConfig } from '../settings.js'
+import { getModelCapabilities } from '../api/modelCapabilities.js'
+import { isLocallyParseableFile } from '../files/localDocumentText.js'
 
 export type DraftAttachment = {
   /** 本地标识，也是 IndexedDB 原件与上传任务的 key */
@@ -46,6 +50,15 @@ export const setDraftText = (sessionId: string | null, text: string) =>
   updateDraft(sessionId, (draft) => ({ ...draft, text }))
 
 const upload = (attachment: DraftAttachment, apiKey: string) => {
+  // vision-only 协议（无 Files API）：图片不走服务端上传，发送时从本地原件内联 base64。
+  const config = getActiveApiConfig()
+  const caps = getModelCapabilities(config.protocol, config.model)
+  if (caps.vision && !caps.files && (attachment.isImage || isLocallyParseableFile(attachment.file))) {
+    useUploads.setState((state) => ({
+      tasks: { ...state.tasks, [attachment.id]: { status: 'done', serverId: 'inline:' + attachment.id } },
+    }))
+    return
+  }
   // 上传任务负责记录错误，输入框的附件卡片展示失败及重试入口。
   void uploadAttachment(
     apiKey,

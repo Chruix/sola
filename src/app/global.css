@@ -114,5 +114,5 @@ body[data-chat-font-size='xlarge'] {
 }
 /* iOS 原生壳：SwiftUI 顶栏占约 52px，Web 的 HTML 顶栏隐藏，安全区变量加上这段高度。 */
 html[data-native-shell='ios'] {
-  --native-top-extra: 52px;
+  --native-top-extra: 46px;
 }

@@ -8,6 +8,8 @@ const json = (res, status, body) => { res.writeHead(status, { ...cors, 'Content-
 http.createServer((req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return }
   if (req.url === '/health') { json(res, 200, { ok: true }); return }
+  if (req.method === 'GET' && req.url.startsWith('/search')) { json(res, 200, { results: [{ title: 'Search Result A', url: 'http://127.0.0.1:18081/page', snippet: 'snippet A' }] }); return }
+  if (req.method === 'GET' && req.url === '/page') { res.writeHead(200, { ...cors, 'Content-Type': 'text/html' }); res.end('<html><head><title>Search Page</title></head><body><p>This is page content A</p></body></html>'); return }
   if (req.url === '/__last') { json(res, 200, last); return }
   if (req.url === '/__reset') { last = null; json(res, 200, { ok: true }); return }
   if (req.method === 'GET' && req.url === '/v1/models') {

@@ -117,3 +117,5 @@
   background-size: cover;
   background-position: center;
 }
+.select, .input { box-sizing: border-box; max-width: 60%; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; }
+.input { max-width: 100%; width: 100%; }

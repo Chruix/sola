@@ -49,7 +49,8 @@ import { VoiceButton } from './VoiceButton.js'
 import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import { AttachmentSheet, type AttachmentPick } from './AttachmentSheet.js'
-import { getProtocolCapabilities } from '../../services/api/protocols.js'
+import { getModelCapabilities } from '../../services/api/modelCapabilities.js'
+import { isLocallyParseableFile } from '../../services/files/localDocumentText.js'
 import styles from './ChatInput.module.css'
 
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
@@ -71,10 +72,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const apiConfigs = useSettings((state) => state.apiConfigs)
   const activeApiId = useSettings((state) => state.activeApiId)
   const activeConfig = apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
-  const capabilities = getProtocolCapabilities(activeConfig.protocol)
+  const capabilities = getModelCapabilities(activeConfig.protocol, activeConfig.model)
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
+  const searchProvider = useSettings((state) => state.searchService.provider)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
@@ -103,8 +105,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       return
     }
     if (!capabilities.files) {
-      showToast({ key: 'attachmentUnsupportedProtocol', type: 'error' })
-      return
+      const localOnly = capabilities.vision && files.every((file) => file.type.startsWith('image/') || isLocallyParseableFile(file))
+      if (!localOnly) {
+        showToast({ key: capabilities.vision ? 'attachmentImageOnly' : 'attachmentUnsupportedProtocol', type: 'error' })
+        return
+      }
     }
     const error = addDraftFiles(sessionId, files, getActiveApiKey())
     if (error) {
@@ -289,7 +294,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               </button>
             </Tooltip>
           ) : null}
-          {capabilities.search ? (
+          {capabilities.search || searchProvider === 'custom' ? (
             <Tooltip content={t('deactivatedSearchTooltip')}>
               <button
                 type="button"
@@ -307,7 +312,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         <div className={styles.right}>
           {isMobile && voiceMode ? (
             <>
-              {capabilities.files ? (
+              {(capabilities.files || capabilities.vision) ? (
                 <button
                   type="button"
                   className={styles.nativeIconButton}
@@ -336,7 +341,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </>
           ) : (
             <>
-              {isMobile && capabilities.files ? (
+              {isMobile && (capabilities.files || capabilities.vision) ? (
                 attachmentSheetOpen ? (
                   <button
                     type="button"
@@ -388,7 +393,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   }}
                 />
               )}
-              {!isMobile && capabilities.files ? (
+              {!isMobile && (capabilities.files || capabilities.vision) ? (
                 <IconButton
                   size="m"
                   tone="primary"

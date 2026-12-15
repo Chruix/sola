@@ -114,3 +114,7 @@ export const getUploadErrorInfo = (error: unknown): UploadErrorInfo | null => {
   }
   return null
 }
+/** 服务端明确表示当前模型不支持 DeepSeek 服务端工具调用/自动标题：可去掉这些扩展字段后重试。 */
+export const isUnsupportedServerToolsError = (error: unknown): boolean =>
+  error instanceof ApiError &&
+  /server-side tool calls[\s\S]*unavailable for model|title generation feature[\s\S]*unavailable for model/i.test(error.message)

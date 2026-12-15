@@ -105,3 +105,7 @@ ChatInput → sendMessage() → store.streamReply()
 - JS bridge: src/services/nativeBridge.ts 在 document.documentElement.dataset.nativeShell == 'ios' 时注册 window.__chatDemoNativeBridge.{toggleSidebar,toggleAutoRead,newChat,getState} 并向 webkit.messageHandlers.appBridge 发 nativeState；App.tsx 调 useNativeBridge；MobileHeader.tsx 在 nativeShell 下 return null；global.css 给 --safe-top 加 --native-top-extra:52px。
 - WebView.swift bridgeScript 在 documentStart 设 dataset.nativeShell='ios'；Coordinator 处理 nativeState 更新 model；WebView UIViewRepresentable 接 NativeBridgeModel。
 - 工作流：build-ios-ipa.yml / ios-simulator-matrix.yml 用 macos-26（Xcode 26.6 默认，iOS 26 SDK）与 iPhone 17 Pro / iPhone 17 / iPhone 17e Simulator；旧的 iOS<26 fallback 仍由同一工程部署目标 iOS16 编译。
+
+## 9. 文档体系
+
+见 AGENTS.md「文档地图」；路线 ROADMAP.md、需求 PRD.md、测试 TESTING.md、版本 CHANGELOG.md，证据 QA_REPORT.md / DEVICE_MATRIX.md / IOS_NATIVE.md。

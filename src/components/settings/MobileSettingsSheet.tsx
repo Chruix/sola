@@ -28,10 +28,12 @@ import {
 import { closeSettings, useSettingsDialog } from './settingsDialogState.js'
 import { ApiSettings } from './ApiSettings.js'
 import { FontSizeSetting, PersonalizationSettings } from './PersonalSettings.js'
+import { VoiceServiceSettings } from './VoiceServiceSettings.js'
+import { SearchServiceSettings } from './SearchServiceSettings.js'
 import { showToast } from '../base/toastState.js'
 import styles from './MobileSettingsSheet.module.css'
 
-type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help'
+type Page = 'root' | 'api' | 'data' | 'language' | 'appearance' | 'voice' | 'font' | 'personal' | 'terms' | 'privacy' | 'help' | 'search'
 
 // 所有图标均取自官方 App（DeepSeek 2.10.1）的矢量资源，按原尺寸绘制。
 const Chevron = ({ expand = false }: { expand?: boolean }) =>
@@ -103,6 +105,8 @@ export const MobileSettingsSheet = () => {
         return t('settingsFontSize')
       case 'personal':
         return t('settingsPersonalization')
+      case 'search':
+        return t('settingsSearchService')
       case 'terms':
         return t('settingsTerms')
       case 'privacy':
@@ -255,11 +259,13 @@ export const MobileSettingsSheet = () => {
           <div className={styles.pageContent}>
             <ChoiceRow label={t('settingsTtsVoiceStella')} selected={ttsVoice === 'stella'} onClick={() => { setTtsVoice('stella'); back() }} />
             <ChoiceRow label={t('settingsTtsVoiceTide')} selected={ttsVoice === 'tide'} onClick={() => { setTtsVoice('tide'); back() }} />
+            <VoiceServiceSettings />
           </div>
         ) : null}
 
         {page === 'font' ? <div className={styles.pageContent}><FontSizeSetting /></div> : null}
         {page === 'personal' ? <div className={styles.pageContent}><PersonalizationSettings /></div> : null}
+        {page === 'search' ? <div className={styles.pageContent}><SearchServiceSettings /></div> : null}
         {page === 'terms' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsTermsContent')}</div></div> : null}
         {page === 'privacy' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsPrivacyContent')}</div></div> : null}
         {page === 'help' ? <div className={styles.pageContent}><div className={styles.docText}>{t('settingsHelpContent')}</div></div> : null}

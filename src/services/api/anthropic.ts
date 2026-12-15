@@ -24,26 +24,40 @@ const normalizeUsage = (value: unknown): MessageUsage | undefined =>
       }
     : undefined
 
-const texts = (content: unknown): string => {
-  if (typeof content === 'string') {
-    return content
+type AnthropicContentPart = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+
+const toAnthropicContent = (content: unknown): string | AnthropicContentPart[] => {
+  if (typeof content === 'string') {return content}
+  if (!Array.isArray(content)) {return ''}
+  const parts: AnthropicContentPart[] = []
+  for (const block of content) {
+    if (!isRecord(block)) {continue}
+    if (block.type === 'text' && typeof block.text === 'string') {
+      if (block.text) {parts.push({ type: 'text', text: block.text })}
+    } else if (
+      block.type === 'image' &&
+      isRecord(block.source) &&
+      block.source.type === 'base64' &&
+      typeof block.source.media_type === 'string' &&
+      typeof block.source.data === 'string'
+    ) {
+      parts.push({ type: 'image', source: { type: 'base64', media_type: block.source.media_type, data: block.source.data } })
+    }
   }
-  if (!Array.isArray(content)) {
-    return ''
+  if (parts.every((part) => part.type === 'text')) {
+    return (parts as { type: 'text'; text: string }[]).map((part) => part.text).join('')
   }
-  return content
-    .map((block) => (isRecord(block) && block.type === 'text' && typeof block.text === 'string' ? block.text : ''))
-    .join('')
+  return parts
 }
 
 /** 内部消息 → Anthropic Messages API 的标准 messages（不带 latest_reminder 等扩展角色）。 */
 export const toAnthropicMessages = (body: CreateMessageRequest) => {
-  const messages: { role: 'user' | 'assistant'; content: string }[] = []
+  const messages: { role: 'user' | 'assistant'; content: string | AnthropicContentPart[] }[] = []
   for (const message of body.messages) {
     if (message.role === 'latest_reminder') {
       continue
     }
-    const content = texts(message.content)
+    const content = toAnthropicContent(message.content)
     if (content) {
       messages.push({ role: message.role, content })
     }
@@ -69,10 +83,12 @@ export async function* streamAnthropicMessage(
     },
     body: JSON.stringify({
       model: body.model,
-      max_tokens: 8192,
+      max_tokens: body.max_tokens ?? 8192,
+      ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
       ...(body.system.trim() ? { system: body.system } : {}),
       messages: toAnthropicMessages(body),
       stream: true,
+      ...(body.thinking?.type === 'enabled' ? { thinking: { type: 'enabled', budget_tokens: 1024 } } : {}),
     }),
     signal,
   })
