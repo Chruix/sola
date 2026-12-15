@@ -199,6 +199,7 @@ final class NativeBridgeModel: ObservableObject {
         let literal = String(encoded.dropFirst().dropLast())
         call("window.__chatDemoNativeBridge.openPrompt(\(literal))")
     }
+    @MainActor
     func consumePendingLaunchAction() {
         guard nativeReady, let action = SolaLaunchInbox.shared.consume() else {
             return
