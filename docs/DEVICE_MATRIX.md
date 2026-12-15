@@ -12,3 +12,4 @@
 
 说明：iOS Simulator / Android Emulator 是模拟器结果，不等于物理真机测试；本轮没有物理设备。
 GitHub macOS-15 runner 的 Simulator 设备名以 xcrun simctl list devices available 为准；iPhone 13 若不在默认设备列表，可用同尺寸 390×844 的 Web 视口覆盖布局，不伪称已测 iPhone 13 模拟器。
+| iOS Simulator | iPhone 17 Pro（iOS26，XCUITest） | light/dark | 通过 #49456594740（light 35.145s，dark 26.497s） | docs/qa/screenshots/ios26-uitest/ |

@@ -66,3 +66,11 @@
 | Android Emulator | Pixel 6 API 35 | light/dark | 工作流 #49343121970 in_progress 未完成 |
 
 **未覆盖/限制**：无物理真机；无真实 API Key（仅 mock OpenAI）；未测真实设备键盘动画、系统权限弹窗、GPU 帧率；未做 a11y 读屏器与性能 profiling。待补项在完成前不宣称通过。iOS Simulator Matrix #49343121984 成功：3 台设备 × 2 主题均截屏并保存日志；Android Emulator #49343121970 在报告时仍 in_progress（未确认通过，不能当作成功证据）。
+
+## 7. 2026-12-15 v0.1.5 用户真机反馈回归
+
+- 反馈：截图仍是旧 HTML 顶栏（无原生 Liquid Glass）、字体漂移、过渡动画缺失；DeepSeek v4-pro 发送消息报 server-side tool calls/title generation unavailable。
+- 根因确认：GitHub 最新 Release 仍指向旧 v0.1.4-mobile.2 安装包；原生顶栏等 React nativeReady 后才出现；未做触摸级自动化；侧边栏打开时原生标题与搜索框重叠；从抽屉打开设置后关闭，抽屉状态未关闭；请求层对 v4-pro 无条件发送 DeepSeek tools/title。
+- 修复：见 CHANGELOG 0.1.5、docs/IOS_NATIVE.md；新增 XCUITest 目标与 ios-native-ui-tests.yml（真实点击，非仅启动截图）。
+- 验证：Playwright 39/39（含 v4-pro mock SSE）；XCUITest #49456594740 light/dark 均通过；Build iOS IPA #49456594862 success；Web E2E #49456594789 success；截图 docs/qa/screenshots/ios26-uitest/。
+- 限制：模拟器验证仍非物理真机；真实 DeepSeek API 未测，只复现了服务端文案对应的请求形态；旧 iOS<26 未运行。

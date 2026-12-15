@@ -39,11 +39,12 @@
    - 多协议：用可运行 mock server（`build/mock-openai-server.mjs`）在 localStorage 的 `chat-demo:api-configs` 加一条 `protocol:'openai', origin:'http://127.0.0.1:18080/v1'` 的配置；刷新后发送消息，应显示 `已思考` 的 reasoning_content 与正文，且 body 中只发送 `{model,messages,stream,stream_options}`。
    - 设置 UI：打开设置 → API 管理 → 编辑器有「接口协议」下拉与「快速填充模板」chips；点测试连接/获取模型要真发 GET `/v1/models` 并显示结果。
    - 个性化：设置 → 通用 → 字体大小/系统提示词/聊天背景，改完刷新仍生效。
-3. iOS：`pnpm build && pnpm ios:sync` 后推 GitHub 触发 `build-ios-ipa.yml`；只有 macOS runner 能编。
+3. iOS：`pnpm build && pnpm ios:sync` 后推 GitHub 触发 `build-ios-ipa.yml`；只有 macOS runner 能编。原生交互测试用 `ios-native-ui-tests.yml`（macos-26 + Xcode 26.6，iPhone 17 Pro，XCUITest target `ChatDemoUITests`，light/dark 各跑一次）；本地 Windows 无法运行 Xcode。
+4. 发布：CI 成功后下载 `ChatDemo-ipa` artifact，核对 Info.plist 版本与 SHA256，再创建 GitHub Release；只上传 artifact 不发布 Release 会导致用户仍装到旧包。
 
 ## 发布与版本记录
 
-- 版本号沿用 package.json（当前 0.1.4，上游基线）；提交信息用 `feat:/fix:/chore:`。
+- 版本号沿用 package.json（当前 0.1.5）；iOS MARKETING_VERSION/CURRENT_PROJECT_VERSION 与 Android versionName/versionCode 同步递增；提交信息用 `feat:/fix:/chore:`。
 - `docs/PROGRESS.md` 每次有里程碑追加一条日期、改动、验证命令与结果、已知限制。
 - iOS 有独立私有仓库 `Chruix/chat-demo-ios` 与 Release（见 PROGRESS）。
 
