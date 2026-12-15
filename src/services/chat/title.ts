@@ -4,6 +4,8 @@ export const deriveTitleFromQuestion = (content: string): string => {
     .replace(/[#>*`~_[\]()]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  if (!firstLine) return ''
+  if (!firstLine) {
+    return ''
+  }
   return firstLine.length > 24 ? firstLine.slice(0, 24) + '…' : firstLine
 }

@@ -12,6 +12,7 @@
 		C0DE00010000000000000003 /* LocalSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000003 /* LocalSchemeHandler.swift */; };
 		C0DE00010000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000005 /* Assets.xcassets */; };
 		C0DE00010000000000000005 /* www in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000007 /* www */; };
+		C0DE10010000000000000001 /* ChatDemoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE10020000000000000001 /* ChatDemoUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -22,6 +23,8 @@
 		C0DE00020000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C0DE00020000000000000006 /* ChatDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0DE00020000000000000007 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+		C0DE10020000000000000001 /* ChatDemoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDemoUITests.swift; sourceTree = "<group>"; };
+		C0DE10020000000000000002 /* ChatDemoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ChatDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -29,6 +32,7 @@
 			isa = PBXGroup;
 			children = (
 				C0DE00030000000000000002 /* ChatDemo */,
+				C0DE10030000000000000001 /* ChatDemoUITests */,
 				C0DE00030000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -50,8 +54,17 @@
 			isa = PBXGroup;
 			children = (
 				C0DE00020000000000000006 /* ChatDemo.app */,
+				C0DE10020000000000000002 /* ChatDemoUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		C0DE10030000000000000001 /* ChatDemoUITests */ = {
+			isa = PBXGroup;
+			children = (
+				C0DE10020000000000000001 /* ChatDemoUITests.swift */,
+			);
+			path = ChatDemoUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -73,6 +86,22 @@
 			productReference = C0DE00020000000000000006 /* ChatDemo.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C0DE10040000000000000001 /* ChatDemoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0DE10080000000000000001 /* Build configuration list for PBXNativeTarget "ChatDemoUITests" */;
+			buildPhases = (
+				C0DE10070000000000000001 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C0DE100B00000000000000001 /* PBXTargetDependency */,
+			);
+			name = ChatDemoUITests;
+			productName = ChatDemoUITests;
+			productReference = C0DE10020000000000000002 /* ChatDemoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -85,6 +114,10 @@
 				TargetAttributes = {
 					C0DE00040000000000000001 = {
 						CreatedOnToolsVersion = 15.0;
+					};
+					C0DE10040000000000000001 = {
+						CreatedOnToolsVersion = 26.0;
+						TestTargetID = C0DE00040000000000000001;
 					};
 				};
 			};
@@ -103,6 +136,7 @@
 			projectRoot = "";
 			targets = (
 				C0DE00040000000000000001 /* ChatDemo */,
+				C0DE10040000000000000001 /* ChatDemoUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -130,7 +164,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-/* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
 		C0DE00090000000000000001 /* Debug */ = {
@@ -247,7 +280,6 @@
 			};
 			name = Release;
 		};
-/* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
 		C0DE00080000000000000001 /* Build configuration list for PBXProject "ChatDemo" */ = {
@@ -264,6 +296,88 @@
 			buildConfigurations = (
 				C0DE00090000000000000003 /* Debug */,
 				C0DE00090000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin PBXContainerItemProxy section */
+		C0DE100A00000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C0DE00050000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0DE00040000000000000001;
+			remoteInfo = ChatDemo;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		C0DE100B00000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0DE00040000000000000001 /* ChatDemo */;
+			targetProxy = C0DE100A00000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C0DE10070000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C0DE10010000000000000001 /* ChatDemoUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		C0DE10090000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chruix.chatdemo.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = ChatDemo;
+			};
+			name = Debug;
+		};
+		C0DE10090000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 0.1.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.chruix.chatdemo.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = ChatDemo;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C0DE10080000000000000001 /* Build configuration list for PBXNativeTarget "ChatDemoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0DE10090000000000000001 /* Debug */,
+				C0DE10090000000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
