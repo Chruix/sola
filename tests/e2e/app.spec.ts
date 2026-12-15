@@ -140,3 +140,19 @@ test('custom search service results enter system context when search enabled on 
   expect(JSON.stringify(last.body.messages)).toContain('[联网搜索结果')
   expect(JSON.stringify(last.body.messages)).toContain('This is page content A')
 })
+test('DeepSeek v4-pro: omits unsupported server tools/title and succeeds', async ({ page }) => {
+  const config = {
+    id: 'e2e-v4', name: 'DeepSeek V4 Pro', protocol: 'deepseek', origin: 'http://127.0.0.1:18081',
+    apiKey: 'sk-test', models: ['deepseek-v4-pro'], model: 'deepseek-v4-pro',
+  }
+  await seed(page, { configs: [config] })
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /智能搜索/ })).toHaveCount(0)
+  await page.locator('textarea').first().fill('你好 v4')
+  await page.locator('textarea').first().press('Enter')
+  await expect(page.locator('body')).toContainText('DeepSeek v4-pro 模拟回答', { timeout: 15000 })
+  const last = await page.evaluate(() => fetch('http://127.0.0.1:18081/__last').then((r) => r.json()))
+  expect(last.body.model).toBe('deepseek-v4-pro')
+  expect(last.body.tools).toBeUndefined()
+  expect(last.body.title).toBeUndefined()
+})

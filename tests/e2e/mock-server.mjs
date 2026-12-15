@@ -15,6 +15,26 @@ http.createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/v1/models') {
     json(res, 200, { object: 'list', data: [{ id: 'mock-gpt' }, { id: 'mock-reasoner' }] }); return
   }
+  if (req.method === 'POST' && req.url === '/anthropic/v1/messages') {
+    let raw = ''; req.on('data', c => raw += c)
+    req.on('end', () => {
+      try { last = { body: JSON.parse(raw), url: req.url, headers: req.headers } } catch { last = { body: raw } }
+      const b = last.body ?? {}
+      if (b.model === 'deepseek-v4-pro' && ((Array.isArray(b.tools) && b.tools.length > 0) || b.title)) {
+        json(res, 400, { error: { message: 'The server-side tool calls (deepseek_web_search, deepseek_read_url) and the title generation feature are unavailable for model deepseek-v4-pro. Please use deepseek-flash instead.' } })
+        return
+      }
+      res.writeHead(200, { ...cors, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' })
+      const ev = (name, obj) => res.write('event: ' + name + '\ndata: ' + JSON.stringify(obj) + '\n\n')
+      ev('message_start', { type: 'message_start', message: { id: 'msg_mock_v4', model: b.model, usage: { input_tokens: 5, output_tokens: 0 } } })
+      ev('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+      ev('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'DeepSeek v4-pro 模拟回答' } })
+      ev('content_block_stop', { type: 'content_block_stop', index: 0 })
+      ev('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } })
+      ev('message_stop', { type: 'message_stop' })
+      res.end()
+    }); return
+  }
   if (req.method === 'POST' && req.url === '/v1/chat/completions') {
     let raw = ''; req.on('data', c => raw += c)
     req.on('end', async () => {

@@ -135,7 +135,10 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           type="button"
           className={styles.account}
           aria-label={t('settings')}
-          onClick={() => openSettings('general')}
+          onClick={() => {
+            closeMobileSider()
+            openSettings('general')
+          }}
         >
           <span className={styles.avatar}>
             <NativeIconic_profile />
