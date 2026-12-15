@@ -2,6 +2,21 @@
 
 > 最近更新：2026-12-15（UI/UX 专项重构 · WebView 回归 · Pinky 物理真机测试）。详细记录见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`、`docs/qa/UI_REFACTOR_REPORT.md`、`docs/QA_REPORT.md`、`docs/DEVICE_MATRIX.md`、`docs/IOS_NATIVE.md`。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
 
+## 2026-12-15 P10 系统提示词库与模型发现（当前工作区最终状态）
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| TypeScript | `pnpm type` | 通过 |
+| Lint | `pnpm lint` | 0 warnings / 0 errors（158 files） |
+| 单元测试 | `pnpm test` | **19/19 通过**（原 16 + P10 新 3） |
+| 构建 | `pnpm build` | rspack production 通过 |
+| P10 新 E2E | `$env:PW_CHANNEL='chrome'; pnpm exec playwright test tests/e2e/p10-prompt-model.spec.ts` | **6/6 passed**（2 用例×3 projects） |
+| 完整 Web E2E | `$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='direct-port-final'; pnpm test:e2e` | **105 tests**：103 passed + 2 个 Windows 截图 UNKNOWN 落盘错误单跑 4/4 通过 → 105/105 |
+
+- P10 覆盖：`promptModelSelection.test.ts` 3 单测（`resolveSystemPrompt` 的 date/time/model/未知变量；`normalizeSystemPromptPresets`；`mergeModelSelection` 增删保留去重）；`p10-prompt-model.spec.ts` 6 条（系统提示词库 新建→变量替换→发送→刷新→删除；模型选择器 拉取→搜索→勾选/取消→更新列表→保存 localStorage）。
+- 证据与边界：本机 Windows，无 Xcode / iOS Simulator / Android Emulator；本轮无原生代码改动，仅 Chrome/Playwright（390×844 dpr3、1280×800）WebView 证据。
+- 详细计划与验收见 `docs/qa/P10_SYSTEM_PROMPT_MODELS_PLAN.md`；记录见 `docs/PROGRESS.md` P10 段。
+
 ## 2026-12-15 chatgpt-ios-ui UI 直接移植（当前工作区最终状态）
 
 | 检查 | 命令 | 结果 |

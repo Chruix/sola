@@ -851,3 +851,126 @@
     max-width: 100%;
   }
 }
+
+.apiModelPicker {
+  width: 480px;
+}
+
+.apiModelPickerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.apiModelPickerToolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.apiModelPickerSearch {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-m);
+  outline: none;
+  background-color: var(--ui-bg-fill);
+  color: var(--ui-text-primary);
+  font: inherit;
+  font-size: 15px;
+}
+
+.apiModelPickerSearch:focus {
+  border-color: var(--ui-accent);
+  background-color: var(--ui-bg-surface);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+
+.apiModelPickerCount {
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.apiModelPickerList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(320px, 40dvh);
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--ui-radius-m);
+  background-color: var(--ui-bg-fill);
+}
+
+.apiModelPickerOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.apiModelPickerOption:hover {
+  background-color: var(--ui-bg-fill-strong);
+}
+
+.apiModelPickerOption input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--ui-accent);
+}
+
+.apiModelPickerId {
+  overflow-wrap: anywhere;
+  color: var(--ui-text-primary);
+  font: 500 13px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.apiModelPickerEmpty {
+  padding: 18px 10px;
+  color: var(--ui-text-secondary);
+  font-size: 14px;
+  text-align: center;
+}
+
+.apiModelPickerFooterLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.apiModelPickerToggleAll {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ui-accent);
+  font: 500 13px/18px var(--dsw-font-family);
+  cursor: pointer;
+}
+
+.apiModelPickerToggleAll:disabled {
+  color: var(--ui-text-tertiary);
+  cursor: default;
+}
+
+.apiModelPickerHint {
+  color: var(--ui-text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+@media not all and (min-width: 768px) {
+  .apiModelPicker {
+    width: 100%;
+  }
+}

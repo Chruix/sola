@@ -12,6 +12,7 @@ import {
   useUploads,
 } from '../attachments.js'
 import { getActiveApiConfig, getActiveApiKey, getActiveModel, useSettings } from '../settings.js'
+import { resolveSystemPrompt } from '../systemPrompt.js'
 import { getModelCapabilities, resolveRequestCapabilities } from '../api/modelCapabilities.js'
 import { loadInlineImages } from '../files/inlineImages.js'
 import { loadLocalFileTexts } from '../files/localDocumentText.js'
@@ -52,7 +53,7 @@ const SYSTEM_PROMPT = '你是 Chat Demo，一个乐于助人的 AI 助手。'
 const effectiveSystemPrompt = () => {
   const custom = useSettings.getState().systemPrompt.trim()
   if (custom) {
-    return custom
+    return resolveSystemPrompt(custom, { model: getActiveModel() })
   }
   return SYSTEM_PROMPT
 }

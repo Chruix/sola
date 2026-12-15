@@ -53,7 +53,7 @@ jobs:
             for appearance in light dark; do
               xcrun simctl ui "$UDID" appearance "$appearance"
               xcrun simctl launch "$UDID" com.chruix.chatdemo --uitest-seed
-              sleep 6
+              sleep 12
               safe=$(echo "$name" | tr ' ()' '___')
               xcrun simctl io "$UDID" screenshot "artifacts/ios/ios-${safe}-${appearance}.png"
               xcrun simctl spawn "$UDID" log show --last 30s --style compact --predicate 'process == "ChatDemo"' > "artifacts/ios/ios-${safe}-${appearance}.log" || true

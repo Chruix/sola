@@ -15,7 +15,8 @@
     "test": "node --import tsx --test src/services/api/__tests__/*.test.ts",
     "android:sync": "node scripts/sync-android.mjs",
     "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots"
+    "test:e2e:update": "playwright test --update-snapshots",
+    "test:e2e:webkit": "playwright test -c playwright.webkit.config.ts"
   },
   "dependencies": {
     "@types/katex": "^0.16.5",

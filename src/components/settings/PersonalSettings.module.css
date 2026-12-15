@@ -257,3 +257,130 @@
     transition: none;
   }
 }
+
+.promptHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.promptHeaderText {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.promptList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.promptRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.promptSelect {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 16px;
+  background: var(--ui-segment-bg);
+  color: var(--ui-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.promptSelect:hover {
+  background: var(--ui-bg-fill-strong);
+}
+
+.promptSelectActive {
+  background: var(--ui-accent-soft);
+}
+
+.promptSelectActive:hover {
+  background: var(--ui-accent-soft-strong);
+}
+
+.promptSelectText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.promptName {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ui-text-primary);
+  font: 600 15px/20px var(--dsw-font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promptPreview {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ui-text-secondary);
+  font: 400 13px/18px var(--dsw-font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.promptBadge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  font: 600 12px/16px var(--dsw-font-family);
+}
+
+.promptActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.promptModal {
+  width: 480px;
+}
+
+.promptForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.promptField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.promptFieldLabel {
+  color: var(--ui-text-secondary);
+  font: 500 13px/18px var(--dsw-font-family);
+}
+
+.nestedOverlay {
+  z-index: 1001;
+}
+
+@media not all and (min-width: 768px) {
+  .promptModal {
+    width: 100%;
+  }
+}

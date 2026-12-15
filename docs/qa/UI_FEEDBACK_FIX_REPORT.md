@@ -42,5 +42,11 @@ CSS 的 `not` 作用于整个逗号前的查询：`not (all and (min-width:768px
 - 在只含本次修复的干净 worktree（`build/ui-fix-wt`，基于 `c4c0732`）执行：`tsc` 通过；oxlint 0 warnings/0 errors；`pnpm test` 16/16；`pnpm build` 通过；Playwright **99/99 通过**（84 既有 + 5 新交互回归 ×3 projects）。
 - 新增 `tests/e2e/interaction-regression.spec.ts`：抽屉过渡中途采样（0.38s 过渡）、设置页/菜单/模态入场动画、失焦前点击不丢失、语音 tab/CTA 往返回归、原生顶栏隐藏安全区释放。
 - 视觉证据：`docs/qa/screenshots/ui-refactor/ui-feedback-fix/`（70 张，clean worktree 跑 UI audit 生成）。
-- **真实 Magpie 网关测试**（用户提供测试 key「Magpie」，不回显/不落盘）：本机 `http://127.0.0.1:3425` via `scripts/magpie-proxy.mjs`（`http://127.0.0.1:3426`），协议 OpenAI，模型 `auto/deepseek-v4.1-flash`；在 390×844 移动页真实发送「只回复：连接成功」约 2.0s 得到「连接成功」并结束 loading，无 pageerror。
-- iOS build number 2→3 已写入 `ios/ChatDemo.xcodeproj/project.pbxproj`，待重新构建。
+- **真实 Magpie 网关测试**（用户提供测试 key「Magpie」，不回显/不落盘）：本机 `http://127.0.0.1:3425` via `scripts/magpie-proxy.mjs`（`http://127.0.0.1:3426`），协议 OpenAI，模型 `auto/deepseek-v4.1-flash`；在 390×844 移动页真实发送「只回复：连接成功」约 3.0s 得到「连接成功」、出现 usage 行（↑47 · ↓36 tokens）并结束 loading，无 pageerror。
+- iOS build number 2→3 已写入 `ios/ChatDemo.xcodeproj/project.pbxproj`。
+
+## 5. 修复后的 iOS 未签名 IPA
+
+- 将修复提交树推送到 `Chruix/chat-demo-ios` `main` → `58c85d9`；GitHub Actions **Build iOS IPA #49573405866** success（macos-26 / Xcode 26.6；Build unsigned app 与 Package IPA 全通过）。
+- 产物：`build/ios-fix-ipa/ChatDemo.ipa`，2,753,834 字节，SHA256 `A16CA3CF1C23A8D912CED9370254252C522A7E3EEE0E7CB1C22ECB920AB187E3`；Info.plist：Chat Demo / com.chruix.chatdemo / 0.1.5 / **build 3** / iOS 16.0；zip 172 entries，`main.c891e1dc.js` 含 `settings-page-in` 与「开始语音对话」新 UI 标记。
+- 未安装到 iOS Simulator / 真机复测，未发布 GitHub Release。

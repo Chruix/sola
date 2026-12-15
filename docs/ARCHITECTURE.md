@@ -64,12 +64,19 @@ ChatInput → sendMessage() → store.streamReply()
 
 ## 3. 个性化设置（本次新增）
 
-`useSettings` 字段：`systemPrompt`（全局自定义系统提示词）、`chatBackground`（default|warm|mist|sage|image）、`chatBackgroundImage`（data URL）、`fontSize`（standard|large|xlarge）。
+`useSettings` 字段：`systemPrompt`（当前自定义系统提示词文本）、`systemPromptPresets` / `activeSystemPromptId`（系统提示词库）、`chatBackground`（default|warm|mist|sage|image）、`chatBackgroundImage`（data URL）、`fontSize`（standard|large|xlarge）。
 
-- 请求构造：`effectiveSystemPrompt()` 用自定义值优先；空时 deepseek 协议用原官方提示词「该助手为DeepSeek，由深度求索公司创造。」，其他协议不带系统消息。
+- 请求构造：`effectiveSystemPrompt()` 用自定义值优先（先经 `resolveSystemPrompt` 解析 `{{date}}` / `{{time}}` / `{{model}}`）；空时使用内置默认提示词「你是 Chat Demo，一个乐于助人的 AI 助手。」。
 - 背景：`App.tsx` 的 `chatBackgroundStyle()` 给 frame 加低透明度渐变或 cover 图片（图片只存 local storage，不离开本机）。
 - 字号：`document.documentElement.dataset.chatFontSize` + `global.css` 覆盖 `--dsw-font-markdown-*` 字体变量，只放大消息正文不放大控件。
 - UI 在 `components/settings/PersonalSettings.tsx`，桌面端 SettingsDialog 通用页、移动端 MobileSettingsSheet 的字体/个性化页都接入。旧移动端占位选项（只有「标准」「默认」）已替换为真实控件。
+
+### 3.1 系统提示词库与模型发现（P10，2026-12-15）
+
+- `services/systemPrompt.ts`：`SystemPromptPreset { id, name, content, updatedAt }`、`resolveSystemPrompt(template, { now, model })` 解析 `{{date}}`（YYYY-MM-DD）、`{{time}}`（HH:mm）、`{{model}}`（当前模型 id），未知变量/缺 model 原样保留；`normalizeSystemPromptPresets` 清理坏条目。
+- `services/settings.ts`：新增 localStorage 键 `chat-demo:system-prompt-presets` / `chat-demo:active-system-prompt-id`；旧 `chat-demo:system-prompt` 非空时首次加载迁移为名为「我的提示词」的预设并启用（不丢旧数据）。动作：`createSystemPromptPreset` / `updateSystemPromptPreset` / `deleteSystemPromptPreset` / `activateSystemPromptPreset`（删使用中的预设回到默认）。
+- UI：`components/settings/SystemPromptSettings.tsx` 在个性化设置里显示「默认提示词 + 自定义提示词列表」，可新建/编辑/删除/点击启用（使用中徽标、内容预览、必填校验、删除确认）；弹窗与 setting 均复用 Modal/Button 语义样式。
+- 模型发现：`services/modelSelection.ts` 的纯函数 `mergeModelSelection(configured, candidates, checked)` 实现「已配置预勾选、勾选追加、取消勾选移除、回复中未列出的已配置模型保留、重复候选去重」；`components/settings/ModelPickerModal.tsx` 是结果选择器（搜索框、复选框、等宽原始 id、已选数、全选当前可见结果、至少保留一个的禁用门）；`ApiSettings.tsx` 的 `fetchModels` 成功只打开选择器，点「更新列表」才写回 models 输入框，取消不改草稿。
 
 ## 4. 聊天与存储（上游原有，未重写）
 
@@ -86,8 +93,8 @@ ChatInput → sendMessage() → store.streamReply()
 
 ## 6. 测试
 
-- `pnpm test`：`src/services/api/__tests__/adapters.test.ts` 16 个 node:test 单测（不依赖浏览器）：协议 URL 规则、能力矩阵、OpenAI/Anthropic/Gemini 流、图片内联、PDF/DOCX 本地解析、语音/搜索适配、语音配置归一与自动标题。
-- 浏览器 E2E：Playwright 3 个 project（`desktop-light`、`mobile-light`、`mobile-dark`）共 84 个用例；覆盖欢迎页、协议能力门控、流式回复、附件/本地文档、个性化、主题持久化、移动无横向溢出、v4-pro mock 回归与完整 UI 审计。
+- `pnpm test`：19 个 node:test 单测（不依赖浏览器）：`adapters.test.ts` 16 个（协议 URL 规则、能力矩阵、OpenAI/Anthropic/Gemini 流、图片内联、PDF/DOCX 本地解析、语音/搜索适配、语音配置归一与自动标题）+ `promptModelSelection.test.ts` 3 个（P10：变量解析/提示词库规范化/mergeModelSelection）。
+- 浏览器 E2E：Playwright 3 个 project（`desktop-light`、`mobile-light`、`mobile-dark`）共 105 个用例；覆盖欢迎页、协议能力门控、流式回复、附件/本地文档、个性化、主题持久化、移动无横向溢出、v4-pro mock 回归与完整 UI 审计、P10 系统提示词库与模型选择器。
 - UI 审计：`tests/e2e/ui-audit.spec.ts` 在 390×844（dpr3）与 1280×800 下生成浅/深色核心页面、设置子页、当前模型、API 状态、富文本、键盘代理、侧栏、菜单/弹窗/Toast 截图；`UI_CAPTURE_STAGE` 控制证据目录。
 
 ## 7. API Key 的安全存储

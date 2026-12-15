@@ -2,6 +2,35 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（无 Xcode UI 复测：WebKit IndexedDB 修复 + iOS Simulator 重跑）
+
+- 用户反馈「还是有很多问题，没有Xcode你也要想办法去测试…最终验收派独立队友审计」。新增无 Xcode 测试矩阵：GitHub Actions iOS Simulator Matrix/Smoke/XCUITest（macos-26 + Xcode 26.6）+ Playwright WebKit 27.2（`playwright.webkit.config.ts`，`pnpm test:e2e:webkit`）。
+- **WebKit 真 bug**：WebKit IndexedDB 存 Blob 报 UnknownError: Error preparing Blob/File data to be stored in object store → 本地 txt/pdf/docx 上传 3 条（每主题）失败、页面「对话或附件尚未保存到本机…」。修 `src/services/chat/db.ts`：StoredFile 存 bytes:ArrayBuffer+type，loadFile 还原 Blob，pendingWrites 等待写入；WebKit 双主题 app+interaction 42/42，Chromium 99/99。参考开源修复 Stirling-PDF#7314、OpenMAIC#910/#923。
+- **iOS Native UI Tests #49596176460 失败**：唯一失败是旧断言 `原生标题 Chat Demo 应可见`（chatgpt-ios-ui 顶栏没有居中标题）。更新为左右操作不重叠断言；新增 `testDirectPortWelcomeVoiceAndComposer`。
+- iOS Simulator Matrix #49596169326 success 但 iPhone17Pro-light 截图停在「正在加载对话...」：sleep6 早于 React 首屏（主文档 load 17:00:20.03 / 截图 17:00:20.3）→ `sleep 12`。
+- 详细见 `docs/qa/NO_XCODE_IOS_RETEST_REPORT.md`。
+
+## 2026-12-15（P10 · 系统提示词库与模型发现选择器）
+
+### 计划（开发前）
+
+- 目标（用户原话）：「参考开源项目 deepseek harness，实现自定义系统提示词，一键拉取模型，然后可以让用户勾选添加等功能。但注意，我们不是做harness」。
+- 范围：系统提示词库（多条命名提示词、启用/新建/编辑/删除、变量、旧 systemPrompt 迁移）；模型发现（获取模型→可搜索复选选择器→更新列表）。非目标：不引入 DSH 的 agent loop/工具/插件/preset 等 harness 能力。计划与验收见 `docs/qa/P10_SYSTEM_PROMPT_MODELS_PLAN.md`。
+- 验收：`pnpm type/lint/test/build` 通过；新增单测与 Playwright P10 用例通过；全量 Playwright 无回归；文档同步。
+
+### 已完成（2026-12-15）
+
+- 系统提示词库：新增 `src/services/systemPrompt.ts`（`SystemPromptPreset`、`resolveSystemPrompt` 的 `{{date}}`/`{{time}}`/`{{model}}` 变量、`normalizeSystemPromptPresets`）；`src/services/settings.ts` 增 `systemPromptPresets`/`activeSystemPromptId`、旧 `chat-demo:system-prompt` 首次迁移为「我的提示词」预设、`create/update/delete/activateSystemPromptPreset` 动作；`src/components/settings/SystemPromptSettings.tsx` 新建/编辑/删除/启用（默认提示词 + 使用中徽标 + 变量提示 + 必填校验 + 删除确认）；`src/services/chat/store.ts` 的 `effectiveSystemPrompt()` 发送前解析变量。
+- 模型发现：新增 `src/services/modelSelection.ts` 的 `mergeModelSelection(configured, candidates, checked)`（已配置预勾选、勾选追加、取消勾选移除、回复未列出的已配置模型保留、重复去重）；新增 `src/components/settings/ModelPickerModal.tsx`（搜索框、复选框、等宽原始 id、已选/总数、全选/取消全选只作用于可见结果、「更新列表」、至少保留一个）；`ApiSettings.tsx` 的 `fetchModels` 成功只打开选择器，点「更新列表」才回填 models，取消不改草稿。
+- 测试：`src/services/api/__tests__/promptModelSelection.test.ts` 3 个单测；`tests/e2e/p10-prompt-model.spec.ts` 2 用例×3 projects=6 条（系统提示词库新建→变量→发送→刷新→删除；模型选择器拉取→搜索→勾选→更新→再取→取消勾选→保存）；`tests/e2e/ui-audit.spec.ts` 的获取模型截图改为新选择器弹窗。
+
+### 实际验证
+
+- `pnpm type`：通过。`pnpm lint`：0 warnings / 0 errors（158 files）。`pnpm test`：**19/19 通过**（原 16 + 新 3）。`pnpm build`：rspack production 通过。
+- 新增 P10 E2E：`$env:PW_CHANNEL='chrome'; pnpm exec playwright test tests/e2e/p10-prompt-model.spec.ts` → **6/6 passed**（21.5s，3 projects）。
+- 全量：`$env:PW_CHANNEL='chrome'; $env:UI_CAPTURE_STAGE='direct-port-final'; pnpm test:e2e` → **105 条**（99 既有 + 6 新）：第一次 103 passed、2 failed 均为 Windows 截图落盘 `UNKNOWN: unknown error, open ...png`（非断言失败）→ 单跑 `ui-audit.spec.ts -g 'desktop core pages' --project=mobile-light --project=mobile-dark` **4/4 passed**。全量 suite 现为 105 tests in 5 files。
+- 未验证边界：本机无 Xcode / iOS Simulator / Android Emulator；本轮无原生代码改动，浏览器证据为 Chrome/Playwright（390×844 dpr3、1280×800），非真机。
+
 ## 2026-12-15（UI/UX 专项重构 · 阶段 1–4：落地与 WebView 验收）
 
 ### 设计与参考落地
@@ -198,7 +227,7 @@
 - 产物：`build/ios-direct-port/ChatDemo.ipa`，**2,753,507 字节**，SHA256 `CC918D082A21E22AE7C48EB9F1DD76B68D56ECD21AA92D8A1131E0FC68D1DDB0`（`build/` 已忽略，不提交）。
 - 产物核验：zip 校验通过（172 entries），二进制 `ChatDemo` 396,160 字节；`Info.plist`：CFBundleDisplayName=`Chat Demo`、CFBundleIdentifier=`com.chruix.chatdemo`、CFBundleShortVersionString=`0.1.5`、CFBundleVersion=`2`、MinimumOSVersion=`16.0`；`Payload/ChatDemo.app/www/static/js/main.1884ee07.js` 包含新 UI 标记（开始语音、`composerModeVoice`、欢迎语）。
 - 未做/边界：未安装到 iOS Simulator 或物理真机复测，未创建新 GitHub Release（最新 Release v0.1.5 仍指向旧包，不能把本地产物表述为已发布版本）；iOS 原生顶栏仍为上一轮源码，不含空白态分段/圆形操作变体。
-
++
 ## 2026-12-15 UI 直接移植反馈修复（动画消失 / 交互混乱）
 
 - 用户反馈：“页面过渡动画全部消失，交互逻辑非常混乱，bug非常多”。定位并修复两条主因：

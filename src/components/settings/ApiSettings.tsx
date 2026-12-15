@@ -20,11 +20,12 @@ import {
   type ApiConfig,
 } from '../../services/settings.js'
 import { Button } from '../base/Button.js'
-import { IconCheckOutline16, IconEditOutline16, IconTrashOutline16 } from '../base/icons.js'
+import { IconEditOutline16, IconTrashOutline16 } from '../base/icons.js'
 import { IconButton } from '../base/IconButton.js'
 import { IconPlus } from '../base/referenceIcons.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
+import { ModelPickerModal } from './ModelPickerModal.js'
 import styles from './Settings.module.css'
 
 const DEFAULT_MODELS = DEFAULT_API_MODELS.join(', ')
@@ -163,8 +164,8 @@ const ApiConfigEditor = ({
   )
   const [testing, setTesting] = useState(false)
   const [status, setStatus] = useState<Status>(null)
-  /** 从 GET /models 获取的可用模型；为 null 时尚未获取 */
-  const [available, setAvailable] = useState<string[] | null>(null)
+  /** 从 GET /models 拉取到的候选模型；非 null 时打开选择器 */
+  const [pickerCandidates, setPickerCandidates] = useState<string[] | null>(null)
   const [fetching, setFetching] = useState(false)
   const selectedModels = parseModels(models)
 
@@ -242,13 +243,9 @@ const ApiConfigEditor = ({
         parsed.origin ?? DEFAULT_API_ORIGIN,
         protocol
       )
-      setAvailable(list)
-      setStatus({
-        kind: 'success',
-        text: t('apiConfigModelsFetched', { count: list.length }),
-      })
+      setPickerCandidates(list)
     } catch (cause) {
-      setAvailable(null)
+      setPickerCandidates(null)
       setStatus({
         kind: 'error',
         text: t('apiConfigModelsFetchFailed', { message: describeError(cause) }),
@@ -256,14 +253,6 @@ const ApiConfigEditor = ({
     } finally {
       setFetching(false)
     }
-  }
-
-  const toggleModel = (model: string) => {
-    const next = selectedModels.includes(model)
-      ? selectedModels.filter((item) => item !== model)
-      : [...selectedModels, model]
-    setModels(next.join(', '))
-    setStatus(null)
   }
 
   const save = () => {
@@ -352,7 +341,7 @@ const ApiConfigEditor = ({
                   setProtocol(preset.protocol)
                   setOrigin(preset.origin)
                   setModels(preset.models.join(', '))
-                  setAvailable(null)
+                  setPickerCandidates(null)
                   setStatus(null)
                 }}
               >
@@ -405,7 +394,7 @@ const ApiConfigEditor = ({
             value={origin}
             onChange={(event) => {
               setOrigin(event.target.value)
-              setAvailable(null)
+              setPickerCandidates(null)
               setStatus(null)
             }}
           />
@@ -421,7 +410,7 @@ const ApiConfigEditor = ({
             value={apiKey}
             onChange={(event) => {
               setApiKey(event.target.value)
-              setAvailable(null)
+              setPickerCandidates(null)
               setStatus(null)
             }}
           />
@@ -450,35 +439,25 @@ const ApiConfigEditor = ({
             value={models}
             onChange={(event) => {
               setModels(event.target.value)
-              setAvailable(null)
+              setPickerCandidates(null)
               setStatus(null)
             }}
           />
           <span className={styles.apiFieldHint}>{t('apiConfigModelsHint')}</span>
-          {available ? (
-            <div className={styles.apiModelChips}>
-              {available.map((model) => {
-                const selected = selectedModels.includes(model)
-                return (
-                  <button
-                    key={model}
-                    type="button"
-                    className={clsx(
-                      styles.apiModelChip,
-                      selected && styles.apiModelChipSelected
-                    )}
-                    aria-pressed={selected}
-                    onClick={() => toggleModel(model)}
-                  >
-                    {selected ? <IconCheckOutline16 /> : null}
-                    <span className={styles.apiModelChipText}>{model}</span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
         </div>
       </div>
+      {pickerCandidates ? (
+        <ModelPickerModal
+          candidates={pickerCandidates}
+          configured={selectedModels}
+          onClose={() => setPickerCandidates(null)}
+          onApply={(next) => {
+            setModels(next.join(', '))
+            setPickerCandidates(null)
+            setStatus({ kind: 'success', text: t('apiConfigModelsUpdated') })
+          }}
+        />
+      ) : null}
     </Modal>
   )
 }

@@ -4,11 +4,11 @@ import {
   setChatBackground,
   setChatBackgroundImage,
   setFontSize,
-  setSystemPrompt,
   useSettings,
   type ChatBackgroundPreference,
   type FontSizePreference,
 } from '../../services/settings.js'
+import { SystemPromptSetting } from './SystemPromptSettings.js'
 import { Select } from '../base/Select.js'
 import styles from './PersonalSettings.module.css'
 
@@ -35,32 +35,6 @@ export const FontSizeSetting = () => {
         }))}
         onChange={setFontSize}
       />
-    </div>
-  )
-}
-
-/** 自定义系统提示词：对所有对话生效，留空使用默认提示词。 */
-export const SystemPromptSetting = () => {
-  const t = useTranslate()
-  const systemPrompt = useSettings((state) => state.systemPrompt)
-  return (
-    <div className={styles.setting}>
-      <span className={styles.label}>{t('settingsSystemPrompt')}</span>
-      <textarea
-        className={styles.textarea}
-        value={systemPrompt}
-        placeholder={t('settingsSystemPromptPlaceholder')}
-        aria-label={t('settingsSystemPrompt')}
-        onChange={(event) => setSystemPrompt(event.target.value)}
-      />
-      <div className={styles.actions}>
-        <span className={styles.hint}>{t('settingsSystemPromptHint')}</span>
-        {systemPrompt ? (
-          <button type="button" className={styles.linkButton} onClick={() => setSystemPrompt('')}>
-            {t('settingsSystemPromptReset')}
-          </button>
-        ) : null}
-      </div>
     </div>
   )
 }

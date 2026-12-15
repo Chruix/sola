@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## Unreleased — P10 系统提示词库与模型发现选择器（2026-12-15）
+
+### Added
+- 系统提示词库：`SystemPromptPreset` 多条命名提示词（新建/编辑/删除/启用），`{{date}}`/`{{time}}`/`{{model}}` 变量发送前解析；旧 `chat-demo:system-prompt` 首次加载自动迁移为「我的提示词」预设。界面在设置→个性化（`SystemPromptSettings.tsx`）。
+- 模型发现：设置→模型与 API 的「获取模型」改为可搜索复选选择器（`ModelPickerModal.tsx`）：已配置预勾选，搜索过滤，全选/取消全选只作用于可见结果，「更新列表」才写回 models；未列出的已配置模型保留，空列表禁用，候选去重。纯函数 `mergeModelSelection`。
+- 新增单测 `src/services/api/__tests__/promptModelSelection.test.ts`（3）与 E2E `tests/e2e/p10-prompt-model.spec.ts`（2×3=6）。
+
+### Changed
+- `ApiSettings.tsx` 的获取模型结果不再用内联 chips 直接改输入框；取消失败不改草稿。`store.ts` 的 system prompt 发送前做变量解析。
+
+### Verification
+- `pnpm type` 通过；`pnpm lint` 0/0（158 files）；`pnpm test` 19/19；`pnpm build` 通过。
+- `p10-prompt-model.spec.ts` 6/6 passed；全量 Playwright 105 tests：103 passed + 2 个 Windows 截图落盘 UNKNOWN 单跑 4/4 通过。
+
 ## Unreleased — chatgpt-ios-ui UI 直接移植（2026-12-15）
 
 ### Added

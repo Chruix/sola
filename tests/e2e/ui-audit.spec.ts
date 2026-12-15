@@ -142,9 +142,11 @@ for (const theme of ['light', 'dark'] as const) {
     await editor.waitFor()
 
     await editor.getByRole('button', { name: '获取模型' }).click()
-    await editor.getByRole('button', { name: 'mock-gpt', exact: true }).waitFor()
-    await editor.getByRole('button', { name: 'mock-gpt', exact: true }).scrollIntoViewIfNeeded()
+    const picker = page.getByRole('dialog', { name: '选择模型' })
+    await picker.waitFor()
+    await picker.getByRole('checkbox', { name: 'mock-gpt' }).waitFor()
     await capture(page, `mobile-${theme}-api-models.png`)
+    await picker.getByRole('button', { name: '取消', exact: true }).click()
 
     await editor.getByRole('button', { name: '测试连接' }).click()
     await editor.getByText('连接成功').waitFor()

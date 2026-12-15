@@ -3,6 +3,7 @@ import { createId } from '../utils/id.js'
 import type { TtsVoice } from './api/speech.js'
 import { DEFAULT_API_PROTOCOL, isApiProtocol, type ApiProtocol } from './api/protocols.js'
 import { normalizeLocation, type UserLocation } from './location.js'
+import { normalizeSystemPromptPresets, type SystemPromptPreset } from './systemPrompt.js'
 
 export type Locale = 'zh-CN' | 'en-US'
 
@@ -76,6 +77,10 @@ type Settings = {
   siderCollapsed: boolean
   /** 全局自定义系统提示词；为空时使用协议默认提示词 */
   systemPrompt: string
+  /** 系统提示词库：多条具名的自定义系统提示词 */
+  systemPromptPresets: SystemPromptPreset[]
+  /** 当前启用的系统提示词预设 id；null 表示使用默认提示词 */
+  activeSystemPromptId: string | null
   /** 聊天背景 */
   chatBackground: ChatBackgroundPreference
   /** 自定义背景图片（data URL）；仅 chatBackground === 'image' 时使用 */
@@ -105,6 +110,8 @@ const KEYS = {
   autoRead: 'chat-demo:auto-read',
   siderCollapsed: 'chat-demo:sider-collapsed',
   systemPrompt: 'chat-demo:system-prompt',
+  systemPromptPresets: 'chat-demo:system-prompt-presets',
+  activeSystemPromptId: 'chat-demo:active-system-prompt-id',
   chatBackground: 'chat-demo:chat-background',
   chatBackgroundImage: 'chat-demo:chat-background-image',
   fontSize: 'chat-demo:font-size',
@@ -424,6 +431,47 @@ const initialSearchService = (): SearchServiceSettings => {
   }
 }
 
+export type InitialSystemPromptState = Pick<Settings, 'systemPrompt' | 'systemPromptPresets' | 'activeSystemPromptId'>
+
+/**
+ * 读取系统提示词库。旧版只有一个 chat-demo:system-prompt 文本：
+ * 首次升级时把它转成一条名为「我的提示词」的预设，旧数据不丢。
+ */
+const initialSystemPromptState = (): InitialSystemPromptState => {
+  try {
+    const raw = read(KEYS.systemPromptPresets)
+    if (raw) {
+      const systemPromptPresets = normalizeSystemPromptPresets(JSON.parse(raw))
+      const savedActiveId = read(KEYS.activeSystemPromptId)
+      const active = systemPromptPresets.find((preset) => preset.id === savedActiveId)
+      if (systemPromptPresets.length > 0) {
+        return {
+          systemPrompt: active ? active.content : '',
+          systemPromptPresets,
+          activeSystemPromptId: active ? active.id : null,
+        }
+      }
+    }
+    const legacy = (read(KEYS.systemPrompt) ?? '').trim()
+    if (legacy) {
+      const preset: SystemPromptPreset = {
+        id: createId(),
+        name: '我的提示词',
+        content: legacy,
+        updatedAt: Date.now(),
+      }
+      write(KEYS.systemPromptPresets, JSON.stringify([preset]))
+      write(KEYS.activeSystemPromptId, preset.id)
+      return { systemPrompt: legacy, systemPromptPresets: [preset], activeSystemPromptId: preset.id }
+    }
+  } catch {
+    // 提示词库损坏时按空库处理，不阻塞启动
+  }
+  return { systemPrompt: '', systemPromptPresets: [], activeSystemPromptId: null }
+}
+
+const initialSystemPrompt = initialSystemPromptState()
+
 export const useSettings = create<Settings>(() => ({
   apiConfigs: initialConfigs,
   activeApiId: initialActiveApiId(),
@@ -435,7 +483,9 @@ export const useSettings = create<Settings>(() => ({
   search: read(KEYS.search) === 'true',
   autoRead: read(KEYS.autoRead) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
-  systemPrompt: read(KEYS.systemPrompt) ?? '',
+  systemPrompt: initialSystemPrompt.systemPrompt,
+  systemPromptPresets: initialSystemPrompt.systemPromptPresets,
+  activeSystemPromptId: initialSystemPrompt.activeSystemPromptId,
   chatBackground: normalizeChatBackground(read(KEYS.chatBackground)),
   chatBackgroundImage: read(KEYS.chatBackgroundImage) ?? '',
   fontSize: normalizeFontSize(read(KEYS.fontSize)),
@@ -595,6 +645,65 @@ export const setSiderCollapsed = (siderCollapsed: boolean) => {
 export const setSystemPrompt = (systemPrompt: string) => {
   write(KEYS.systemPrompt, systemPrompt)
   useSettings.setState({ systemPrompt })
+}
+
+const commitSystemPromptPresets = (
+  systemPromptPresets: SystemPromptPreset[],
+  activeSystemPromptId: string | null
+) => {
+  const active = systemPromptPresets.find((preset) => preset.id === activeSystemPromptId)
+  const systemPrompt = active?.content ?? ''
+  write(KEYS.systemPromptPresets, JSON.stringify(systemPromptPresets))
+  write(KEYS.activeSystemPromptId, activeSystemPromptId)
+  write(KEYS.systemPrompt, systemPrompt)
+  useSettings.setState({ systemPromptPresets, activeSystemPromptId, systemPrompt })
+}
+
+/** 新建系统提示词并立即启用 */
+export const createSystemPromptPreset = (name: string, content: string): SystemPromptPreset => {
+  const preset: SystemPromptPreset = {
+    id: createId(),
+    name: name.trim(),
+    content,
+    updatedAt: Date.now(),
+  }
+  commitSystemPromptPresets([...useSettings.getState().systemPromptPresets, preset], preset.id)
+  return preset
+}
+
+/** 修改提示词；若它正被启用，同步更新请求使用的 systemPrompt */
+export const updateSystemPromptPreset = (id: string, name: string, content: string) => {
+  const nextName = name.trim()
+  if (!nextName || !content.trim()) {
+    return
+  }
+  commitSystemPromptPresets(
+    useSettings
+      .getState()
+      .systemPromptPresets.map((preset) =>
+        preset.id === id ? { ...preset, name: nextName, content, updatedAt: Date.now() } : preset
+      ),
+    useSettings.getState().activeSystemPromptId
+  )
+}
+
+/** 删除提示词；删除使用中的预设时回到默认提示词 */
+export const deleteSystemPromptPreset = (id: string) => {
+  const { systemPromptPresets, activeSystemPromptId } = useSettings.getState()
+  const next = systemPromptPresets.filter((preset) => preset.id !== id)
+  if (next.length === systemPromptPresets.length) {
+    return
+  }
+  commitSystemPromptPresets(next, activeSystemPromptId === id ? null : activeSystemPromptId)
+}
+
+/** 启用一条提示词；传 null 回到默认提示词 */
+export const activateSystemPromptPreset = (id: string | null) => {
+  const { systemPromptPresets } = useSettings.getState()
+  if (id !== null && !systemPromptPresets.some((preset) => preset.id === id)) {
+    return
+  }
+  commitSystemPromptPresets(systemPromptPresets, id)
 }
 
 export const setChatBackground = (chatBackground: ChatBackgroundPreference) => {

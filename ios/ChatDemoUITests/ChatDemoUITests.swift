@@ -47,10 +47,10 @@ final class ChatDemoUITests: XCTestCase {
         app.buttons["开启新对话"].tap()
         XCTAssertTrue(welcome.waitForExistence(timeout: 5), "点击原生新对话后应回到欢迎页")
 
-        // 原生顶栏标题与菜单按钮不重叠（字体/布局稳定）
-        let title = app.staticTexts["Chat Demo"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "原生标题 Chat Demo 应可见")
-        XCTAssertGreaterThan(title.frame.minX, app.buttons["打开边栏"].frame.maxX - 1, "标题不应与左侧菜单按钮重叠")
+        // 参考 chatgpt-ios-ui 的顶栏没有居中标题；检查左侧菜单与右侧操作胶囊不重叠。
+        let rightAutoRead = app.buttons["开启自动朗读"]
+        XCTAssertTrue(rightAutoRead.waitForExistence(timeout: 5), "右侧操作胶囊应可见")
+        XCTAssertGreaterThan(rightAutoRead.frame.minX, app.buttons["打开边栏"].frame.maxX - 1, "右侧操作不应与左侧菜单按钮重叠")
         attachScreenshot("04-native-topbar-after-new-chat")
 
         // 打开设置（从 Web 侧边栏进入）时原生顶栏应隐藏，关闭后恢复
@@ -66,5 +66,20 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(closeSettings.waitForExistence(timeout: 5))
         closeSettings.tap()
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭设置后原生顶栏应恢复")
+    }
+
+    /// 直接移植后的新欢迎页/语音模式：CTA 进入真实按住说话，切换键盘可返回。
+    func testDirectPortWelcomeVoiceAndComposer() throws {
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "WebView 应加载完成")
+        let voiceCTA = app.buttons["开始语音对话"]
+        XCTAssertTrue(voiceCTA.waitForExistence(timeout: 15), "欢迎页应有新的开始语音对话 CTA")
+        attachScreenshot("10-direct-port-welcome")
+        voiceCTA.tap()
+        XCTAssertTrue(app.buttons["按住说话"].waitForExistence(timeout: 5), "点 CTA 后应进入按住说话模式")
+        attachScreenshot("11-direct-port-voice-mode")
+        let keyboard = app.buttons["切换至键盘"]
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "语音模式应能切回键盘")
+        keyboard.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5) || app.textViews.firstMatch.waitForExistence(timeout: 5), "应回到文字输入")
     }
 }

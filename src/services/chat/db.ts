@@ -7,7 +7,21 @@ const DB_VERSION = 11
 /** 文件原件按附件的本地 id 存储，所有引用同一 id 的消息共用一份；用于缩略图、打开查看，以及没有 serverId 时补传。 */
 export type StoredFile = {
   id: string
-  blob: Blob
+  /** Chrome/旧版本存的是 Blob；WebKit 的 IndexedDB 无法稳定存 Blob，改用 bytes。 */
+  blob?: Blob
+  bytes?: ArrayBuffer
+  type?: string
+}
+
+/** WebKit 报 “Error preparing Blob/File data to be stored in object store”，统一转 ArrayBuffer 入库。 */
+const toStorableFile = async (file: StoredFile): Promise<StoredFile> => {
+  if (file.bytes) {
+    return file
+  }
+  if (!file.blob) {
+    return file
+  }
+  return { id: file.id, bytes: await file.blob.arrayBuffer(), type: file.blob.type }
 }
 
 /** 文件引用留在摘要中，删除会话时通过索引判断原件是否仍被引用。 */
@@ -32,6 +46,9 @@ interface ChatDB extends DBSchema {
 }
 
 let dbPromise: Promise<IDBPDatabase<ChatDB>> | null = null
+
+/** 正在进行的会话/文件写入；loadFile 在查不到记录时会等它们完成后重试（WebKit 下转 ArrayBuffer 多一次异步让出）。 */
+const pendingWrites = new Set<Promise<void>>()
 
 const storedSummary = (session: Session): StoredSessionSummary => ({
   ...toSessionSummary(session),
@@ -83,22 +100,31 @@ export const loadSession = async (id: string): Promise<Session | undefined> =>
 
 export const saveSession = async (session: Session, files: StoredFile[] = []): Promise<void> => {
   const summary = storedSummary(session)
-  const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
-  await Promise.all([
-    (async () => {
-      try {
-        for (const file of files) {
-          await tx.objectStore('files').put(file)
+  const work = (async () => {
+    const storedFiles = await Promise.all(files.map(toStorableFile))
+    const tx = (await getDB()).transaction(['sessions', 'sessionSummaries', 'files'], 'readwrite')
+    await Promise.all([
+      (async () => {
+        try {
+          for (const file of storedFiles) {
+            await tx.objectStore('files').put(file)
+          }
+          await tx.objectStore('sessions').put(session)
+          await tx.objectStore('sessionSummaries').put(summary)
+        } catch (error) {
+          abortTransaction(tx)
+          throw error
         }
-        await tx.objectStore('sessions').put(session)
-        await tx.objectStore('sessionSummaries').put(summary)
-      } catch (error) {
-        abortTransaction(tx)
-        throw error
-      }
-    })(),
-    tx.done,
-  ])
+      })(),
+      tx.done,
+    ])
+  })()
+  pendingWrites.add(work)
+  try {
+    await work
+  } finally {
+    pendingWrites.delete(work)
+  }
 }
 
 /** 未打开的会话也可重命名，只读取该会话，原子更新详情和列表。 */
@@ -151,14 +177,27 @@ const putFiles = async (store: 'files' | 'filesStaging', files: StoredFile[]) =>
   if (!files.length) {
     return
   }
+  const storedFiles = await Promise.all(files.map(toStorableFile))
   const tx = (await getDB()).transaction(store, 'readwrite')
-  await Promise.all([...files.map((file) => tx.store.put(file)), tx.done])
+  await Promise.all([...storedFiles.map((file) => tx.store.put(file)), tx.done])
 }
 
 export const saveFiles = (files: StoredFile[]): Promise<void> => putFiles('files', files)
 
-export const loadFile = async (id: string): Promise<Blob | undefined> =>
-  (await (await getDB()).get('files', id))?.blob
+export const loadFile = async (id: string): Promise<Blob | undefined> => {
+  let record = await (await getDB()).get('files', id)
+  if (!record && pendingWrites.size > 0) {
+    await Promise.allSettled([...pendingWrites])
+    record = await (await getDB()).get('files', id)
+  }
+  if (!record) {
+    return undefined
+  }
+  if (record.bytes) {
+    return new Blob([record.bytes], { type: record.type ?? '' })
+  }
+  return record.blob
+}
 
 /** 清空导入暂存：开始导入前清除上次中断（如关闭页面）遗留的数据，导入失败后清除本次写入。 */
 export const clearStaging = async (): Promise<void> => {
