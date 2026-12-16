@@ -1,6 +1,6 @@
 # Chat Demo 物理真机测试报告（Pinky，2026-12-15）
 
-> 设备：YukiPhone（iPhone 13，iOS 27.2.1，1170×2532，竖屏）
+> 设备：iPhone 13 物理真机（iOS 27.2.1，1170×2532，竖屏）
 > 应用：Chat Demo 0.1.5（已安装 IPA；不包含本轮未提交修复）
 > 方式：Pinky 真机操作 + 屏幕/无障碍树观察
 > 证据：`docs/qa/screenshots/real-device-2026-12-15/`（33 张）

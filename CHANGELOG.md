@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Unreleased — 路线 A · Sola `0.2.0 build 10` 纯原生 SwiftUI 重构与全功能对齐（2026-12-16，待编译验证）
+
+### Added & Changed
+- **纯原生 SwiftUI 架构切换（`ios/ChatDemo/`）**：移除主界面 `WKWebView` 与 `LocalSchemeHandler`，以 17 个原生 `.swift` 文件重构全部交互；iOS 26+ 使用 `GlassEffectContainer` + `.glassEffect(.regular.interactive())` 真液态玻璃，键盘弹出保留 10pt 呼吸间距，输入聚焦态无双边框割裂，开启联网搜索不改变输入胶囊形态；语音主球使用 Metal MSL 2.0 GPU 实时渲染。
+- **富文本与全功能移植（对齐 Web 端 `src/`）**：
+  - 富文本：`MathAndPreviewViews.swift` + `MarkdownView.swift` 支持块级/行内 LaTeX 数学排版、语法高亮与 >24 行折叠代码块、Mermaid 图表、GFM 表格/任务列表及按需沙盒 HTML/SVG 预览弹层。
+  - 附件与协议：`AttachmentsService.swift` + `APIClient.swift` 支持多图压缩、PDFKit、纯 Swift DOCX 与代码文本提取，并接入 DeepSeek/OpenAI/Anthropic/Gemini `URLSession` 四协议流式与无 CORS 局域网直连。
+  - 多模型协同与工具：`ChatStore.swift` + `SidebarView.swift` + `SheetsView.swift` + `SettingsViews.swift` + `AdvancedServices.swift` + `SpeechService.swift` 支持多版本 `< 1/N >`、换模型重答、双模型并发对比、消息分支、划词追问、收藏跳转、Token 费用估算、图片灯箱、3× 分享长图、`/` 斜杠指令与提示词库、Ollama/LM Studio 探测、自动历史浓缩、可配联网搜索、VAD 免提语音与 OpenAI TTS、`SOL1\x01` AES-256-GCM WebDAV 同步与 Documents 快照、HTTP MCP 工具与 Markdown/JSON 导入导出。
+
+### Verification & Blocked
+- 本地验证：`project.pbxproj` 17/17 `.swift` 注册无缺失且无残留 WebView 引用；`pnpm type`、`pnpm lint`（0/0，173 files）、`pnpm test`（31/31）、`pnpm build`（785 ms）均通过。
+- CI 状态：`Chruix/chat-demo-ios` `baebfce4`（`#49775712037` 等）因 GitHub 账户账单/消费限额在 pre-job 阶段阻止运行；**SwiftUI 源码尚未经过 Xcode 编译、XCUITest、模拟器截图与真机验证**。
+
 ## Unreleased — build 9 对标 ChatGPT iOS 交互重构、高清 WebGL 动态球体与全屏跟手抽屉（2026-12-16）
 
 ### Changed & Fixed
@@ -14,7 +27,7 @@
 - GitHub Actions `Chruix/chat-demo-ios` `7e32ab0` **5/5 核心工作流绿灯**：`Build iOS IPA` (`#49763646282` → `build/ios-build9-ipa/ChatDemo.ipa`，`4,855,402` 字节，SHA256 `8DD3C8E676BC59CDF6176248255A6832D47254778568E3E515D98C13C299E80C`)、`Build Android APK` (`#49763646503`)、`iOS Native UI Tests` (`#49763646410`)、`iOS Simulator Matrix` (`#49763646497`，已核对 `iPhone 17 Pro` 浅/深截图)、`Web E2E Tests` (`#49763646654`)。
 
 ### Not verified
-- `build 9` 物理 iPhone（YukiPhone）实机交互手感与真机渲染待用户通过 Sideloadly 安装后用 Pinky 复测；CI `Android Emulator Test` (`#49763646379`) 因模拟器启动超时未取得安卓运行时结果。
+- `build 9` 物理真机（iPhone 13）实机交互手感与真机渲染待用户通过 Sideloadly 安装后用 Pinky 复测；CI `Android Emulator Test` (`#49763646379`) 因模拟器启动超时未取得安卓运行时结果。
 
 ## Unreleased — build 8 真机交互打磨、弹簧物理动效、密钥可靠持久化与全站浮层防裁切（2026-12-16）
 
@@ -32,7 +45,7 @@
 - GitHub Actions `Chruix/chat-demo-ios` `aa5423d` **5/5 核心工作流绿灯**：`Build iOS IPA` (`#49719213642` → `build/ios-build8-ipa/ChatDemo.ipa`，`4,854,762` 字节，SHA256 `D8565643AC61727692A8FF557EC653ACA376E0425F9FC684DE68B987927E47DE`)、`Build Android APK` (`#49719213776`)、`iOS Native UI Tests` (`#49719213633`)、`iOS Simulator Matrix` (`#49719213586`，已核对 `iPhone 17 Pro` 浅/深截图)、`Web E2E Tests` (`#49719213671`)。
 
 ### Not verified
-- 物理 iPhone（YukiPhone）实机行为待用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 真机复测。
+- 物理真机（iPhone 13）实机行为待用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 真机复测。
 
 ## Unreleased — Sola 品牌焕新与 S1–S5 全功能升级（2026-12-16）
 
@@ -112,7 +125,7 @@
 - `pnpm type`、`pnpm lint`（0 warnings / 0 errors）、`pnpm test`（16/16）、`pnpm build` 全部通过。
 - `PW_CHANNEL=chrome pnpm test:e2e`：84/84 通过（约 4.5 分钟）。
 - `UI_CAPTURE_STAGE=after-12` UI 审计：10/10 场景通过，70 张最终截图；证据位于 `docs/qa/screenshots/ui-refactor/after-12/`，改造前位于 `before/`。
-- Pinky 物理真机：YukiPhone（iPhone 13，iOS 27.2.1）对已安装 0.1.5 完成探索性回归，33 张截图位于 `docs/qa/screenshots/real-device-2026-12-15/`；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测。
+- Pinky 物理真机：iPhone 13 物理真机（iOS 27.2.1）对已安装 0.1.5 完成探索性回归，33 张截图位于 `docs/qa/screenshots/real-device-2026-12-15/`；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测。
 
 ### Not verified
 - 当前工作区无 Xcode / iOS Simulator / Android Emulator；当前 SwiftUI/`WebView.swift` 源码未编译，当前 Web 修复未装入新 IPA，不能表述为真机复测通过。此前 CI 成功记录不代表当前未提交源码。

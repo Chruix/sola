@@ -1,7 +1,7 @@
 {
-  "name": "chat-demo",
-  "version": "0.1.5",
-  "description": "基于 DeepSeek API 的静态聊天示例。",
+  "name": "sola",
+  "version": "0.2.0",
+  "description": "Sola — 本地优先多模型 AI 客户端（纯原生 SwiftUI iOS / Web / Android）",
   "license": "MIT",
   "private": true,
   "type": "module",

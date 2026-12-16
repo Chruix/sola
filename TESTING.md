@@ -1,12 +1,24 @@
 # TESTING
 
-> 最近更新：2026-12-16（`build 9` 完成 Edge 96/96、UI Audit 30/30、WebKit 54/54 与 GitHub Actions 5/5 核心工作流验证；物理真机待 Sideloadly 安装后复测）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（路线 A `0.2.0 build 10` 完成 SwiftUI 全功能与富文本对齐源码并注册全部 17 个文件至 `project.pbxproj`；Web 静态与 31/31 单测通过；GitHub Actions `baebfce4` 因账户账单/配额限制在 pre-job 阶段阻塞，iOS 编译与 XCUITest 待配额恢复后验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
 
-## 2026-12-16 build 9 本地与 CI 验证（及 YukiPhone `build 8` 实测汇总）
+## 2026-12-16 路线 A `0.2.0 build 10` 验证状态
 
 | 检查 | 命令 / CI Run | 结果 |
 | --- | --- | --- |
-| YukiPhone `build 8` 实机检查 | Pinky 真机观察 `com.chruix.chatdemo.73CW6GKFA3` + `com.openai.chat` 对标 | 确认修复启动弹窗/键盘白条/`^ v ✓`/抽屉及菜单裁切/API 弹窗溢出/设置隔绝；定位出 6 项 UX 差距转 `build 9` 修复 |
+| Xcode 工程校验 | PowerShell 扫描 `ios/ChatDemo/*.swift` 与 `project.pbxproj` | **通过**（17 个 `.swift` 文件全部注册，缺失 `0`，旧 WebView 引用 `0`） |
+| TypeScript | `pnpm type` | **通过**（0 errors） |
+| Lint | `pnpm lint` | **通过**（0 warnings / 0 errors，173 files） |
+| 单元测试 | `pnpm test` | **31/31 通过** |
+| Web 生产构建 | `pnpm build` | **通过**（785 ms） |
+| GitHub Actions CI | `Chruix/chat-demo-ios` `baebfce4`（`#49775712037` 等 7 个工作流） | **阻塞未运行**（2s pre-job failure：`recent account payments have failed or your spending limit needs to be increased`） |
+| Xcode 编译 / XCUITest / Simulator / 真机 | `Build iOS IPA` / `iOS Native UI Tests` / `iOS Simulator Matrix` | **未编译 / 未验证**（Windows 无 Xcode，待 CI 账单解除或 Mac 编译） |
+
+## 2026-12-16 build 9 本地与 CI 验证（及 iPhone 13 物理真机 `build 8` 实测汇总）
+
+| 检查 | 命令 / CI Run | 结果 |
+| --- | --- | --- |
+| iPhone 13 物理真机 `build 8` 实机检查 | Pinky 真机观察 `com.chruix.chatdemo.<team-id>` + `com.openai.chat` 对标 | 确认修复启动弹窗/键盘白条/`^ v ✓`/抽屉及菜单裁切/API 弹窗溢出/设置隔绝；定位出 6 项 UX 差距转 `build 9` 修复 |
 | TypeScript | `pnpm type` | 0 errors |
 | Lint | `pnpm lint` | 0 warnings / 0 errors（173 files） |
 | 单元测试 | `pnpm test` | **31/31 通过** |
@@ -20,7 +32,7 @@
 | CI Web E2E Tests | `Chruix/chat-demo-ios` `7e32ab0` `#49763646654` | **success** |
 | CI Build Android APK | `Chruix/chat-demo-ios` `7e32ab0` `#49763646503` | **success** |
 | CI Android Emulator Test | `Chruix/chat-demo-ios` `7e32ab0` `#49763646379` | **失败**（Runner 启动超时 `Timeout waiting for emulator to boot`） |
-| `build 9` 物理真机 | YukiPhone（待 Sideloadly 安装 `build 9` IPA） | **待侧载安装后使用 Pinky 实机复测** |
+| `build 9` 物理真机 | iPhone 13 物理真机（待 Sideloadly 安装 `build 9` IPA） | **待侧载安装后使用 Pinky 实机复测** |
 
 ## 2026-12-16 build 8 全量本地与 CI 验证
 
@@ -38,7 +50,7 @@
 | CI iOS Simulator Matrix | `Chruix/chat-demo-ios` `aa5423d` `#49719213586` | **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`） |
 | CI Web E2E Tests | `Chruix/chat-demo-ios` `aa5423d` `#49719213671` | **success** |
 | CI Build Android APK | `Chruix/chat-demo-ios` `aa5423d` `#49719213776` | **success** |
-| 物理真机验证 | YukiPhone（待 Sideloadly 安装 `build 8` IPA） | **待侧载安装后使用 Pinky 真机复测** |
+| 物理真机验证 | iPhone 13 物理真机（待 Sideloadly 安装 `build 8` IPA） | **待侧载安装后使用 Pinky 真机复测** |
 
 ## 2026-12-16 Sola S1–S5 全量本地与 CI 验证（历史阶段快照）
 
@@ -94,7 +106,7 @@
 
 | 项目 | 结果 |
 | --- | --- |
-| 设备 | YukiPhone（iPhone 13，iOS 27.2.1，1170×2532） |
+| 设备 | iPhone 13 物理真机（iOS 27.2.1，1170×2532） |
 | 已安装应用 | Chat Demo 0.1.5；不包含当前工作区未提交修复 |
 | 网络与接口 | 局域网 mock HTTP/SSE；无真实第三方 API Key |
 | 真机覆盖 | 设置与子页、当前模型、API 校验/模板/获取模型/测试连接/保存、能力门控、中英文、浅/深色/跟随系统、个性化背景、原生顶栏/抽屉/搜索/自动朗读/新对话、流式 reasoning/content/usage、Markdown/表格/代码/KaTeX、500 错误与重试、停止/版本/继续、自定义搜索注入、键盘/草稿、附件面板、会话重命名/删除确认（取消）、导出分享面板/导入文件选择器（取消）、后台/前台恢复、系统 TTS 路径与 ASR 占位失败 |
@@ -133,7 +145,7 @@
 | Web E2E | Playwright + Mock Server | 3 projects 全量覆盖 + WebKit 双主题；S5 本地 Edge + WebKit 全通过 | 本地 Edge **96+10** / WebKit **42/42**；CI `#49628010111` **132/132** |
 | UI 审计 | `ui-audit.spec.ts` | 390×844 与 1280×800，浅/深色核心页面与交互状态截图 | 10/10 场景；`mobile-light` Edge 10/10，CI 全量包含 |
 | Web 构建 | pnpm build | rspack production | 通过（主包 570 KB） |
-| 物理真机 | Pinky / YukiPhone | iPhone 13，iOS 27.2.1，Chat Demo 0.1.5 旧包 | 探索性回归完成；Web 修复已验证，待侧载 S5 `build 6` IPA 真机复测 |
+| 物理真机 | Pinky / iPhone 13 物理真机 | iPhone 13，iOS 27.2.1，Chat Demo 0.1.5 旧包 | 探索性回归完成；Web 修复已验证，待侧载 S5 `build 6` IPA 真机复测 |
 | iOS Simulator Matrix | ios-simulator-matrix.yml | macos-26 + Xcode 26.6 + iOS26 SDK，iPhone17 Pro/17/17e × light/dark 6 截图+日志 | S5 `#49628010098` **success**（目视核对通过） |
 | iOS 原生交互 | ios-native-ui-tests.yml（XCUITest） | ChatDemoUITests 2 用例 × light/dark | S5 `#49628010210` **success**（light 54.6s，dark 49.6s） |
 | iOS IPA build | build-ios-ipa.yml | macos-26 + Xcode26.6 unsigned IPA | S5 `#49628010021` **success**（Sola `0.1.5 build 6`） |

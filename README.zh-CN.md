@@ -1,18 +1,20 @@
-# chat-demo
+# Sola
 
 [English](README.md) | 简体中文
 
-基于 DeepSeek 官方 chat-demo 二次开发的多模型 AI 客户端。无需应用后端，浏览器直接请求配置的 API 服务。
+**Sola（0.2.0）** 是基于官方 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）二次开发的本地优先、极简风格多模型 AI 客户端，iOS 交互与视觉参考了 MIT 许可的 [chatgpt-ios-ui](https://github.com/bryanrg22/chatgpt-ios-ui)（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。无需应用后端，API Key 与对话历史仅保存在本地设备。
 
-点击 [在线体验](https://deepseek-ai.github.io/chat-demo/) 即可使用，也可以前往 [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases) 下载压缩包，解压后双击 `index.html` 在本地使用，无需安装或构建。首次使用时，请在设置中配置 API。设置 → API 管理可保存多套 API 配置，并在输入框中切换模型。
+- **iOS（`ios/`）**：**100% 纯原生 SwiftUI + iOS 26 Liquid Glass + GPU Metal + URLSession** 原生应用（GitHub Actions 自动构建未签名 `Sola.ipa`）。
+- **Web（`src/`）**：纯静态 React 18 + TypeScript + rspack 单页应用，可直接构建 `dist/` 本地打开或静态部署。
+- **Android（`android/`）**：Kotlin WebView 封装（GitHub Actions 自动构建 debug APK）。
 
-## 运行
+## 运行（Web / Android）
 
 准备 Node.js 22.12+ 和 pnpm：
 
 ```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
+git clone https://github.com/Chruix/sola.git
+cd sola
 pnpm install
 pnpm dev
 ```
@@ -30,8 +32,8 @@ pnpm build
 ## 功能
 
 - 保存多套 API 配置（地址、Key、模型列表、接口协议），可从服务端获取可用模型，在输入框直接切换当前模型和 API。
-- 移动端：iOS（ios/，SwiftUI + WKWebView）与 Android（android/，Kotlin WebView）封装，分别由 GitHub Actions 构建未签名 IPA 与 debug APK。
-- 多模型接入：DeepSeek 原生、OpenAI 兼容（OpenAI、OpenRouter、硅基流动、Groq 等）、Anthropic 原生，以及 Ollama / LM Studio 本地模型；API 编辑页可一键套用供应商模板。
+- 移动端：iOS（`ios/`，纯原生 SwiftUI / iOS 26 Liquid Glass）与 Android（`android/`，Kotlin WebView），由 GitHub Actions 分别构建未签名 `Sola.ipa` 与 debug APK。
+- 多模型接入：DeepSeek 原生、OpenAI 兼容（OpenAI、OpenRouter、硅基流动、Groq 等）、Anthropic 原生、Google Gemini 原生，以及 Ollama / LM Studio 本地模型自动发现；API 编辑页可一键套用供应商模板。
 - 简单个性化：自定义系统提示词、聊天背景与正文字号。
 - 多会话、自动标题、重命名与删除；编辑提问、重新生成和切换消息分支。
 - 流式回答、深度思考、智能搜索、链接阅读与来源引用；支持停止和符合条件的继续生成。
@@ -75,6 +77,6 @@ src/
   utils/               通用工具
 ```
 
-## 许可证
+## 许可证与第三方声明
 
-[MIT](LICENSE)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留；第三方依赖遵循各自的许可证。
+[MIT](LICENSE)。本项目基于 [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo)（MIT）二次开发，UI 参考与第三方声明详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。构建会将许可证复制到 `dist/LICENSE`，分发时请一并保留。

@@ -4,7 +4,7 @@
 
 | 类别 | 设备/系统 | 应用版本 | 主题 | 结果 | 证据 |
 | --- | --- | --- | --- | --- | --- |
-| 物理 iPhone | YukiPhone（iPhone 13，iOS 27.2.1，1170×2532） | Chat Demo 0.1.5 已安装包 | 浅色/深色/跟随系统 | 探索性回归完成；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测 | `docs/qa/screenshots/real-device-2026-12-15/`、`docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md` |
+| 物理 iPhone | iPhone 13 物理真机（iOS 27.2.1，1170×2532） | Chat Demo 0.1.5 已安装包 | 浅色/深色/跟随系统 | 探索性回归完成；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测 | `docs/qa/screenshots/real-device-2026-12-15/`、`docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md` |
 
 - 真机覆盖：设置、模型/API、搜索、语音、语言、外观、个性化、原生顶栏/抽屉、流式聊天、富文本、错误重试、停止/版本/继续、输入键盘/草稿、附件面板、会话管理、导出/导入系统面板、后台/前台恢复。
 - 真机测试使用局域网 mock HTTP/SSE，无真实第三方 API Key；导出/导入只验证系统面板打开/取消，未验证实际保存/选择闭环。

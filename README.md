@@ -1,18 +1,20 @@
-# chat-demo
+# Sola
 
 English | [简体中文](README.zh-CN.md)
 
-A multi-model AI client built on the official DeepSeek chat-demo. No application backend is required: the browser connects directly to the configured API service.
+**Sola (0.2.0)** is a local-first, minimalist multi-model AI client built on the official [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) (MIT), with iOS UI inspiration from [chatgpt-ios-ui](https://github.com/bryanrg22/chatgpt-ios-ui) (MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). No application backend is required: API keys and conversations stay strictly on your device.
 
-You can [try the app online](https://deepseek-ai.github.io/chat-demo/) or download the archive from [Releases](https://github.com/deepseek-ai/deepseek-chat-demo/releases), extract it, and double-click `index.html` to use it locally without installation or a build. Add an API in Settings before your first chat. Settings → API lets you save multiple API configurations and pick the model from the input box.
+- **iOS (`ios/`)**: 100% pure native **SwiftUI + iOS 26 Liquid Glass + GPU Metal + URLSession** app (`Sola.ipa` built by GitHub Actions).
+- **Web (`src/`)**: Pure static React 18 + TypeScript + rspack SPA — build `dist/` and open `dist/index.html` or host statically.
+- **Android (`android/`)**: Kotlin WebView wrapper (`Sola-android-apk` debug APK built by GitHub Actions).
 
-## Getting started
+## Getting started (Web & Android)
 
 Install Node.js 22.12+ and pnpm, then run:
 
 ```sh
-git clone https://github.com/deepseek-ai/chat-demo.git
-cd chat-demo
+git clone https://github.com/Chruix/sola.git
+cd sola
 pnpm install
 pnpm dev
 ```
@@ -30,8 +32,8 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 ## Features
 
 - Multiple API configurations with separate addresses, keys, model lists, and protocol; fetch available models from the service and switch the active model directly from the input box.
-- Mobile: iOS (ios/, SwiftUI + WKWebView) and Android (android/, Kotlin WebView) wrappers, built by GitHub Actions as unsigned IPA and debug APK.
-- Multi-model: DeepSeek native, OpenAI-compatible (OpenAI, OpenRouter, SiliconFlow, Groq, ...), Anthropic native, and local Ollama / LM Studio; apply provider presets from the API editor.
+- Mobile: Pure native SwiftUI iOS 26 Liquid Glass app (`ios/`, Xcode 26 / iOS 16+) and Android (`android/`, Kotlin WebView), built by GitHub Actions as unsigned `Sola.ipa` and debug APK.
+- Multi-model: DeepSeek native, OpenAI-compatible (OpenAI, OpenRouter, SiliconFlow, Groq, ...), Anthropic native, Google Gemini native, and local Ollama / LM Studio discovery; apply provider presets from the API editor.
 - Simple personalization: custom system prompt, chat background, and message font size.
 - Multiple conversations with automatic titles, renaming, and deletion; edit prompts, regenerate replies, and switch between message branches.
 - Streaming replies, deep thinking, smart search, link reading, and source citations; stop generation or continue eligible replies.
@@ -75,6 +77,6 @@ src/
   utils/               Shared utilities
 ```
 
-## License
+## License & Third-Party Notices
 
-[MIT](LICENSE). The build copies the license to `dist/LICENSE`; include it when distributing the app. Third-party dependencies are subject to their own licenses.
+[MIT](LICENSE). Built on [deepseek-ai/chat-demo](https://github.com/deepseek-ai/chat-demo) (MIT); UI reference notices and third-party attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The build copies `LICENSE` to `dist/LICENSE`; include it when distributing the app.

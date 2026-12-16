@@ -93,8 +93,8 @@ ChatInput → sendMessage() → store.streamReply()
 
 ## 5. 移动端封装
 
-- iOS：`ios/` 为 SwiftUI + WKWebView，`app://localhost` 自定义 scheme（稳定 origin），`scripts/sync-ios.mjs` 从 dist 同步 `www`。构建见 `.github/workflows/build-ios-ipa.yml`（macOS runner，未签名 IPA）。`ios-simulator-smoke.yml` 在模拟器做启动验证。
-- Android：`android/` 为原生 WebView 封装（Kotlin + Gradle，WebViewAssetLoader 的 https origin、DOM storage、文件选择器、cleartext 本地模型）；`scripts/sync-android.mjs` 同步 dist；`.github/workflows/build-android-apk.yml` 用 ubuntu-latest + JDK17 + Gradle 8.11.1 构建 debug APK（ChatDemo-android-apk artifact）。
+- iOS：`ios/` 已切换为 **路线 A 纯原生 SwiftUI**（Sola `0.2.0 build 10`，17 个 `.swift` 源文件，已移除 `WKWebView`/`LocalSchemeHandler` 主壳，仅保留按需在模态页预览 AI 生成 HTML/SVG 代码块的沙盒 `WKWebView`）。覆盖 `URLSession` 四协议流式（DeepSeek/OpenAI/Anthropic/Gemini）、Metal GPU 语音球体、iOS 26+ `GlassEffectContainer`、原生 Markdown/LaTeX/Mermaid/代码高亮与折叠、PDFKit/DOCX/图片附件、多模型对比与分支、`PBKDF2+AES-256-GCM` WebDAV (`SOL1\x01`)、Ollama/LM Studio 发现、HTTP MCP 及 VAD 免提语音。构建见 `.github/workflows/build-ios-ipa.yml`（当前因私有仓 GitHub Actions 账单限额阻塞，尚未由 Xcode 编译产出 IPA）。
+- Android：`android/` 仍保留原生 WebView 封装（Kotlin + Gradle，WebViewAssetLoader 的 https origin、DOM storage、文件选择器、cleartext 本地模型）；`scripts/sync-android.mjs` 同步 dist；`.github/workflows/build-android-apk.yml` 构建 debug APK。
 
 ## 6. 测试
 

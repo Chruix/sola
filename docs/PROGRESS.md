@@ -2,6 +2,20 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（路线 A · 纯原生 SwiftUI 功能与富文本全量对齐源码完成，待 CI 配额恢复后编译）
+
+- **全量功能与富文本对齐（`ios/ChatDemo/`，Sola `0.2.0 build 10`，本地提交 `b049baa`，推送 `Chruix/chat-demo-ios` `baebfce4`）**：
+  - 在第一阶段纯原生 SwiftUI 骨架（`2bb2bc1`）基础上，完成与 Web 端 `src/` 的全量功能对齐，`project.pbxproj` 已注册全部 17 个原生 `.swift` 源文件（含新增 `AttachmentsService.swift`、`AdvancedServices.swift`、`MathAndPreviewViews.swift`）：
+    - **富文本与互动预览（`MathAndPreviewViews.swift` + `MarkdownView.swift`）**：原生 SwiftUI 递归 LaTeX 数学排版（`$$...$$` / `\[...\]` 块级公式及行内 `$...$` / `\(...\)` 分数/根号/上下标/希腊字母，支持一键复制 LaTeX）、关键字/字符串/注释语法高亮与超 24 行自动折叠代码块、Mermaid 流程图/时序图解析卡片、GFM 表格/任务列表/引用块，以及针对 `html` / `svg` 代码块的按需沙盒预览弹层（仅在弹窗按需预览生成结果，主界面/聊天列表零 `WKWebView`）。
+    - **多模态与文档附件（`AttachmentsService.swift` + `APIClient.swift` + `SheetsView.swift`）**：多图选择（`PhotosPicker`、最长边 1600px JPEG 压缩转 base64）、`PDFKit` 本地 PDF 提取、纯 Swift ZIP + `Compression` RAW Deflate 解析 `.docx`、纯文本/代码读取，并在 DeepSeek / OpenAI / Anthropic / Gemini 四协议适配器中按规范编码多模态图片块与文档正文。
+    - **多模型协同与会话工作流（`Models.swift` + `ChatStore.swift` + `MarkdownView.swift` + `SidebarView.swift` + `RootView.swift`）**：助手回复多版本 `< 1 / N >` 切换、`换模型重答`、双模型并发对比分屏与 `采用此回答`、`从此分支新建`、划词/快捷追问、消息编辑重发、回复收藏与侧栏 `全部 | 已收藏` 跳转、已知模型单价 Token 费用估算（`PricingEstimator`）、图片灯箱捏合缩放（`ImageLightboxSheet`）、`@MainActor ImageRenderer` 3× 分享长图（`ShareCardSheet`）、`/` 斜杠指令面板（`/clear`、`/ghost`、`/compact`、`/tool` + 提示词预设）与网址一键抓读（`CustomSearchService`）。
+    - **全量设置与高级服务（`SettingsViews.swift` + `AdvancedServices.swift` + `SpeechService.swift` + `Persistence.swift`）**：Ollama (`:11434`) / LM Studio (`:1234`) 局域网自动发现、系统提示词库 CRUD 与 `{{date}}/{{time}}/{{model}}` 变量替换、字号（标准/偏大/超大）与聊天背景渐变预设、上下文 Token 预算与轻量辅助模型自动浓缩历史、可配联网搜索服务、免提 VAD 连续语音（Barge-in 打断 + 1.15s 静音自动断句）与 OpenAI `/audio/speech` TTS、端到端 `PBKDF2-SHA256` 120k + `AES-256-GCM`（`SOL1\x01` 格式兼容 Web 端）WebDAV 同步与原生 Documents 快照落地、可选 HTTP MCP JSON-RPC 2.0 远程工具、Markdown (`.md`) 单会话导出与全量 JSON 导入导出（`NSFileCoordinator`/Files 支持）。
+    - **XCUITest 扩展（`ios/ChatDemoUITests/ChatDemoUITests.swift`）**：新增 `+` 更多选项弹层以及设置栈内 `联网搜索服务`、`个性化与提示词库`、`数据管理` 子页面导航回归测试。
+- **验证与阻塞状态（2026-12-16）**：
+  - 本地检查：`ios/ChatDemo/` 全部 17 个 `.swift` 文件均已在 `project.pbxproj` 注册（缺失 `0`，旧 `WebView.swift`/`LocalSchemeHandler.swift` 引用 `0`）；Web 端 `pnpm type`（0 errors）、`pnpm lint`（0 warnings / 0 errors，173 files）、`pnpm test`（**31/31 通过**）、`pnpm build`（785 ms）全部通过。
+  - **GitHub Actions CI 阻塞（`Chruix/chat-demo-ios` `baebfce43ccc8f56276036803b148f48fc3a7793`）**：`Build iOS IPA`（`#49775712037`）等 7 个工作流仍在启动前 2 秒失败（`steps: []`），注解确认为账单/额度限制：`"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"`。
+  - **未验证/未编译**：Windows 本机无 Xcode，当前 `0.2.0 build 10`（含 17 个 Swift 源码与更新后的 `ChatDemoUITests.swift`）**尚未通过 Xcode 编译，尚未运行 XCUITest/模拟器截图，未产出 IPA**；待 GitHub Actions 账单/配额解除限制（或改用公开仓库 / 本地 Mac Xcode）后再触发编译与模拟器/真机实测。
+
 ## 2026-12-16（路线 A · 阶段一纯原生 SwiftUI 重构源码完成，待云端 macOS Runner 配额恢复后编译）
 
 - **架构切换与源码完成情况（`ios/ChatDemo/`，Sola `0.2.0 build 10`，本地提交 `2bb2bc1`）**：
@@ -18,8 +32,8 @@
 
 ## 2026-12-16（build 9 · 真机对标 ChatGPT iOS 交互重构、高清 WebGL 球体、极简输入胶囊与全屏 1:1 滑动抽屉）
 
-- **真机实测（YukiPhone `build 8` + 原版 ChatGPT iOS 实机对照）与反馈问题收敛**：
-  - 在物理 iPhone（YukiPhone，`com.chruix.chatdemo.73CW6GKFA3` + `com.openai.chat` 实机对照）通过 Pinky 实测确认：`build 8` 已解决启动弹窗、键盘底部留白/`^ v ✓` 工具条、抽屉与 `添加 API` 左侧裁切、会话/助手 `...` 菜单溢出、「新建提示词」挤压、Settings 顶栏让位与无障碍隔离；
+- **真机实测（iPhone 13 物理真机 `build 8` + 原版 ChatGPT iOS 实机对照）与反馈问题收敛**：
+  - 在物理真机（iPhone 13，`com.chruix.chatdemo.<team-id>` + `com.openai.chat` 实机对照）通过 Pinky 实测确认：`build 8` 已解决启动弹窗、键盘底部留白/`^ v ✓` 工具条、抽屉与 `添加 API` 左侧裁切、会话/助手 `...` 菜单溢出、「新建提示词」挤压、Settings 顶栏让位与无障碍隔离；
   - 同时定位到 6 项核心交互/视觉差距并全部纳入 `build 9` 修复：
     1. **仪表盘控制思考强度**：`ThinkingGauge.tsx` 支持 `off / low / medium / high` 四档动态指针旋转与弧长反馈，点击移动端仪表盘图标直接打开 `ModelEffortSheet`（不再单独挂 `.mobileModelPill` 文本胶囊）；
     2. **移动端极简玻璃输入胶囊**：重构 `ChatInput.tsx` + `ChatInput.module.css`，移除冗杂 `.mobileModelPill` 与常驻地球按钮，改为统一单行起手玻璃胶囊 `[ + | 发消息或按住说话 | 仪表盘 | 麦克风 | 语音/发送 ]`（输入后平滑向上扩展，聚焦/失焦不再跳行），`+` 面板取消无 API Key 阻断（仅选择附件与发送时校验 Key），开启联网搜索后在输入框内显示可点击关闭的 `智能搜索 ×` Chip；
@@ -37,7 +51,7 @@
     - `iOS Native UI Tests` (`#49763646410`) **success**；
     - `iOS Simulator Matrix` (`#49763646497`) **success**（已下载并目视核对 `build/build9-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`，确认高清 WebGL 球体、单行输入胶囊与单颗无痕顶栏按钮）；
     - `Web E2E Tests` (`#49763646654`) **success**。
-  - **未验证/受限边界**：`Android Emulator Test` (`#49763646379`) 因 CI Runner 启动超时（`Timeout waiting for emulator to boot`）失败；`build 9` **待用户通过 Sideloadly 安装后用 Pinky 在物理 YukiPhone 上实机复测**（全屏滑动抽屉手感、WebGL 球体帧率与单行输入胶囊实机键盘联动）。
+  - **未验证/受限边界**：`Android Emulator Test` (`#49763646379`) 因 CI Runner 启动超时（`Timeout waiting for emulator to boot`）失败；`build 9` **待用户通过 Sideloadly 安装后用 Pinky 在物理真机（iPhone 13）上实机复测**（全屏滑动抽屉手感、WebGL 球体帧率与单行输入胶囊实机键盘联动）。
 
 ## 2026-12-16（build 8 · 真机体验对齐、弹簧动效重做、密钥可靠持久化与全站浮层边界修复）
 
@@ -62,7 +76,7 @@
     - `iOS Native UI Tests` (`#49719213633`) **success**；
     - `iOS Simulator Matrix` (`#49719213586`) **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
     - `Web E2E Tests` (`#49719213671`) **success**。
-  - **未验证/待真机确认**：本机 Sideloadly 需要交互式 Apple ID 签名，无法无人值守安装，物理 iPhone（YukiPhone）实机表现**待通过 Sideloadly 安装 `build 8` IPA 后再用 Pinky 真机复测**；`Android Emulator Test` 仍在 CI 运行中/未纳入本次 iOS 阻塞项。
+  - **未验证/待真机确认**：本机 Sideloadly 需要交互式 Apple ID 签名，无法无人值守安装，物理真机（iPhone 13）实机表现**待通过 Sideloadly 安装 `build 8` IPA 后再用 Pinky 真机复测**；`Android Emulator Test` 仍在 CI 运行中/未纳入本次 iOS 阻塞项。
 
 ## 2026-12-16（S5 · 沉浸连续语音、AES-GCM 加密同步、本机模型探测、可选 MCP 与 iOS 捷径）
 
@@ -329,9 +343,9 @@
 - 下一阶段收尾（2026-12-15）：P4–P8 完成（含限制备注）；最终验证 pnpm type/lint、pnpm test 14/14、pnpm build、Playwright 36/36 全通过。
 - **2026-12-15 v0.1.5 用户反馈修复（iOS 原生顶栏 / 字体漂移 / 动画 / v4-pro 报错）**：用户真机截图显示仍是旧 HTML 顶栏且 deepseek-v4-pro 报 server-side tool calls 与 title generation unavailable。根因：① 最新 GitHub Release 仍是 v0.1.4-mobile.2 旧包，之前只上传 CI artifact 未发新 Release；② 原生顶栏仅在 nativeReady 后才显示，无过渡；③ 抽屉打开时原生标题压住搜索框；④ 从抽屉打开设置未关闭抽屉，关闭设置后顶栏未按预期恢复；⑤ store 对所有 DeepSeek 模型发送 tools/title。修复：本地提交 8472789/0d247ec/5e18281/ddbf219/75db2c3；App.swift 启动即显示原生顶栏、TopBarTitle 固定基线+Dynamic Type、symbolMorph/SF Symbol 替换动画、spring+轻触感、sidebarOpen 时隐藏标题/右侧按钮并下移抽屉；Sider 打开设置前 closeMobileSider；modelCapabilities 对 deepseek-v4-pro 关闭 native search/autoTitle，store 不发 tools/title 且对同类错误自动降级重试；自定义搜索 UI 任意模型可用。新增 XCUITest target/scheme/workflow（ios-native-ui-tests.yml），修复管道吞失败问题（set -o pipefail）。验证：本地 pnpm type/lint、pnpm test 14/14、pnpm build、Playwright 39/39；CI Build iOS IPA #49456594862 success、iOS Native UI Tests #49456594740 success（light 35.145s、dark 26.497s，真实点击原生按钮/自动朗读/菜单关闭/新对话/设置隐藏恢复）、Web E2E #49456594789 success、Android APK #49456594827 success、iOS Simulator Matrix #49456594737 success。新 IPA v0.1.5 build 2 已打包（2,756,348B，SHA256 AB98E3...9FD4）。证据截图 docs/qa/screenshots/ios26-uitest/。限制：无物理真机、无真实第三方 API key（v4-pro 仅 mock SSE 回归）、iOS<26 未运行验证；Liquid Glass 仅 iOS26+ 原生 API。
 
-## 2026-12-15 物理真机全面测试（Pinky / YukiPhone）
+## 2026-12-15 物理真机全面测试（Pinky / iPhone 13 物理真机）
 
-- 设备与应用：YukiPhone（iPhone 13，iOS 27.2.1，1170×2532，竖屏），已安装 Chat Demo 0.1.5；本机 Windows 无 Xcode，未构建/重装当前工作区源码。
+- 设备与应用：iPhone 13 物理真机（iOS 27.2.1，1170×2532，竖屏），已安装 Chat Demo 0.1.5；本机 Windows 无 Xcode，未构建/重装当前工作区源码。
 - 测试方式：Pinky 真机操作与屏幕/无障碍树观察；模型、搜索与错误场景使用局域网 mock HTTP/SSE，无真实第三方 API Key。完整报告见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`，33 张截图归档于 `docs/qa/screenshots/real-device-2026-12-15/`。
 - 已实测：设置根页与子页、当前模型、API 校验/模板/获取模型/测试连接/保存激活、v4-pro/flash 能力门控、中英文与浅深色/跟随系统、个性化背景、原生顶栏菜单/抽屉/搜索/自动朗读/新对话、流式 reasoning/content/usage、Markdown/表格/代码/KaTeX、500 错误与重试、停止/版本切换/继续生成、自定义搜索与网页内容注入、输入键盘/草稿、附件面板、会话重命名/删除确认（取消）/导出分享面板/导入文件选择器（取消）、后台/前台恢复、系统 TTS 路径与系统 ASR 占位失败。
 - 真机发现 13 项问题：消息内容越过原生顶栏安全区；空闲附件按钮不可点击；键盘遮挡附件面板；OpenAI `mock-gpt` 仍发送 `reasoning_effort`；设置滚动头部透明/裁切；设置/API 编辑器键盘弹出后头部滚出视口；ASR 暴露 system 占位；API 状态被 footer 遮挡；能力开关选中态透明；设置子页返回滚动位置重置；深色键盘 accessory bar 为白色；导出分享文件名带 UUID 前缀；使用帮助“通用与外观”文案不一致。

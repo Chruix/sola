@@ -1,4 +1,21 @@
-# iOS 26 原生 Liquid Glass 顶栏
+# iOS 原生实现与路线 A 纯 SwiftUI 架构
+
+## 2026-12-16 路线 A · 纯原生 SwiftUI（0.2.0 build 10，未编译）
+
+- **架构切换**：按路线 A 彻底移除 `WKWebView`、`WebView.swift`、`LocalSchemeHandler.swift` 与 `www/` 依赖，全量重写 `ios/ChatDemo/`（共 17 个原生 `.swift` 文件，已全部注册至 `ios/ChatDemo.xcodeproj/project.pbxproj`，缺失 0、旧 WebView 引用 0）。`Info.plist` 升至 `0.2.0 (CFBundleVersion = 10)` 并补齐 `NSLocalNetworkUsageDescription`。
+- **模块清单（均未经过 Xcode 编译，待 CI 配额恢复或 Mac 编译验证）**：
+  - `GlassHelpers.swift` & `MetalVoiceOrb.swift`：iOS 26+ 真 `GlassEffectContainer` + `.glassEffect(.regular.interactive())`（iOS 16–25 回退 `.ultraThinMaterial`）、`ThinkingGaugeView`、Metal MSL 2.0 丝绸球体与 `Canvas` 回退。
+  - `Models.swift`、`Persistence.swift`、`ChatStore.swift`：会话/分支/多版本 `AssistantVersion`/双模型对比/收藏/草稿附件/`SystemPromptPreset`、Keychain + 受保护私有文件降级（`-34018`）、`.md`/JSON/Documents 导入导出、`/slash` 指令、上下文 Token 预算与自动浓缩。
+  - `APIClient.swift`、`AttachmentsService.swift`、`AdvancedServices.swift`：四协议 `URLSession` SSE（DeepSeek / OpenAI / Anthropic / Gemini，支持多模态图片、PDFKit + ZIP/RAW-Deflate DOCX/文本提取、Anthropic `/v1/models` 401/403 Bearer 重试）、`PricingEstimator`、Ollama/LM Studio 探测、自定义搜索与网页抓取、兼容 Web 端 `SOL1\x01` 的 `PBKDF2-SHA256 + AES-256-GCM` WebDAV 同步、HTTP MCP JSON-RPC 2.0。
+  - `MarkdownView.swift`、`MathAndPreviewViews.swift`：LaTeX 公式排版（块级+行内）、语法高亮与 >24 行折叠代码块、Mermaid 流程图/时序图、GFM 表格/任务列表、`html`/`svg` 按需沙盒预览弹层、图片捏合缩放灯箱、3× 分享图导出。
+  - `RootView.swift`、`SidebarView.swift`、`SheetsView.swift`、`SettingsViews.swift`、`SpeechService.swift`、`SolaShortcuts.swift`、`App.swift`：全屏 1:1 跟手滑动抽屉、10pt 键盘底部呼吸留白、`ModelEffortSheet`、`ComposerPlusSheet`、VAD 免提连续语音 + OpenAI `/audio/speech` TTS、App Intents / `sola://` URL Scheme、`NavigationStack` 完整设置栈。
+- **CI 验证与当前阻塞（`Chruix/chat-demo-ios` `baebfce43ccc8f56276036803b148f48fc3a7793`）**：
+  - `Build iOS IPA` (`#49775712037`) 等 7 个工作流仍在启动前 2 秒退出（`steps: []`），GitHub 返回账单/消费限额注解：`"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"`。
+  - 本机仅完成 `project.pbxproj` 校验（17/17 注册完成）与 Web 静态/单测（`pnpm type` / `pnpm lint` / `pnpm test` 31/31 / `pnpm build`），**Xcode 编译、XCUITest（已扩充 `+` 面板与搜索/提示词/数据设置页导航）、Simulator 截图与物理真机测试均未执行**。
+
+---
+
+# 历史：iOS 26 原生 Liquid Glass 顶栏（路线 B 阶段记录）
 
 ## 改动
 
@@ -46,7 +63,7 @@
 
 ## 2026-12-15 物理真机观察与待编译修复（Pinky）
 
-- 已在 YukiPhone（iPhone 13，iOS 27.2.1）上对已安装 Chat Demo 0.1.5 完成原生顶栏、抽屉、搜索、自动朗读、新对话、系统 TTS、设置弹层显隐和后台/前台恢复的探索性测试；详见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`。
+- 已在 iPhone 13 物理真机（iOS 27.2.1）上对已安装 Chat Demo 0.1.5 完成原生顶栏、抽屉、搜索、自动朗读、新对话、系统 TTS、设置弹层显隐和后台/前台恢复的探索性测试；详见 `docs/qa/REAL_DEVICE_TEST_REPORT_2026-12-15.md`。
 - 真机确认两项需原生层处理的问题：
   - 深色主题下主聊天键盘 accessory bar 仍为浅色：`WebView.swift` 的 theme 分支补充 `webView?.overrideUserInterfaceStyle = style`，让 WKWebView 自身跟随应用主题，而不只设置宿主窗口。
   - 导出分享面板显示 `UUID-文件名`：`WebView.swift` 新增 `temporaryDownloadURL(filename:)`，每次导出创建独立临时目录，但保留原始文件名，避免共享面板显示 UUID 前缀。
@@ -64,7 +81,7 @@
   - `iOS Native UI Tests` (`#49719213633`) **success**；
   - `iOS Simulator Matrix` (`#49719213586`) **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
   - `Web E2E Tests` (`#49719213671`) **success**；`Build Android APK` (`#49719213776`) **success**。
-- **未验证边界**：物理真机（YukiPhone）仍需用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 复测 Keychain/回退存储、菜单/抽屉/表单防裁切、键盘安全区、弹簧动效与语音模式。
+- **未验证边界**：物理真机（iPhone 13）仍需用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 复测 Keychain/回退存储、菜单/抽屉/表单防裁切、键盘安全区、弹簧动效与语音模式。
 
 ## 2026-12-16（S5 · SolaShortcuts App Intents / URL Scheme / Documents 快照桥，build 6）
 
@@ -90,7 +107,7 @@
   - `iOS Native UI Tests` (`#49763646410`) **success**；
   - `iOS Simulator Matrix` (`#49763646497`) **success**（已核对 `build/build9-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
   - `Web E2E Tests` (`#49763646654`) **success**；`Build Android APK` (`#49763646503`) **success**。
-- **未验证边界**：`build 9` 物理真机体验待用户通过 Sideloadly 安装后用 Pinky 在 YukiPhone 上实机确认。
+- **未验证边界**：`build 9` 物理真机体验待用户通过 Sideloadly 安装后用 Pinky 在 iPhone 13 物理真机上实机确认。
 
 ## 2026-12-15 当前工作区 IPA 编译验证
 
