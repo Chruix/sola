@@ -27,10 +27,10 @@ export const Menu = ({
   const { mounted, closing } = usePresence(open, 140)
   const close = () => setOpen(false)
   // 左侧对齐并再左移 5px，让菜单文字与触发元素图标对齐；限制高度时按可用空间摆放
-  const { anchorRef, floatingRef, position } = useAnchoredPosition<HTMLSpanElement, HTMLDivElement>(
-    mounted,
-    { align: 'start', alignOffset: -5, offset: 4, maxHeight, minSpace: 160 }
-  )
+  const { anchorRef, floatingRef, position, side: resolvedSide } = useAnchoredPosition<
+    HTMLSpanElement,
+    HTMLDivElement
+  >(mounted, { align: 'start', alignOffset: -5, offset: 4, maxHeight, minSpace: 160 })
   useDismiss(open, [anchorRef, floatingRef], close)
 
   return (
@@ -43,9 +43,10 @@ export const Menu = ({
             <div
               ref={floatingRef}
               className={styles.menu}
+              data-side={resolvedSide}
               data-closing={closing ? 'true' : undefined}
               aria-hidden={closing || undefined}
-              style={position ?? undefined}
+              style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
               role="menu"
             >
               {options.map((option) => (

@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '../../i18n/index.js'
 import { getDraft, setDraftText } from '../../services/chat/drafts.js'
@@ -7,6 +7,7 @@ import styles from './SelectionToolbar.module.css'
 type SelectionPopup = {
   x: number
   y: number
+  below?: boolean
   text: string
 }
 
@@ -20,6 +21,7 @@ export const SelectionToolbar = ({
 }) => {
   const t = useTranslate()
   const [popup, setPopup] = useState<SelectionPopup | null>(null)
+  const barRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const updateSelection = () => {
@@ -47,9 +49,11 @@ export const SelectionToolbar = ({
         setPopup(null)
         return
       }
-      const x = Math.min(window.innerWidth - 110, Math.max(110, rect.left + rect.width / 2))
-      const y = Math.max(60, rect.top - 8)
-      setPopup({ x, y, text: selectedText })
+      const safeHalf = Math.min(132, Math.max(80, window.innerWidth / 2 - 8))
+      const x = Math.min(window.innerWidth - safeHalf, Math.max(safeHalf, rect.left + rect.width / 2))
+      const below = rect.top < 112
+      const y = below ? Math.min(window.innerHeight - 20, rect.bottom + 44) : rect.top - 8
+      setPopup({ x, y, below, text: selectedText })
     }
 
     const onMouseUp = () => window.setTimeout(updateSelection, 10)
@@ -68,6 +72,18 @@ export const SelectionToolbar = ({
     }
   }, [containerRef])
 
+  useLayoutEffect(() => {
+    if (!popup || !barRef.current) {
+      return
+    }
+    const half = barRef.current.offsetWidth / 2 + 12
+    const maxX = Math.max(half, window.innerWidth - half)
+    const clampedX = Math.min(maxX, Math.max(half, popup.x))
+    if (Math.abs(clampedX - popup.x) > 0.5) {
+      setPopup((prev) => (prev ? { ...prev, x: clampedX } : prev))
+    }
+  }, [popup])
+
   if (!popup) {
     return null
   }
@@ -85,6 +101,7 @@ export const SelectionToolbar = ({
 
   return createPortal(
     <div
+      ref={barRef}
       className={styles.bar}
       style={{ left: `${popup.x}px`, top: `${popup.y}px` }}
       role="toolbar"

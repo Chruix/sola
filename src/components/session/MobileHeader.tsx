@@ -91,6 +91,7 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
         </div>
       ) : (
         <div className={styles.actions}>
+          {autoReadButton}
           <IconButton
             className={styles.actionButton}
             size="m"
@@ -99,7 +100,6 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
             aria-label={t('newChat')}
             onClick={newChat}
           />
-          {autoReadButton}
         </div>
       )}
     </div>

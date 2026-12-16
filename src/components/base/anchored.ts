@@ -49,15 +49,17 @@ export type AnchoredOptions = {
   measureKey?: unknown
 }
 
-const clampLeft = (left: number, width: number) =>
-  Math.max(VIEWPORT_PADDING, Math.min(left, window.innerWidth - width - VIEWPORT_PADDING))
+const clampLeft = (left: number, width: number) => {
+  const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - width - VIEWPORT_PADDING)
+  return Math.max(VIEWPORT_PADDING, Math.min(left, maxLeft))
+}
 
 const alignLeft = (anchor: DOMRect, width: number, align: Align, alignOffset: number) => {
   if (align === 'center') {
     return clampLeft(anchor.left + anchor.width / 2 - width / 2 + alignOffset, width)
   }
   if (align === 'end') {
-    return Math.max(VIEWPORT_PADDING, anchor.right - width + alignOffset)
+    return clampLeft(anchor.right - width + alignOffset, width)
   }
   return clampLeft(anchor.left + alignOffset, width)
 }
@@ -98,6 +100,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
   const anchorRef = useRef<T | null>(null) as MutableRefObject<T | null>
   const floatingRef = useRef<F | null>(null) as MutableRefObject<F | null>
   const [position, setPosition] = useState<AnchoredPosition | null>(null)
+  const [resolvedSide, setResolvedSide] = useState<Side>(side)
 
   /** 位置没有实际变化时不更新状态，避免重新测量引起多余渲染 */
   const applyPosition = useCallback((next: AnchoredPosition) => {
@@ -131,12 +134,17 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     const rect = anchor.getBoundingClientRect()
     const spaceAbove = rect.top - offset - VIEWPORT_PADDING
     const spaceBelow = window.innerHeight - rect.bottom - offset - VIEWPORT_PADDING
+    const measuredRect = floating.getBoundingClientRect()
+    const width = floating.offsetWidth || measuredRect.width
+    const rawHeight = floating.offsetHeight || measuredRect.height
 
     if (maxHeight === undefined) {
-      const { width, height } = floating.getBoundingClientRect()
-      const resolved = resolveSide(spaceAbove, spaceBelow, side, height)
+      const resolved = resolveSide(spaceAbove, spaceBelow, side, rawHeight)
+      const rawTop = resolved === 'top' ? rect.top - offset - rawHeight : rect.bottom + offset
+      const maxTop = Math.max(VIEWPORT_PADDING, window.innerHeight - rawHeight - VIEWPORT_PADDING)
+      setResolvedSide(resolved)
       applyPosition({
-        top: resolved === 'top' ? rect.top - offset - height : rect.bottom + offset,
+        top: Math.max(VIEWPORT_PADDING, Math.min(rawTop, maxTop)),
         left: alignLeft(rect, width, align, alignOffset),
       })
       return
@@ -146,12 +154,12 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     const available = Math.max(0, resolved === 'top' ? spaceAbove : spaceBelow)
     // 内容比可用空间小时按内容收口，避免浮层留出多余空白
     const height = Math.max(40, Math.min(maxHeight, available, floating.scrollHeight + 2))
+    const rawTop = resolved === 'top' ? rect.top - offset - height : rect.bottom + offset
+    const maxTop = Math.max(VIEWPORT_PADDING, window.innerHeight - height - VIEWPORT_PADDING)
+    setResolvedSide(resolved)
     applyPosition({
-      top:
-        resolved === 'top'
-          ? Math.max(VIEWPORT_PADDING, rect.top - offset - height)
-          : rect.bottom + offset,
-      right: Math.max(VIEWPORT_PADDING, window.innerWidth - rect.right),
+      top: Math.max(VIEWPORT_PADDING, Math.min(rawTop, maxTop)),
+      left: alignLeft(rect, width, align, alignOffset),
       maxHeight: height,
     })
   }, [align, alignOffset, applyPosition, floatingRef, getAnchor, maxHeight, minSpace, offset, side])
@@ -196,7 +204,7 @@ export const useAnchoredPosition = <T extends HTMLElement, F extends HTMLElement
     }
   }, [open])
 
-  return { anchorRef, floatingRef, position }
+  return { anchorRef, floatingRef, position, side: resolvedSide }
 }
 
 /** 点击浮层与触发元素之外、或按 Esc 时关闭 */

@@ -178,9 +178,24 @@ final class NativeBridgeModel: ObservableObject {
     @Published var isLocked = false
 
     weak var webView: WKWebView?
+    private var pendingCalls: [String] = []
 
     private func call(_ js: String) {
+        if !nativeReady {
+            pendingCalls.append(js)
+            return
+        }
         webView?.evaluateJavaScript("window.__chatDemoNativeBridge && \(js)", completionHandler: nil)
+    }
+
+    @MainActor
+    func flushPendingCalls() {
+        guard !pendingCalls.isEmpty else { return }
+        let queued = pendingCalls
+        pendingCalls.removeAll()
+        for js in queued {
+            webView?.evaluateJavaScript("window.__chatDemoNativeBridge && \(js)", completionHandler: nil)
+        }
     }
 
     func toggleSidebar() { call("window.__chatDemoNativeBridge.toggleSidebar()") }
@@ -189,7 +204,9 @@ final class NativeBridgeModel: ObservableObject {
     func toggleAutoRead() { call("window.__chatDemoNativeBridge.toggleAutoRead()") }
     func newChat() { call("window.__chatDemoNativeBridge.newChat()") }
     func setVoiceMode(_ enabled: Bool) {
-        voiceMode = enabled
+        if nativeReady {
+            voiceMode = enabled
+        }
         call("window.__chatDemoNativeBridge.setVoiceMode(\(enabled ? "true" : "false"))")
     }
     func toggleEphemeral() { call("window.__chatDemoNativeBridge.toggleEphemeral()") }
@@ -277,7 +294,8 @@ private struct LiquidGlassTopBar: View {
                         ) { model.setVoiceMode(true) }
                         GlassTopBarIcon(
                             systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                            label: model.ephemeralMode ? "退出无痕对话" : "无痕对话"
+                            label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
+                            active: model.ephemeralMode
                         ) { model.toggleEphemeral() }
                     }
                     .padding(.horizontal, 6)
@@ -302,6 +320,7 @@ private struct LiquidGlassTopBar: View {
             .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.ephemeralMode)
         }
     }
 }
@@ -359,6 +378,7 @@ private struct GlassTopBarButton: View {
 private struct GlassTopBarIcon: View {
     let systemName: String
     let label: String
+    var active: Bool = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
 
@@ -371,12 +391,15 @@ private struct GlassTopBarIcon: View {
                 .font(.system(size: iconSize, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .symbolMorph()
+                .frame(width: 32, height: 32)
+                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
                 .frame(width: 32, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
         .accessibilityLabel(Text(label))
     }
 }
@@ -407,7 +430,8 @@ private struct LegacyTopBar: View {
                     ) { model.setVoiceMode(true) }
                     LegacyTopBarIcon(
                         systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话"
+                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
+                        active: model.ephemeralMode
                     ) { model.toggleEphemeral() }
                 }
                 .padding(.horizontal, 6)
@@ -434,6 +458,7 @@ private struct LegacyTopBar: View {
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.ephemeralMode)
     }
 }
 
@@ -489,6 +514,7 @@ private struct LegacyTopBarButton: View {
 private struct LegacyTopBarIcon: View {
     let systemName: String
     let label: String
+    var active: Bool = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
 
@@ -501,12 +527,15 @@ private struct LegacyTopBarIcon: View {
                 .font(.system(size: iconSize, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
                 .symbolMorph()
+                .frame(width: 32, height: 32)
+                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
                 .frame(width: 32, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
         .accessibilityLabel(Text(label))
     }
 }

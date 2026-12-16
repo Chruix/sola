@@ -149,6 +149,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/')
     await openMobileSettings(page)
     await page.getByRole('button', { name: /模型与 API 管理/ }).click()
+    await page.getByRole('button', { name: '编辑' }).first().click()
     const editor = page.getByRole('dialog', { name: /编辑 API/ })
     await editor.waitFor()
 

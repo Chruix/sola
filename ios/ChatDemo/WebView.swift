@@ -72,10 +72,10 @@ struct WebView: UIViewRepresentable {
     private static let bridgeScript = """
     (function () {
       try { document.documentElement.dataset.nativeShell = 'ios'; window.__chatDemoNativeShell = true } catch (e) {}
-      // 原生安全存储：window.prompt 由 Coordinator 的 WKUIDelegate 拦截，读写 iOS Keychain。
+      // 原生安全存储：window.prompt 由 Coordinator 的 WKUIDelegate 拦截，读写 iOS Keychain（失败时原生侧落本地隔离保护文件，并返回 ok/err）。
       window.__chatDemoSecureStorage = {
         get: function (key) { try { var v = window.prompt('chatdemo.secure.get:' + key); return v === null ? '' : v; } catch (e) { return ''; } },
-        set: function (key, value) { try { window.prompt('chatdemo.secure.set:' + key, value); } catch (e) {} }
+        set: function (key, value) { try { return window.prompt('chatdemo.secure.set:' + key, value) === 'ok'; } catch (e) { return false; } }
       };
       // 原生系统语音识别（iOS SFSpeechRecognizer）
       window.__chatDemoNativeSpeech = {
@@ -329,8 +329,8 @@ final class Coordinator: NSObject,
             return
         }
         if prompt.hasPrefix(setPrefix) {
-            SecureKeychain.set(String(prompt.dropFirst(setPrefix.count)), defaultText ?? "")
-            completionHandler("")
+            let ok = SecureKeychain.set(String(prompt.dropFirst(setPrefix.count)), defaultText ?? "")
+            completionHandler(ok ? "ok" : "err")
             return
         }
         completionHandler(defaultText)
@@ -352,6 +352,7 @@ final class Coordinator: NSObject,
         case "nativeState":
             DispatchQueue.main.async { [weak self] in
                 guard let model = self?.model else { return }
+                let wasReady = model.nativeReady
                 model.nativeReady = true
                 model.autoRead = body["autoRead"] as? Bool ?? false
                 model.sidebarOpen = body["sidebarOpen"] as? Bool ?? false
@@ -360,6 +361,9 @@ final class Coordinator: NSObject,
                 model.isEmpty = body["isEmpty"] as? Bool ?? true
                 model.voiceMode = body["voiceMode"] as? Bool ?? false
                 model.ephemeralMode = body["ephemeralMode"] as? Bool ?? false
+                if !wasReady {
+                    model.flushPendingCalls()
+                }
             }
         case "haptic":
             let style = body["style"] as? String ?? "light"
@@ -744,9 +748,59 @@ private final class NativeSpeechManager {
     }
 }
 
-/// 只在本机 Keychain 中保存 API Key（kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly，不进入 iCloud 备份）。
+/// 优先将 API Key 保存在本机 Keychain（不进入 iCloud 备份）；若重签名/无 Keychain 权限（如 -34018），
+/// 自动回退到应用私有 Application Support 保护文件（同样禁用备份与设备级保护），确保密钥不会静默丢失。
 private enum SecureKeychain {
     private static let service = "com.chruix.chatdemo.secure"
+    private static let lock = NSLock()
+
+    private static var fallbackFileURL: URL? {
+        guard let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        return dir.appendingPathComponent("sola-secure-keys.plist")
+    }
+
+    private static func readFallback(_ account: String) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let url = fallbackFileURL,
+              let data = try? Data(contentsOf: url),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String] else {
+            return nil
+        }
+        return plist[account]
+    }
+
+    @discardableResult
+    private static func writeFallback(_ account: String, _ value: String?) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let url = fallbackFileURL else { return false }
+        let dir = url.deletingLastPathComponent()
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var dict: [String: String] = [:]
+            if let existing = try? Data(contentsOf: url),
+               let plist = try? PropertyListSerialization.propertyList(from: existing, options: [], format: nil) as? [String: String] {
+                dict = plist
+            }
+            if let value, !value.isEmpty {
+                dict[account] = value
+            } else {
+                dict.removeValue(forKey: account)
+            }
+            let encoded = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+            try encoded.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            var resourceValues = URLResourceValues()
+            resourceValues.isExcludedFromBackup = true
+            var mutableURL = url
+            try? mutableURL.setResourceValues(resourceValues)
+            return true
+        } catch {
+            return false
+        }
+    }
 
     static func get(_ account: String) -> String? {
         let query: [String: Any] = [
@@ -758,22 +812,33 @@ private enum SecureKeychain {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        if status == errSecSuccess, let data = item as? Data, let value = String(data: data, encoding: .utf8) {
+            return value
+        }
+        return readFallback(account)
     }
 
-    static func set(_ account: String, _ value: String) {
+    @discardableResult
+    static func set(_ account: String, _ value: String) -> Bool {
         let base: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
         SecItemDelete(base as CFDictionary)
-        if value.isEmpty { return }
+        if value.isEmpty {
+            _ = writeFallback(account, nil)
+            return true
+        }
         var add = base
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        let status = SecItemAdd(add as CFDictionary, nil)
+        if status == errSecSuccess {
+            _ = writeFallback(account, nil)
+            return true
+        }
+        return writeFallback(account, value)
     }
 }
 

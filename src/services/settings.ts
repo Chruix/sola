@@ -165,7 +165,7 @@ const KEYS = {
 /** 原生安全存储桥：iOS 由 WKWebView 注入 __chatDemoSecureStorage（Keychain），Android 由 addJavascriptInterface 注入 chatDemoSecure（EncryptedSharedPreferences）。 */
 type SecureStorageBridge = {
   get: (key: string) => string
-  set: (key: string, value: string) => void
+  set: (key: string, value: string) => boolean | string | undefined
 }
 
 const SECURE_API_KEY_PREFIX = 'chat-demo:api-key:'
@@ -186,25 +186,42 @@ const readSecureApiKey = (id: string): string => {
   }
 }
 
-const writeSecureApiKey = (id: string, value: string) => {
+const writeSecureApiKey = (id: string, value: string): boolean => {
+  const bridge = getSecureStorageBridge()
+  if (!bridge) {
+    return false
+  }
   try {
-    getSecureStorageBridge()?.set(SECURE_API_KEY_PREFIX + id, value)
+    const result = bridge.set(SECURE_API_KEY_PREFIX + id, value)
+    if (result === false || result === 'err') {
+      return false
+    }
+    if (!value) {
+      return true
+    }
+    // 回读校验确认原生安全存储确实持久化成功，否则由调用方回退到 localStorage。
+    return readSecureApiKey(id) === value
   } catch {
-    // 原生桥不可用时回退 localStorage
+    return false
   }
 }
 
-/** 有原生安全存储时，localStorage 只写脱敏后的配置（apiKey 为空），Key 只存系统安全存储。 */
-const persistApiConfigs = (apiConfigs: ApiConfig[]) => {
+/** 有原生安全存储且回读确认成功时，localStorage 仅写脱敏配置；若原生存储写入/回读失败，则保留于 localStorage 避免密钥静默丢失。 */
+export const persistApiConfigs = (apiConfigs: ApiConfig[]) => {
   const bridge = getSecureStorageBridge()
   if (!bridge) {
     write(KEYS.apiConfigs, JSON.stringify(apiConfigs))
     return
   }
-  for (const config of apiConfigs) {
-    writeSecureApiKey(config.id, config.apiKey)
-  }
-  write(KEYS.apiConfigs, JSON.stringify(apiConfigs.map((config) => ({ ...config, apiKey: '' }))))
+  const serialized = apiConfigs.map((config) => {
+    if (!config.apiKey) {
+      writeSecureApiKey(config.id, '')
+      return { ...config, apiKey: '' }
+    }
+    const stored = writeSecureApiKey(config.id, config.apiKey)
+    return { ...config, apiKey: stored ? '' : config.apiKey }
+  })
+  write(KEYS.apiConfigs, JSON.stringify(serialized))
 }
 
 /** 新建 API 与默认配置使用的常用模型 */
@@ -281,7 +298,7 @@ const normalizeOrigin = (value: unknown): string => {
 }
 
 /** 校验并规范化一套配置；名称或模型缺失时视为无效 */
-const normalizeApiConfig = (value: unknown): ApiConfig | null => {
+export const normalizeApiConfig = (value: unknown): ApiConfig | null => {
   if (typeof value !== 'object' || value === null) {
     return null
   }
@@ -301,7 +318,7 @@ const normalizeApiConfig = (value: unknown): ApiConfig | null => {
     name,
     protocol: isApiProtocol(record.protocol) ? record.protocol : DEFAULT_API_PROTOCOL,
     origin: normalizeOrigin(record.origin),
-    apiKey: (typeof record.apiKey === 'string' ? record.apiKey.trim() : '') || readSecureApiKey(id),
+    apiKey: readSecureApiKey(id) || (typeof record.apiKey === 'string' ? record.apiKey.trim() : ''),
     models,
     model,
   }

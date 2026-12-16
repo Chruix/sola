@@ -20,6 +20,10 @@
   animation: menu-in 220ms var(--ui-spring) both;
 }
 
+.menu[data-side='top'] {
+  transform-origin: bottom left;
+}
+
 @keyframes menu-in {
   from {
     opacity: 0;

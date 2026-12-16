@@ -70,7 +70,7 @@
   z-index: 1050;
   box-sizing: border-box;
   min-width: 220px;
-  max-width: 300px;
+  max-width: min(300px, calc(100vw - 16px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
@@ -78,6 +78,19 @@
   border-radius: 20px;
   background: var(--ui-bg-elevated);
   box-shadow: var(--ui-shadow-menu);
+  transform-origin: top right;
+  animation: select-in 200ms var(--ui-spring) both;
+}
+
+.menu[data-side='top'] {
+  transform-origin: bottom right;
+}
+
+@keyframes select-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
 }
 
 .option {
@@ -99,5 +112,11 @@
 
   &:hover {
     background: var(--ui-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu {
+    animation: none;
   }
 }

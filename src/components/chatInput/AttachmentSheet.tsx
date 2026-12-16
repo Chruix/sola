@@ -29,11 +29,12 @@ const Option = ({ icon, label, selected = false, check = false, onClick }: Optio
     type="button"
     className={styles.option}
     data-selected={selected ? 'true' : undefined}
+    aria-pressed={check ? selected : undefined}
     onClick={onClick}
   >
     <span className={styles.optionIcon}>{icon}</span>
     <span className={styles.optionLabel}>{label}</span>
-    {check ? (
+    {check && selected ? (
       <span className={styles.optionCheck} aria-hidden="true">
         <IconCheck />
       </span>

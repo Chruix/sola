@@ -499,6 +499,10 @@
     flex-shrink: 0;
   }
 
+  .functionRow {
+    gap: 4px;
+  }
+
   .modelButton {
     display: none;
   }
@@ -660,13 +664,14 @@
 
 .mobileModelPill {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 148px;
+  max-width: 132px;
   height: 28px;
   padding: 0 8px;
-  border: none;
+  border: 0.5px solid var(--ui-border-subtle);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-bg-fill);
   color: var(--ui-text-secondary);

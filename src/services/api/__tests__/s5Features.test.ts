@@ -82,3 +82,62 @@ test('listMcpTools & callMcpTool exchange JSON-RPC 2.0 payloads', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('persistApiConfigs redacts key when native secure storage succeeds and falls back to localStorage when it fails', async () => {
+  ;(globalThis as typeof globalThis & { __API_ORIGIN__?: string }).__API_ORIGIN__ = 'https://api.deepseek.com'
+  const store = new Map<string, string>()
+  const originalLocalStorage = globalThis.localStorage
+  const scope = globalThis as typeof globalThis & {
+    __chatDemoSecureStorage?: { get: (k: string) => string; set: (k: string, v: string) => boolean | string | undefined }
+  }
+  const originalBridge = scope.__chatDemoSecureStorage
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v) },
+      removeItem: (k: string) => { store.delete(k) },
+    },
+  })
+
+  try {
+    const { persistApiConfigs, normalizeApiConfig } = await import('../../settings.js')
+    const cfg = {
+      id: 'k-test',
+      name: 'DeepSeek',
+      protocol: 'deepseek' as const,
+      origin: 'https://api.deepseek.com',
+      apiKey: 'sk-secret-123',
+      models: ['deepseek-flash'],
+      model: 'deepseek-flash',
+    }
+
+    // 1. 原生安全存储可用且回读匹配：localStorage 脱敏为空，加载时从原生桥恢复
+    const keychain = new Map<string, string>()
+    scope.__chatDemoSecureStorage = {
+      get: (k) => keychain.get(k) ?? '',
+      set: (k, v) => {
+        if (v) { keychain.set(k, v) } else { keychain.delete(k) }
+        return true
+      },
+    }
+    persistApiConfigs([cfg])
+    const savedGood = JSON.parse(store.get('chat-demo:api-configs') ?? '[]') as { apiKey?: string }[]
+    assert.equal(savedGood[0]?.apiKey, '')
+    assert.equal(normalizeApiConfig(savedGood[0])?.apiKey, 'sk-secret-123')
+
+    // 2. 原生安全存储失败（模拟侧载无 Keychain 权限 -34018）：保留 key 于 localStorage 不丢失
+    scope.__chatDemoSecureStorage = {
+      get: () => '',
+      set: () => false,
+    }
+    persistApiConfigs([cfg])
+    const savedFallback = JSON.parse(store.get('chat-demo:api-configs') ?? '[]') as { apiKey?: string }[]
+    assert.equal(savedFallback[0]?.apiKey, 'sk-secret-123')
+    assert.equal(normalizeApiConfig(savedFallback[0])?.apiKey, 'sk-secret-123')
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: originalLocalStorage })
+    scope.__chatDemoSecureStorage = originalBridge
+  }
+})

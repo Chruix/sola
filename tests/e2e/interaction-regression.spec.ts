@@ -184,3 +184,139 @@ test('hidden native top bar releases its 46px safe-area reservation', async ({ p
     )
     .toBe('0px')
 })
+
+test('fresh boot without API key does not auto-open settings and persists key even when native secure bridge fails', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    ;(window as unknown as { __chatDemoSecureStorage?: unknown }).__chatDemoSecureStorage = {
+      get: () => '',
+      set: () => false,
+    }
+  })
+  await page.goto('/')
+  await page.getByText('欢迎回来，想从哪里开始？').waitFor()
+  await page.waitForTimeout(350)
+  await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '打开边栏' }).click()
+  await page.waitForTimeout(420)
+  await page.getByRole('button', { name: '设置' }).click()
+  const settingsDialog = page.getByRole('dialog', { name: '设置' })
+  await settingsDialog.waitFor()
+  await page.getByRole('button', { name: /模型与 API/ }).click()
+  await expect(page.getByRole('dialog', { name: '编辑 API' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '编辑' }).first().click()
+  const editor = page.getByRole('dialog', { name: '编辑 API' })
+  await editor.waitFor()
+  await editor.getByPlaceholder('请输入 API Key').fill('sk-persisted-key')
+  await editor.getByRole('button', { name: '确定' }).click()
+  await expect(editor).toHaveCount(0)
+
+  await page.reload()
+  await page.getByText('欢迎回来，想从哪里开始？').waitFor()
+  const persisted = await page.evaluate(() => {
+    const raw = localStorage.getItem('chat-demo:api-configs')
+    const parsed = raw ? (JSON.parse(raw) as { apiKey?: string }[]) : []
+    return parsed[0]?.apiKey ?? ''
+  })
+  expect(persisted).toBe('sk-persisted-key')
+})
+
+test('message and session menus stay within viewport bounds without clipping', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript((config) => {
+    localStorage.setItem('chat-demo:api-configs', JSON.stringify([config]))
+    localStorage.setItem('chat-demo:active-api-id', config.id)
+  }, OPENAI)
+  await page.goto('/')
+  await page.locator('textarea').first().fill('检查菜单边界定位')
+  await page.locator('textarea').first().press('Enter')
+  await page.getByText('这是 OpenAI 兼容模拟回答：检查菜单边界定位', { exact: false }).waitFor({ timeout: 15_000 })
+
+  // 助手消息「更多」菜单在窄屏下不能向左溢出裁切
+  await page.locator('main').getByRole('button', { name: '更多' }).last().click()
+  const assistantMenu = page.getByRole('menu')
+  await assistantMenu.waitFor()
+  await page.waitForTimeout(260)
+  const aBox = await assistantMenu.boundingBox()
+  expect(aBox).not.toBeNull()
+  expect(aBox!.x).toBeGreaterThanOrEqual(8)
+  expect(aBox!.x + aBox!.width).toBeLessThanOrEqual(390 - 8)
+  expect(aBox!.y).toBeGreaterThanOrEqual(8)
+  expect(aBox!.y + aBox!.height).toBeLessThanOrEqual(844 - 8)
+  await page.keyboard.press('Escape')
+  await expect(assistantMenu).toHaveCount(0)
+
+  // 抽屉会话「更多」菜单不能向右溢出裁切
+  await page.getByRole('button', { name: '打开边栏' }).click()
+  await page.waitForTimeout(420)
+  await page.locator('[data-mobile-drawer]').getByRole('button', { name: '更多' }).first().click()
+  const sessionMenu = page.getByRole('menu')
+  await sessionMenu.waitFor()
+  await page.waitForTimeout(260)
+  const sBox = await sessionMenu.boundingBox()
+  expect(sBox).not.toBeNull()
+  expect(sBox!.x).toBeGreaterThanOrEqual(8)
+  expect(sBox!.x + sBox!.width).toBeLessThanOrEqual(390 - 8)
+  expect(sBox!.y).toBeGreaterThanOrEqual(8)
+  expect(sBox!.y + sBox!.height).toBeLessThanOrEqual(844 - 8)
+})
+
+test('AttachmentSheet hides checkmarks when off, 375px composer fits cleanly, and personalization button does not crush', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.addInitScript(() => {
+    const config = {
+      id: 'ui-narrow-deepseek',
+      name: 'Narrow DeepSeek',
+      protocol: 'deepseek',
+      origin: 'https://api.deepseek.com',
+      apiKey: 'sk-narrow',
+      models: ['deepseek-flash-long-model-name-check', 'deepseek-v4-pro'],
+      model: 'deepseek-flash-long-model-name-check',
+    }
+    localStorage.setItem('chat-demo:api-configs', JSON.stringify([config]))
+    localStorage.setItem('chat-demo:active-api-id', config.id)
+  })
+  await page.goto('/')
+  await page.getByText('欢迎回来，想从哪里开始？').waitFor()
+  await page.waitForTimeout(350)
+
+  const rowOverflow = await page.evaluate(() => {
+    const row = document.querySelector<HTMLElement>('[class*="functionRow"]')
+    return row ? row.scrollWidth - row.clientWidth : 999
+  })
+  expect(rowOverflow).toBeLessThanOrEqual(1)
+
+  await page.getByRole('button', { name: '上传文件' }).click()
+  const sheet = page.getByRole('dialog', { name: '上传文件' })
+  await sheet.waitFor()
+  await expect(sheet.getByRole('button', { name: '深度思考' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(sheet.getByRole('button', { name: '智能搜索' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(sheet.locator('[class*="optionCheck"]')).toHaveCount(0)
+
+  await sheet.getByRole('button', { name: '深度思考' }).click()
+  await expect(sheet).toHaveCount(0)
+  await page.getByRole('button', { name: '上传文件' }).click()
+  await sheet.waitFor()
+  await expect(sheet.getByRole('button', { name: '深度思考' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet.locator('[class*="optionCheck"]')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  await page.getByRole('button', { name: '打开边栏' }).click()
+  await page.waitForTimeout(420)
+  await page.getByRole('button', { name: '设置' }).click()
+  const settingsDialog = page.getByRole('dialog', { name: '设置' })
+  await settingsDialog.waitFor()
+  await page.getByRole('button', { name: /个性化/ }).click()
+  const newPromptBtn = settingsDialog.getByRole('button', { name: '新建提示词' })
+  await expect(newPromptBtn).toBeVisible()
+  const btnMetrics = await newPromptBtn.evaluate((el) => {
+    const rect = el.getBoundingClientRect()
+    return { overflow: el.scrollWidth - el.clientWidth, width: rect.width, height: rect.height }
+  })
+  expect(btnMetrics.overflow).toBeLessThanOrEqual(1)
+  expect(btnMetrics.width).toBeGreaterThanOrEqual(80)
+  expect(btnMetrics.height).toBeGreaterThanOrEqual(32)
+})

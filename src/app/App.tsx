@@ -18,8 +18,8 @@ import { closeSearchPanel } from '../components/search/searchPanelState.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
-import { ensureApiKey } from '../components/settings/settingsDialogState.js'
 import { SettingsDialog } from '../components/settings/SettingsDialog.js'
+import { useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { Toast } from '../components/base/Toast.js'
 import { showToast } from '../components/base/toastState.js'
 import { onUploadNotice } from '../services/attachments.js'
@@ -69,6 +69,8 @@ export const App = () => {
   // 移动端侧边栏以独立抽屉管理开合状态
   const siderCollapsed = useSettings((state) => state.siderCollapsed) && !isMobile
   const mobileSiderOpen = useMobileSider((state) => state.open)
+  const settingsOpen = useSettingsDialog((state) => state.open)
+  const conversationSearchOpen = useConversationSearch((state) => state.open)
   const ready = useChatStore((state) => state.ready)
   const initError = useChatStore((state) => state.initError)
   const saveError = useChatStore((state) => Object.values(state.sessionSaveErrors).some(Boolean))
@@ -110,8 +112,6 @@ export const App = () => {
 
   useEffect(() => {
     void initChat()
-    // 首次打开先在设置里输入 API Key
-    ensureApiKey()
   }, [])
 
   // 桌面快捷键：Cmd/Ctrl+K 搜索与收藏，Cmd/Ctrl+N 新对话，Cmd/Ctrl+Shift+G 无痕，Esc 停止生成
@@ -161,6 +161,7 @@ export const App = () => {
         ref={frameRef}
         className={styles.frame}
         style={chatBackgroundStyle(chatBackground, chatBackgroundImage)}
+        aria-hidden={settingsOpen || conversationSearchOpen || undefined}
       >
         {isMobile ? <MobileSider /> : <DesktopSider collapsed={siderCollapsed} />}
         <main className={clsx(styles.main, isMobile && mobileSiderOpen && styles.mainPushed)}>

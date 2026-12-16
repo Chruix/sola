@@ -63,4 +63,13 @@
     max-width: none;
     border-left: none;
   }
+
+  .header {
+    height: calc(60px + var(--safe-top));
+    padding-top: var(--safe-top);
+  }
+
+  .content {
+    padding-bottom: calc(16px + var(--safe-bottom));
+  }
 }

@@ -2,7 +2,7 @@
   position: fixed;
   z-index: 950;
   box-sizing: border-box;
-  max-width: 355px;
+  max-width: min(355px, calc(100vw - 16px));
   padding: 16px;
   border-radius: 12px;
   border: 1px solid var(--dsw-alias-border-inverted);

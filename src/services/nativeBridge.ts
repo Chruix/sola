@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useComposerUi } from '../components/chatInput/composerUiState.js'
+import { useSearchPanel } from '../components/search/searchPanelState.js'
 import { ensureApiKey, openSettings, useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { useConversationSearch } from '../components/sider/conversationSearchState.js'
 import { closeMobileSider, openMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
@@ -50,9 +51,10 @@ export const useNativeBridge = () => {
   const activeId = useChatStore((state) => state.activeId)
   const settingsOpen = useSettingsDialog((state) => state.open)
   const conversationSearchOpen = useConversationSearch((state) => state.open)
+  const searchPanelOpen = useSearchPanel((state) => state.entry !== null)
   const voiceMode = useComposerUi((state) => state.voiceMode)
   const ephemeralMode = useComposerUi((state) => state.ephemeralMode)
-  const topBarVisible = !settingsOpen && !conversationSearchOpen
+  const topBarVisible = !settingsOpen && !conversationSearchOpen && !searchPanelOpen
   const isEmpty = activeId === null
   const title = useChatStore((state) => {
     if (state.activeId === null) {

@@ -63,11 +63,7 @@ export const ApiSettings = () => {
   const t = useTranslate()
   const configs = useSettings((state) => state.apiConfigs)
   const activeApiId = useSettings((state) => state.activeApiId)
-  // 当前配置还没有 Key 时直接打开编辑，首次进入设置即可完成配置
-  const [editing, setEditing] = useState<ApiConfig | 'new' | null>(() => {
-    const config = configs.find((item) => item.id === activeApiId) ?? configs[0]
-    return config && !config.apiKey ? config : null
-  })
+  const [editing, setEditing] = useState<ApiConfig | 'new' | null>(null)
   const [deleting, setDeleting] = useState<ApiConfig | null>(null)
   const [discovering, setDiscovering] = useState(false)
 
@@ -128,7 +124,7 @@ export const ApiSettings = () => {
                 aria-pressed={active}
                 onClick={() => {
                   setActiveApi(config.id)
-                  if (!config.apiKey) {
+                  if (!config.apiKey && config.protocol !== 'openai') {
                     setEditing(config)
                   }
                 }}

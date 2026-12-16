@@ -31,7 +31,7 @@ export const Select = <T extends string>({
   const [open, setOpen] = useState(false)
   const current = options.find((option) => option.value === value)
   // 菜单贴右侧展开，最多 320px 高，超出在菜单内滚动
-  const { anchorRef, floatingRef, position } = useAnchoredPosition<
+  const { anchorRef, floatingRef, position, side: resolvedSide } = useAnchoredPosition<
     HTMLButtonElement,
     HTMLDivElement
   >(open, { align: 'end', maxHeight: 320, minSpace: 160 })
@@ -64,7 +64,8 @@ export const Select = <T extends string>({
             <div
               ref={floatingRef}
               className={styles.menu}
-              style={position ?? undefined}
+              data-side={resolvedSide}
+              style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
               role="listbox"
               aria-label={ariaLabel}
             >

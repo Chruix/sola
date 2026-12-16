@@ -5,6 +5,8 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: calc(100vw - 16px);
+  overflow-x: auto;
   padding: 4px;
   border-radius: var(--ui-radius-pill);
   border: 0.5px solid var(--ui-glass-border);

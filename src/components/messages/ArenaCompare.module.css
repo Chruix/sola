@@ -58,6 +58,7 @@
     display: inline-grid;
     grid-template-columns: 1fr 1fr;
     gap: 4px;
+    box-sizing: border-box;
     width: 100%;
     padding: 4px;
     margin-bottom: 10px;
