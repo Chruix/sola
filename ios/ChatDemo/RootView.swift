@@ -489,7 +489,7 @@ struct RootView: View {
                                 }
                             }
                             .frame(width: 44, height: 44)
-                            .foregroundStyle(store.ephemeralMode ? accent : .primary)
+                            .foregroundStyle(store.ephemeralMode ? store.accentColor(for: colorScheme) : .primary)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)

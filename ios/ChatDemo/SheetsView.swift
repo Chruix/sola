@@ -723,12 +723,12 @@ struct VoiceOverlayView: View {
         if store.isStreaming { return "正在思考与生成…" }
         if isMuted { return "已静音（轻点恢复聆听）" }
         if speech.isRecording { return "正在聆听…" }
-        return handsFree ? "免提待命中…" : "点按麦克风说话"
+        return store.settings.voiceService.handsFreeVoice ? "免提待命中…" : "点按麦克风说话"
     }
 
     private var primaryMicSymbol: String {
         if speech.isSpeaking || store.isStreaming { return "hand.raised.fill" }
-        if handsFree { return isMuted ? "mic.slash.fill" : "stop.fill" }
+        if store.settings.voiceService.handsFreeVoice { return isMuted ? "mic.slash.fill" : "stop.fill" }
         return speech.isRecording ? "stop.fill" : "mic.fill"
     }
 

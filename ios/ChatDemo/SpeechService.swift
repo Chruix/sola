@@ -230,7 +230,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             try? session.setCategory(
                 .playAndRecord,
                 mode: .voiceChat,
-                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+                options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]
             )
         } else {
             try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
@@ -271,7 +271,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             try session.setCategory(
                 .playAndRecord,
                 mode: voiceModeActive ? .voiceChat : .measurement,
-                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+                options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP]
             )
             try session.setActive(true)
 
