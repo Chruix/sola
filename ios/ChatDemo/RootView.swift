@@ -140,7 +140,7 @@ struct RootView: View {
             HtmlSvgPreviewSheet(code: item.code, isSvg: item.isSvg)
         }
         .sheet(item: $lightboxItem) { item in
-            ImageLightboxSheet(image: item.image, title: item.title)
+            ImageLightboxSheet(item: item)
         }
         .sheet(item: $shareCardItem) { item in
             ShareCardSheet(item: item)
