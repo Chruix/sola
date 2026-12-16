@@ -29,29 +29,8 @@ struct ContentView: View {
             WebView(model: bridge)
                 .ignoresSafeArea()
 
-            // 左缘右滑打开抽屉手势区（仅在主界面且抽屉关闭、未锁定时启用）
-            if !bridge.sidebarOpen && bridge.topBarVisible && !bridge.isLocked {
-                HStack(spacing: 0) {
-                    Color.clear
-                        .frame(width: 18)
-                        .frame(maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 20, coordinateSpace: .local)
-                                .onEnded { value in
-                                    if value.translation.width > 48 && abs(value.translation.height) < 60 {
-                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                        bridge.openSidebar()
-                                    }
-                                }
-                        )
-                    Spacer(minLength: 0)
-                }
-                .ignoresSafeArea()
-            }
-
-            // 原生顶栏从启动即存在，不等 React 首帧上报，避免布局跳变。
-            if bridge.topBarVisible && !bridge.isLocked {
+            // 原生顶栏从启动即存在，不等 React 首帧上报，避免布局跳变；抽屉/弹窗/全屏页打开时让位隐藏。
+            if bridge.topBarVisible && !bridge.sidebarOpen && !bridge.drawerDragging && !bridge.isLocked {
                 NativeTopBar(model: bridge)
                     .padding(.top, 2)
                     .transition(.opacity)
@@ -66,6 +45,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: bridge.topBarVisible)
+        .animation(.easeInOut(duration: 0.16), value: bridge.drawerDragging)
         .animation(.easeInOut(duration: 0.2), value: bridge.isLocked)
         .onAppear {
             guard !didCheckInitialLock else { return }
@@ -176,6 +156,7 @@ final class NativeBridgeModel: ObservableObject {
     @Published var ephemeralMode = false
     @Published var biometricLockEnabled = UserDefaults.standard.bool(forKey: "sola.biometricLock")
     @Published var isLocked = false
+    @Published var drawerDragging = false
 
     weak var webView: WKWebView?
     private var pendingCalls: [String] = []
@@ -284,20 +265,11 @@ private struct LiquidGlassTopBar: View {
                         label: "语音设置"
                     ) { model.openVoiceSettings() }
                 } else if model.isEmpty {
-                    HStack(spacing: 0) {
-                        GlassTopBarIcon(
-                            systemName: "waveform",
-                            label: "开始语音对话"
-                        ) { model.setVoiceMode(true) }
-                        GlassTopBarIcon(
-                            systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                            label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
-                            active: model.ephemeralMode
-                        ) { model.toggleEphemeral() }
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 44)
-                    .glassEffect(.regular.interactive(), in: Capsule())
+                    GlassTopBarButton(
+                        systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
+                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
+                        active: model.ephemeralMode
+                    ) { model.toggleEphemeral() }
                 } else {
                     HStack(spacing: 0) {
                         GlassTopBarIcon(
@@ -348,6 +320,7 @@ private struct GlassDrawerButton: View {
 private struct GlassTopBarButton: View {
     let systemName: String
     let label: String
+    var active: Bool = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
 
@@ -361,12 +334,14 @@ private struct GlassTopBarButton: View {
                 .symbolRenderingMode(.hierarchical)
                 .symbolMorph()
                 .frame(width: 44, height: 44)
+                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .glassEffect(.regular.interactive(), in: .circle)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
         .accessibilityLabel(Text(label))
     }
 }
@@ -420,21 +395,11 @@ private struct LegacyTopBar: View {
                     label: "语音设置"
                 ) { model.openVoiceSettings() }
             } else if model.isEmpty {
-                HStack(spacing: 0) {
-                    LegacyTopBarIcon(
-                        systemName: "waveform",
-                        label: "开始语音对话"
-                    ) { model.setVoiceMode(true) }
-                    LegacyTopBarIcon(
-                        systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
-                        active: model.ephemeralMode
-                    ) { model.toggleEphemeral() }
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 44)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
+                LegacyTopBarButton(
+                    systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
+                    label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
+                    active: model.ephemeralMode
+                ) { model.toggleEphemeral() }
             } else {
                 HStack(spacing: 0) {
                     LegacyTopBarIcon(
@@ -484,6 +449,7 @@ private struct LegacyDrawerButton: View {
 private struct LegacyTopBarButton: View {
     let systemName: String
     let label: String
+    var active: Bool = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
 
@@ -497,6 +463,7 @@ private struct LegacyTopBarButton: View {
                 .symbolRenderingMode(.hierarchical)
                 .symbolMorph()
                 .frame(width: 44, height: 44)
+                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
                 .contentShape(Circle())
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
@@ -504,6 +471,7 @@ private struct LegacyTopBarButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
         .accessibilityLabel(Text(label))
     }
 }

@@ -76,6 +76,10 @@
     will-change: transform;
   }
 
+  .main[data-drawer-dragging='true'] {
+    transition: none !important;
+  }
+
   .mainPushed {
     transform: translate3d(min(310px, calc(100vw - 72px)), 0, 0);
     border-radius: 54px 0 0 54px;
@@ -93,6 +97,40 @@
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
     animation: drawer-scrim-in 300ms ease-out both;
+  }
+
+  .drawerCloseCircle {
+    position: absolute;
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    left: 16px;
+    z-index: 1001;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0.5px solid var(--ui-glass-border);
+    border-radius: 50%;
+    background: var(--ui-glass-bg);
+    box-shadow: var(--ui-glass-shadow);
+    color: var(--ui-text-primary);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    animation: drawer-scrim-in 240ms ease-out both;
+    transition: transform 120ms var(--ui-ease);
+  }
+
+  .drawerCloseCircle:active {
+    transform: scale(0.94);
+  }
+
+  .drawerCloseCircle svg {
+    display: block;
+    width: 21px;
+    height: 21px;
   }
 
   @keyframes drawer-scrim-in {

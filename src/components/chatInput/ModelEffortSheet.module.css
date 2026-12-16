@@ -9,7 +9,7 @@
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding: calc(var(--safe-top) + 8px) 12px calc(12px + var(--safe-bottom));
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px calc(12px + var(--safe-bottom));
   box-sizing: border-box;
 }
 
@@ -26,7 +26,7 @@
 
 .dismissButton {
   position: absolute;
-  top: calc(var(--safe-top) + 6px);
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
   left: 16px;
   z-index: 3;
   display: inline-flex;

@@ -1,8 +1,26 @@
 # TESTING
 
-> 最近更新：2026-12-16（Sola S1–S5 完成全量本地与 CI 验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（`build 8` 完成全量本地、WebKit 与 GitHub Actions 5/5 核心工作流验证；物理真机待 Sideloadly 安装后复测）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
 
-## 2026-12-16 Sola S1–S5 全量本地与 CI 验证
+## 2026-12-16 build 8 全量本地与 CI 验证
+
+| 检查 | 命令 / CI Run | 结果 |
+| --- | --- | --- |
+| TypeScript | `pnpm type` | 0 errors |
+| Lint | `pnpm lint` | 0 warnings / 0 errors（173 files） |
+| 单元测试 | `pnpm test` | **31/31 通过**（含 `s5Features.test.ts` 原生密钥存储成功脱敏与失败保留回退单测） |
+| 构建与同步 | `pnpm build && pnpm ios:sync && pnpm android:sync` | 通过（双端 `www` 同步） |
+| Edge 功能 E2E | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/interaction-regression.spec.ts tests/e2e/s5-features.spec.ts tests/e2e/s4-features.spec.ts tests/e2e/p10-prompt-model.spec.ts tests/e2e/app.spec.ts --project=mobile-light --project=desktop-light` | **74/74 通过**；终版微调后 `interaction-regression --project=mobile-light` **10/10 通过** |
+| Edge UI 审计 | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light` | **10/10 通过**（已目视核对 `docs/qa/screenshots/ui-refactor/current/` 关键场景） |
+| WebKit E2E | `pnpm test:e2e:webkit` | 全套 **52/52 通过**；终版微调后 `interaction-regression`（双主题）**20/20 通过** |
+| CI Build iOS IPA | `Chruix/chat-demo-ios` `aa5423d` `#49719213642` | **success**（`macos-26` / Xcode 26.6，Sola `0.1.5 build 8`，`build/ios-build8-ipa/ChatDemo.ipa` `4,854,762` 字节，SHA256 `D8565643AC61727692A8FF557EC653ACA376E0425F9FC684DE68B987927E47DE`） |
+| CI iOS Native UI Tests | `Chruix/chat-demo-ios` `aa5423d` `#49719213633` | **success** |
+| CI iOS Simulator Matrix | `Chruix/chat-demo-ios` `aa5423d` `#49719213586` | **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`） |
+| CI Web E2E Tests | `Chruix/chat-demo-ios` `aa5423d` `#49719213671` | **success** |
+| CI Build Android APK | `Chruix/chat-demo-ios` `aa5423d` `#49719213776` | **success** |
+| 物理真机验证 | YukiPhone（待 Sideloadly 安装 `build 8` IPA） | **待侧载安装后使用 Pinky 真机复测** |
+
+## 2026-12-16 Sola S1–S5 全量本地与 CI 验证（历史阶段快照）
 
 | 检查 | 命令 / CI Run | 结果 |
 | --- | --- | --- |

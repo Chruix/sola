@@ -2,7 +2,6 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   IconArrowUp,
-  IconChevronDown,
   IconColumns,
   IconGlobe,
   IconLink,
@@ -111,17 +110,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const hasAttachmentAction = capabilities.files || capabilities.vision
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const mirrorRef = useRef<HTMLDivElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
-  const blurTimerRef = useRef<number | null>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
-  const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
-  const [modelSheetOpen, setModelSheetOpen] = useState(false)
   const [comparePickerOpen, setComparePickerOpen] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
   const [dismissedUrls, setDismissedUrls] = useState<string[]>([])
   const [readingUrl, setReadingUrl] = useState(false)
+  const [mobileMultiline, setMobileMultiline] = useState(false)
   const voiceMode = useComposerUi((state) => state.voiceMode)
   const setVoiceMode = useComposerUi((state) => state.setVoiceMode)
+  const attachmentSheetOpen = useComposerUi((state) => state.attachmentSheetOpen)
+  const setAttachmentSheetOpen = useComposerUi((state) => state.setAttachmentSheetOpen)
+  const modelSheetOpen = useComposerUi((state) => state.modelSheetOpen)
+  const setModelSheetOpen = useComposerUi((state) => state.setModelSheetOpen)
   const handsFreeVoice = useComposerUi((state) => state.handsFreeVoice)
   const setHandsFreeVoice = useComposerUi((state) => state.setHandsFreeVoice)
   const setVoiceEnergy = useComposerUi((state) => state.setVoiceEnergy)
@@ -140,6 +142,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const compareOptions = listConfiguredModelOptions().filter(
     (opt) => opt.apiId !== activeConfig.id || opt.model !== activeConfig.model
   )
+  const hasPlusSheetAction =
+    hasAttachmentAction || showThinking || showSearch || compareOptions.length > 0
   const detectedUrl = useMemo(() => {
     const found = extractFirstUrl(text)
     if (!found || dismissedUrls.includes(found.url)) {
@@ -159,14 +163,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     setSlashIndex(0)
   }, [text])
 
-  useEffect(() => () => setVoiceMode(false), [setVoiceMode])
   useEffect(
     () => () => {
-      if (blurTimerRef.current !== null) {
-        window.clearTimeout(blurTimerRef.current)
-      }
+      setVoiceMode(false)
+      setAttachmentSheetOpen(false)
+      setModelSheetOpen(false)
     },
-    []
+    [setVoiceMode, setAttachmentSheetOpen, setModelSheetOpen]
   )
 
   useLayoutEffect(() => {
@@ -206,6 +209,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   /** 移动端附件面板：相机/相册/文件分别切换到对应的 accept 后复用同一个 file input。 */
   const pickAttachment = (kind: AttachmentPick) => {
     setAttachmentSheetOpen(false)
+    if (!ensureApiKey()) {
+      return
+    }
     const input = fileInputRef.current
     if (!input) {
       return
@@ -319,16 +325,34 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   // 移动端录音时用频谱替代输入框内容
   const recording = voice.status === 'recording'
-  const compact =
-    isMobile &&
-    sessionId !== null &&
-    !composerFocused &&
-    text === '' &&
-    attachments.length === 0 &&
-    voice.status === 'idle' &&
-    !voiceMode &&
-    !streaming &&
-    !importingHistory
+  const showMobileSearchChip = isMobile && showSearch && search
+  const hasContextChips = Boolean(compareTarget || activePreset || detectedUrl || showMobileSearchChip)
+  const currentEffort: 'off' | 'low' | 'medium' | 'high' =
+    showThinking && thinking ? reasoningEffort : 'off'
+
+  useLayoutEffect(() => {
+    if (!isMobile || voiceMode) {
+      setMobileMultiline(false)
+      return
+    }
+    if (attachments.length > 0 || hasContextChips || text.includes('\n')) {
+      setMobileMultiline(true)
+      return
+    }
+    if (text.trim() === '') {
+      setMobileMultiline(false)
+      return
+    }
+    const scrollHeight = mirrorRef.current?.scrollHeight ?? 0
+    if (scrollHeight > 44) {
+      setMobileMultiline(true)
+    } else if (text.length <= 10 && scrollHeight <= 40) {
+      setMobileMultiline(false)
+    }
+  }, [text, isMobile, voiceMode, attachments.length, hasContextChips])
+
+  const mobileExpanded = isMobile && (mobileMultiline || attachments.length > 0 || hasContextChips)
+  const mobileSingleRow = isMobile && !mobileExpanded
 
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
@@ -415,15 +439,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     }
   }
 
-  const hasContextChips = Boolean(compareTarget || activePreset || detectedUrl)
-  const effortShortLabel = !thinking
-    ? t('effortOff')
-    : reasoningEffort === 'low'
-      ? t('effortLow')
-      : reasoningEffort === 'high'
-        ? t('effortHigh')
-        : t('effortMedium')
-
   const voiceStatusText =
     voice.status === 'recording'
       ? t('voiceStatusListening')
@@ -463,7 +478,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </div>
           <div className={styles.voiceDock}>
             <div className={styles.voiceInputPill}>
-              {hasAttachmentAction ? (
+              {hasPlusSheetAction ? (
                 <button
                   type="button"
                   className={styles.nativeIconButton}
@@ -471,9 +486,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   aria-expanded={attachmentSheetOpen}
                   aria-haspopup="dialog"
                   onClick={() => {
-                    if (ensureApiKey()) {
-                      setAttachmentSheetOpen((open) => !open)
-                    }
+                    setAttachmentSheetOpen(!attachmentSheetOpen)
                   }}
                 >
                   <IconPlus />
@@ -549,8 +562,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           styles.wrapper,
           sessionId === null ? styles.home : styles.session,
           isMobile && hasToggles && styles.withToggles,
-          compact && styles.compact,
-          compact && hasAttachmentAction && styles.withAttachment,
+          mobileSingleRow && styles.mobileSingleRow,
+          mobileExpanded && styles.mobileExpanded,
           composerFocused && styles.isFocused,
           isMobile && voiceMode && styles.voiceMode
         )}
@@ -560,8 +573,22 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           }
         }}
       >
-        {!compact && hasContextChips ? (
+        {hasContextChips ? (
           <div className={styles.contextChips}>
+            {showMobileSearchChip ? (
+              <div className={styles.contextChip}>
+                <IconGlobe width={13} height={13} />
+                <span className={styles.contextChipLabel}>{t('search')}</span>
+                <button
+                  type="button"
+                  className={styles.contextChipClose}
+                  aria-label={t('close')}
+                  onClick={() => setSearch(false)}
+                >
+                  <IconX width={12} height={12} />
+                </button>
+              </div>
+            ) : null}
             {activePreset ? (
               <div className={styles.contextChip}>
                 <IconSparkles width={13} height={13} />
@@ -618,318 +645,275 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </div>
         ) : null}
         <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
-      <div className={styles.textareaWrapper}>
-        <textarea
-          ref={textareaRef}
-          className={clsx(styles.textarea, (recording || voiceMode) && isMobile && styles.textareaHidden)}
-          placeholder={isMobile ? t('chatInputPlaceholderMobile') : t('chatInputPlaceholderChat')}
-          rows={2}
-          // 移动端不自动聚焦，避免一打开就弹出键盘
-          autoFocus={!isMobile}
-          disabled={importingHistory}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onFocus={() => {
-            if (blurTimerRef.current !== null) {
-              window.clearTimeout(blurTimerRef.current)
-              blurTimerRef.current = null
-            }
-            setComposerFocused(true)
-          }}
-          onBlur={() => {
-            // 移动端失焦会立即把输入区收成紧凑胶囊。若用户点的是同一输入区里的 +、麦克风、
-            // 思考/搜索或发送按钮，先延迟收拢，让这次点击落在原按钮上；焦点回到输入区则取消。
-            if (blurTimerRef.current !== null) {
-              window.clearTimeout(blurTimerRef.current)
-            }
-            blurTimerRef.current = window.setTimeout(() => {
-              blurTimerRef.current = null
-              const active = document.activeElement
-              if (!(active instanceof Node) || !wrapperRef.current?.contains(active)) {
-                setComposerFocused(false)
-              }
-            }, 140)
-          }}
-          onMouseDown={(event) => {
-            // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
-            if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
-              event.preventDefault()
-              event.currentTarget.focus({ preventScroll: true })
-            }
-          }}
-          onKeyDown={(event) => {
-            if (slashOpen && slashItems.length > 0) {
-              if (event.key === 'ArrowDown') {
-                event.preventDefault()
-                setSlashIndex((i) => (i + 1) % slashItems.length)
-                return
-              }
-              if (event.key === 'ArrowUp') {
-                event.preventDefault()
-                setSlashIndex((i) => (i - 1 + slashItems.length) % slashItems.length)
-                return
-              }
-              if ((event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                handleSlashSelect(slashItems[Math.min(slashIndex, slashItems.length - 1)])
-                return
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                setText('')
-                return
-              }
-            }
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              send()
-            }
-          }}
-          onPaste={(event) => {
-            const files = Array.from(event.clipboardData.files)
-            if (files.length > 0) {
-              event.preventDefault()
-              acceptFiles(files)
-            }
-          }}
-        />
-        {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
-        <div className={styles.mirror} aria-hidden>
-          {`${text}\n`}
-        </div>
-      </div>
-      <div className={styles.functionRow}>
-        {isMobile && hasAttachmentAction ? (
-          <div className={styles.leading}>
-            <button
-              type="button"
-              className={styles.nativeIconButton}
-              aria-label={t('uploadFile')}
-              aria-expanded={attachmentSheetOpen}
-              aria-haspopup="dialog"
-              onClick={() => {
-                if (ensureApiKey()) {
-                  setAttachmentSheetOpen((open) => !open)
+        <div className={styles.mobileBody}>
+          <div className={styles.textareaWrapper}>
+            <textarea
+              ref={textareaRef}
+              className={clsx(styles.textarea, (recording || voiceMode) && isMobile && styles.textareaHidden)}
+              placeholder={isMobile ? t('chatInputPlaceholderMobile') : t('chatInputPlaceholderChat')}
+              rows={mobileSingleRow ? 1 : 2}
+              // 移动端不自动聚焦，避免一打开就弹出键盘
+              autoFocus={!isMobile}
+              disabled={importingHistory}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onFocus={() => setComposerFocused(true)}
+              onBlur={() => setComposerFocused(false)}
+              onMouseDown={(event) => {
+                // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
+                if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
+                  event.preventDefault()
+                  event.currentTarget.focus({ preventScroll: true })
                 }
               }}
-            >
-              <IconPlus />
-            </button>
-          </div>
-        ) : null}
-        {isMobile && !compact ? (
-          <button
-            type="button"
-            className={styles.mobileModelPill}
-            aria-label={t('modelAndEffort')}
-            aria-expanded={modelSheetOpen}
-            aria-haspopup="dialog"
-            onClick={() => setModelSheetOpen(true)}
-          >
-            <span className={styles.mobileModelName}>{activeConfig.model}</span>
-            {capabilities.thinking ? (
-              <span className={styles.mobileModelEffort}>{effortShortLabel}</span>
-            ) : null}
-            <IconChevronDown width={12} height={12} />
-          </button>
-        ) : null}
-        {isMobile ? (
-          <div className={styles.mobileTools}>
-            {showThinking ? (
-              <Tooltip content={t('deactivatedThinkTooltip')}>
-                <button
-                  type="button"
-                  className={clsx(styles.gaugeButton, thinking && styles.gaugeActive)}
-                  aria-label={t('thinkingSwitch')}
-                  aria-pressed={thinking}
-                  onClick={() => {
-                    triggerNativeHaptic('light')
-                    setThinking(!thinking)
-                  }}
-                >
-                  <ThinkingGauge />
-                </button>
-              </Tooltip>
-            ) : null}
-            {showSearch ? (
-              <Tooltip content={t('deactivatedSearchTooltip')}>
-                <button
-                  type="button"
-                  className={clsx(styles.globeToggle, search && styles.selected)}
-                  aria-label={t('search')}
-                  aria-pressed={search}
-                  onClick={() => {
-                    triggerNativeHaptic('light')
-                    setSearch(!search)
-                  }}
-                >
-                  <IconGlobe />
-                </button>
-              </Tooltip>
-            ) : null}
-          </div>
-        ) : (
-          <div ref={togglesRef} className={styles.toggles}>
-            <ModelSwitcher disabled={streaming || importingHistory} />
-            {showThinking ? (
-              <Tooltip content={t('deactivatedThinkTooltip')}>
-                <button
-                  type="button"
-                  className={clsx(styles.toggle, thinking && styles.selected)}
-                  aria-label={t('thinkingSwitch')}
-                  aria-pressed={thinking}
-                  onClick={() => {
-                    triggerNativeHaptic('light')
-                    setThinking(!thinking)
-                  }}
-                >
-                  <ThinkingGauge className={styles.desktopGauge} />
-                  <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-                </button>
-              </Tooltip>
-            ) : null}
-            {showSearch ? (
-              <Tooltip content={t('deactivatedSearchTooltip')}>
-                <button
-                  type="button"
-                  className={clsx(styles.toggle, search && styles.selected)}
-                  aria-label={t('search')}
-                  aria-pressed={search}
-                  onClick={() => {
-                    triggerNativeHaptic('light')
-                    setSearch(!search)
-                  }}
-                >
-                  <IconGlobe className={styles.desktopGlobe} />
-                  <span className={styles.toggleLabel}>{t('search')}</span>
-                </button>
-              </Tooltip>
-            ) : null}
-            {compareOptions.length > 0 ? (
-              <Tooltip content={t('compareModels')}>
-                <button
-                  type="button"
-                  className={clsx(styles.toggle, compareTarget && styles.selected)}
-                  aria-label={t('compareModels')}
-                  aria-pressed={Boolean(compareTarget)}
-                  onClick={() => {
-                    if (compareTarget) {
-                      setCompareTarget(null)
-                    } else {
-                      setComparePickerOpen(true)
-                    }
-                  }}
-                >
-                  <IconColumns className={styles.desktopGlobe} />
-                  <span className={styles.toggleLabel}>{t('compareModels')}</span>
-                </button>
-              </Tooltip>
-            ) : null}
-          </div>
-        )}
-        <div className={styles.right}>
-          {isMobile ? (
-            <>
-              <button
-                type="button"
-                className={styles.nativeIconButton}
-                aria-label={t('voiceInput')}
-                onClick={() => {
-                  if (voice.status === 'idle' && ensureApiKey()) {
-                    setVoiceMode(true)
+              onKeyDown={(event) => {
+                if (slashOpen && slashItems.length > 0) {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault()
+                    setSlashIndex((i) => (i + 1) % slashItems.length)
+                    return
                   }
-                }}
-              >
-                <IconMic />
-              </button>
-              {streaming && sessionId ? (
-                <button
-                  type="button"
-                  className={styles.sendButton}
-                  aria-label={t('chatInputStopButtonTooltip')}
-                  onClick={() => {
-                    stopReadAloud()
-                    stopReply(sessionId)
-                  }}
-                >
-                  <IconStop />
-                </button>
-              ) : canSend ? (
-                <button
-                  type="button"
-                  className={styles.sendButton}
-                  aria-label={t('send')}
-                  onClick={send}
-                >
-                  <IconArrowUp />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.sendButton}
-                  aria-label={t('startVoice')}
-                  onClick={() => {
-                    if (voice.status === 'idle' && ensureApiKey()) {
-                      setVoiceMode(true)
-                    }
-                  }}
-                >
-                  <IconVoiceBars />
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <VoiceButton
-                status={voice.status}
-                disabled={!voice.available}
-                seconds={voice.seconds}
-                onClick={() => {
-                  if (
-                    voice.status !== 'idle' ||
-                    (!useChatStore.getState().importingHistory && ensureApiKey())
-                  ) {
-                    void voice.toggle()
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    setSlashIndex((i) => (i - 1 + slashItems.length) % slashItems.length)
+                    return
                   }
-                }}
-              />
-              {hasAttachmentAction ? (
-                <IconButton
-                  size="m"
-                  tone="primary"
-                  icon={<IconPaperclip className={styles.desktopIcon} />}
-                  tooltip={t('uploadFile')}
-                  disabled={importingHistory}
-                  onClick={() => ensureApiKey() && fileInputRef.current?.click()}
-                />
-              ) : null}
-              {streaming && sessionId ? (
+                  if ((event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) {
+                    event.preventDefault()
+                    handleSlashSelect(slashItems[Math.min(slashIndex, slashItems.length - 1)])
+                    return
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    setText('')
+                    return
+                  }
+                }
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  send()
+                }
+              }}
+              onPaste={(event) => {
+                const files = Array.from(event.clipboardData.files)
+                if (files.length > 0) {
+                  event.preventDefault()
+                  acceptFiles(files)
+                }
+              }}
+            />
+            {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
+            <div ref={mirrorRef} className={styles.mirror} aria-hidden>
+              {`${text}\n`}
+            </div>
+          </div>
+          <div className={styles.functionRow}>
+            {isMobile && hasPlusSheetAction ? (
+              <div className={styles.leading}>
                 <button
                   type="button"
-                  className={styles.sendButton}
-                  aria-label={t('chatInputStopButtonTooltip')}
+                  className={styles.nativeIconButton}
+                  aria-label={t('uploadFile')}
+                  aria-expanded={attachmentSheetOpen}
+                  aria-haspopup="dialog"
                   onClick={() => {
-                    stopReadAloud()
-                    stopReply(sessionId)
+                    setAttachmentSheetOpen(!attachmentSheetOpen)
                   }}
                 >
-                  <IconStop />
+                  <IconPlus />
                 </button>
+              </div>
+            ) : null}
+            {!isMobile ? (
+              <div ref={togglesRef} className={styles.toggles}>
+                <ModelSwitcher disabled={streaming || importingHistory} />
+                {showThinking ? (
+                  <Tooltip content={t('deactivatedThinkTooltip')}>
+                    <button
+                      type="button"
+                      className={clsx(styles.toggle, thinking && styles.selected)}
+                      aria-label={t('thinkingSwitch')}
+                      aria-pressed={thinking}
+                      onClick={() => {
+                        triggerNativeHaptic('light')
+                        setThinking(!thinking)
+                      }}
+                    >
+                      <ThinkingGauge className={styles.desktopGauge} effort={currentEffort} />
+                      <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+                    </button>
+                  </Tooltip>
+                ) : null}
+                {showSearch ? (
+                  <Tooltip content={t('deactivatedSearchTooltip')}>
+                    <button
+                      type="button"
+                      className={clsx(styles.toggle, search && styles.selected)}
+                      aria-label={t('search')}
+                      aria-pressed={search}
+                      onClick={() => {
+                        triggerNativeHaptic('light')
+                        setSearch(!search)
+                      }}
+                    >
+                      <IconGlobe className={styles.desktopGlobe} />
+                      <span className={styles.toggleLabel}>{t('search')}</span>
+                    </button>
+                  </Tooltip>
+                ) : null}
+                {compareOptions.length > 0 ? (
+                  <Tooltip content={t('compareModels')}>
+                    <button
+                      type="button"
+                      className={clsx(styles.toggle, compareTarget && styles.selected)}
+                      aria-label={t('compareModels')}
+                      aria-pressed={Boolean(compareTarget)}
+                      onClick={() => {
+                        if (compareTarget) {
+                          setCompareTarget(null)
+                        } else {
+                          setComparePickerOpen(true)
+                        }
+                      }}
+                    >
+                      <IconColumns className={styles.desktopGlobe} />
+                      <span className={styles.toggleLabel}>{t('compareModels')}</span>
+                    </button>
+                  </Tooltip>
+                ) : null}
+              </div>
+            ) : null}
+            <div className={styles.right}>
+              {isMobile ? (
+                <>
+                  <button
+                    type="button"
+                    className={clsx(styles.gaugeButton, currentEffort !== 'off' && styles.gaugeActive)}
+                    aria-label={t('modelAndEffort')}
+                    aria-expanded={modelSheetOpen}
+                    aria-haspopup="dialog"
+                    data-effort={currentEffort}
+                    data-model={activeConfig.model}
+                    onClick={() => {
+                      triggerNativeHaptic('light')
+                      setModelSheetOpen(true)
+                    }}
+                  >
+                    <ThinkingGauge effort={currentEffort} />
+                  </button>
+                  {recording || (!canSend && !streaming) ? (
+                    <button
+                      type="button"
+                      className={clsx(styles.nativeIconButton, recording && styles.micRecording)}
+                      aria-label={recording ? t('voiceInputStop') : t('voiceInput')}
+                      data-recording={recording ? 'true' : undefined}
+                      onClick={() => {
+                        if (recording) {
+                          void voice.toggle()
+                          return
+                        }
+                        if (!ensureApiKey()) {
+                          return
+                        }
+                        if (voice.available) {
+                          void voice.toggle()
+                        } else {
+                          setVoiceMode(true)
+                        }
+                      }}
+                    >
+                      <IconMic />
+                    </button>
+                  ) : null}
+                  {streaming && sessionId ? (
+                    <button
+                      type="button"
+                      className={styles.sendButton}
+                      aria-label={t('chatInputStopButtonTooltip')}
+                      onClick={() => {
+                        stopReadAloud()
+                        stopReply(sessionId)
+                      }}
+                    >
+                      <IconStop />
+                    </button>
+                  ) : canSend ? (
+                    <button
+                      type="button"
+                      className={styles.sendButton}
+                      aria-label={t('send')}
+                      onClick={send}
+                    >
+                      <IconArrowUp />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.sendButton}
+                      aria-label={t('startVoice')}
+                      onClick={() => {
+                        if (voice.status === 'idle' && ensureApiKey()) {
+                          setVoiceMode(true)
+                        }
+                      }}
+                    >
+                      <IconVoiceBars />
+                    </button>
+                  )}
+                </>
               ) : (
-                <button
-                  type="button"
-                  className={clsx(styles.sendButton, !canSend && styles.disabled)}
-                  aria-label={t('send')}
-                  disabled={!canSend}
-                  onClick={send}
-                >
-                  <IconArrowUp />
-                </button>
+                <>
+                  <VoiceButton
+                    status={voice.status}
+                    disabled={!voice.available}
+                    seconds={voice.seconds}
+                    onClick={() => {
+                      if (
+                        voice.status !== 'idle' ||
+                        (!useChatStore.getState().importingHistory && ensureApiKey())
+                      ) {
+                        void voice.toggle()
+                      }
+                    }}
+                  />
+                  {hasAttachmentAction ? (
+                    <IconButton
+                      size="m"
+                      tone="primary"
+                      icon={<IconPaperclip className={styles.desktopIcon} />}
+                      tooltip={t('uploadFile')}
+                      disabled={importingHistory}
+                      onClick={() => ensureApiKey() && fileInputRef.current?.click()}
+                    />
+                  ) : null}
+                  {streaming && sessionId ? (
+                    <button
+                      type="button"
+                      className={styles.sendButton}
+                      aria-label={t('chatInputStopButtonTooltip')}
+                      onClick={() => {
+                        stopReadAloud()
+                        stopReply(sessionId)
+                      }}
+                    >
+                      <IconStop />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={clsx(styles.sendButton, !canSend && styles.disabled)}
+                      aria-label={t('send')}
+                      disabled={!canSend}
+                      onClick={send}
+                    >
+                      <IconArrowUp />
+                    </button>
+                  )}
+                </>
               )}
-            </>
-          )}
+            </div>
+          </div>
         </div>
-      </div>
       </div>
       )}
       <input

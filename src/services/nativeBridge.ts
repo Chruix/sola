@@ -38,6 +38,15 @@ export const syncNativeBiometricLock = (enabled: boolean) => {
   win.webkit?.messageHandlers?.appBridge?.postMessage({ type: 'biometricLock', enabled })
 }
 
+/** 抽屉手势拖动期间立即通知原生顶栏让位，松手或状态切换后恢复。 */
+export const syncNativeDrawerDragging = (dragging: boolean) => {
+  if (!isNativeIOSShell()) {
+    return
+  }
+  const win = window as NativeWindow
+  win.webkit?.messageHandlers?.appBridge?.postMessage({ type: 'drawerDrag', dragging })
+}
+
 /**
  * 原生顶栏与 React 状态的双向桥：
  * - Swift -> JS: window.__chatDemoNativeBridge.{toggleSidebar, openSidebar, closeSidebar, toggleAutoRead, newChat, setVoiceMode, getState}
@@ -54,7 +63,11 @@ export const useNativeBridge = () => {
   const searchPanelOpen = useSearchPanel((state) => state.entry !== null)
   const voiceMode = useComposerUi((state) => state.voiceMode)
   const ephemeralMode = useComposerUi((state) => state.ephemeralMode)
-  const topBarVisible = !settingsOpen && !conversationSearchOpen && !searchPanelOpen
+  const modelSheetOpen = useComposerUi((state) => state.modelSheetOpen)
+  const attachmentSheetOpen = useComposerUi((state) => state.attachmentSheetOpen)
+  const fullScreenOverlayOpen = settingsOpen || conversationSearchOpen || searchPanelOpen
+  const topBarVisible =
+    !fullScreenOverlayOpen && !modelSheetOpen && !attachmentSheetOpen && !sidebarOpen
   const isEmpty = activeId === null
   const title = useChatStore((state) => {
     if (state.activeId === null) {
@@ -129,7 +142,7 @@ export const useNativeBridge = () => {
       return
     }
     const win = window as NativeWindow
-    document.documentElement.dataset.nativeTopVisible = topBarVisible ? 'true' : 'false'
+    document.documentElement.dataset.nativeTopVisible = fullScreenOverlayOpen ? 'false' : 'true'
     win.webkit?.messageHandlers?.appBridge?.postMessage({
       type: 'nativeState',
       autoRead,
@@ -143,5 +156,15 @@ export const useNativeBridge = () => {
     return () => {
       delete document.documentElement.dataset.nativeTopVisible
     }
-  }, [autoRead, sidebarOpen, title, activeId, topBarVisible, isEmpty, voiceMode, ephemeralMode])
+  }, [
+    autoRead,
+    sidebarOpen,
+    title,
+    activeId,
+    topBarVisible,
+    fullScreenOverlayOpen,
+    isEmpty,
+    voiceMode,
+    ephemeralMode,
+  ])
 }

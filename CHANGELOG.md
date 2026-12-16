@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## Unreleased — build 8 真机交互打磨、弹簧物理动效、密钥可靠持久化与全站浮层防裁切（2026-12-16）
+
+### Fixed
+- **密钥持久化与启动体验**：`WebView.swift` 的 `SecureKeychain` 支持无 Keychain entitlement（侧载重签名 `-34018`）时自动降级到应用私有受保护 `sola-secure-keys.plist`，`settings.ts` 增加 `writeSecureApiKey` 回读验证并在失败时保留在 `localStorage` 避免静默丢失；移除启动自动弹出配置页与点击无 Key OpenAI 卡片的强弹编辑窗。
+- **全站浮层与布局裁切**：重构 `anchored.ts` 统一 `maxHeight` 分支左右 `clampLeft`、非缩放宽高测量及上下翻转，修复对话「更多」菜单向左裁切及侧栏会话菜单/选择器边缘溢出；修复 `SessionItem` / `Sider` 与 `Modal` / `Settings` / `MobileSettingsSheet` 抽屉和弹窗左缘裁切及横向滚动条；修复 `AttachmentSheet` 未选中能力误显勾选 `✓`、`PersonalSettings`「新建提示词」按钮被挤压、`ArenaCompare` 移动端标签右侧溢出、`SearchPanel` 安全区与原生顶栏冲突、375px 输入栏间距及 `.mobileModelPill` 宽度平衡，并对齐 `MobileHeader` 会话顶栏按钮顺序、为背景主区域补充 `aria-hidden`。
+- **iOS 键盘与原生桥**：软键盘弹出时 `--safe-bottom` 归零并通过 `disableWKWebViewInputAccessoryBar` 隐藏 `^ v ✓` 表单工具栏；`App.swift` & `WebView.swift` 增加冷启动 `pendingCalls` 桥接排队 `flushPendingCalls()`、无痕模式活跃圆底反馈，移除 `.voiceMicCircle` `aria-pressed` 以便系统识别为按钮。
+
+### Changed
+- **ChatGPT iOS 风格与弹簧动效体系**：全站引入 `--ui-spring` / `--ui-spring-bouncy` / `--ui-spring-sheet` 统一物理缓动；重做抽屉视差与左滑收起、设置 Push/Pop、悬浮菜单与输入框过渡；修复 `VoiceOrb` 音量变化导致云场动画重置的缺陷并支持语音模式 168px 缩放形变；新增 `ModelEffortSheet` 4 档思考强度滑块与悬浮玻璃模型选择器，映射到 OpenAI `reasoning_effort`、Anthropic `budget_tokens` 与 Gemini `thinkingBudget`（DeepSeek 原生剥离）。
+
+### Verification
+- `pnpm type` / `pnpm lint`（173 files, 0/0） / `pnpm test`（31/31） / `pnpm build` 全通过。
+- Edge E2E（74/74 + UI Audit 10/10 + post-fix 10/10）与 WebKit E2E（52/52 + post-fix 20/20）全通过。
+- GitHub Actions `Chruix/chat-demo-ios` `aa5423d` **5/5 核心工作流绿灯**：`Build iOS IPA` (`#49719213642` → `build/ios-build8-ipa/ChatDemo.ipa`，`4,854,762` 字节，SHA256 `D8565643AC61727692A8FF557EC653ACA376E0425F9FC684DE68B987927E47DE`)、`Build Android APK` (`#49719213776`)、`iOS Native UI Tests` (`#49719213633`)、`iOS Simulator Matrix` (`#49719213586`，已核对 `iPhone 17 Pro` 浅/深截图)、`Web E2E Tests` (`#49719213671`)。
+
+### Not verified
+- 物理 iPhone（YukiPhone）实机行为待用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 真机复测。
+
 ## Unreleased — Sola 品牌焕新与 S1–S5 全功能升级（2026-12-16）
 
 ### Added

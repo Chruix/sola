@@ -29,9 +29,18 @@ test('fresh boot: welcome + DeepSeek native features intact', async ({ page }) =
   await seed(page, { configs: [deepseekConfig()] })
   await page.goto('/')
   await expect(page.locator('body')).toContainText('欢迎回来，想从哪里开始？')
-  await expect(page.getByRole('button', { name: '深度思考' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '智能搜索' })).toBeVisible()
   await expect(page.getByRole('button', { name: '上传文件' })).toBeVisible()
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    await expect(page.getByRole('button', { name: '模型与思考' })).toBeVisible()
+    await page.getByRole('button', { name: '上传文件' }).click()
+    const sheet = page.getByRole('dialog', { name: '上传文件' })
+    await expect(sheet.getByRole('button', { name: '深度思考' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: '智能搜索' })).toBeVisible()
+    await page.keyboard.press('Escape')
+  } else {
+    await expect(page.getByRole('button', { name: '深度思考' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '智能搜索' })).toBeVisible()
+  }
 })
 
 test('OpenAI compatible: capability gating + streaming answer + strict request shape', async ({ page }) => {

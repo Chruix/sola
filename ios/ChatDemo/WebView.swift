@@ -365,6 +365,11 @@ final class Coordinator: NSObject,
                     model.flushPendingCalls()
                 }
             }
+        case "drawerDrag":
+            let dragging = body["dragging"] as? Bool ?? false
+            DispatchQueue.main.async { [weak self] in
+                self?.model?.drawerDragging = dragging
+            }
         case "haptic":
             let style = body["style"] as? String ?? "light"
             DispatchQueue.main.async {

@@ -24,6 +24,12 @@ type ComposerUiState = {
   /** 新对话准备套用的提示词预设 ID */
   pendingPresetId: string | null
   setPendingPresetId: (value: string | null) => void
+  /** 模型与思考强度面板显示状态 */
+  modelSheetOpen: boolean
+  setModelSheetOpen: (value: boolean) => void
+  /** 附件与工具面板显示状态 */
+  attachmentSheetOpen: boolean
+  setAttachmentSheetOpen: (value: boolean) => void
 }
 
 export const useComposerUi = create<ComposerUiState>((set) => ({
@@ -39,4 +45,8 @@ export const useComposerUi = create<ComposerUiState>((set) => ({
   setEphemeralMode: (value) => set({ ephemeralMode: value }),
   pendingPresetId: null,
   setPendingPresetId: (value) => set({ pendingPresetId: value }),
+  modelSheetOpen: false,
+  setModelSheetOpen: (value) => set({ modelSheetOpen: value }),
+  attachmentSheetOpen: false,
+  setAttachmentSheetOpen: (value) => set({ attachmentSheetOpen: value }),
 }))

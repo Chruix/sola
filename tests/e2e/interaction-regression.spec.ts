@@ -93,7 +93,10 @@ test('tapping composer buttons while textarea is focused is not swallowed by blu
 
 test('voice controls enter immersive voice dock and return cleanly', async ({ page }) => {
   await openMobile(page)
-  await page.getByRole('button', { name: '开始语音对话' }).click()
+  await expect(page.getByRole('button', { name: '无痕对话' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '开始语音对话' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: '开始语音', exact: true }).click()
   await expect(page.getByRole('button', { name: '语音设置' })).toBeVisible()
   await expect(page.getByRole('button', { name: '按住说话' })).toBeVisible()
   await page.getByRole('button', { name: '切换至键盘' }).click()
@@ -148,9 +151,12 @@ test('mobile drawer and add API modal have zero horizontal overflow or left clip
   expect(modalMetrics.selectLeftInset).toBeGreaterThanOrEqual(12)
 })
 
-test('model & reasoning effort sheet switches effort steps and models', async ({ page }) => {
+test('model & reasoning effort sheet switches effort steps and models via ThinkingGauge', async ({ page }) => {
   await openMobile(page)
-  await page.getByRole('button', { name: '模型与思考' }).click()
+  await expect(page.locator('[class*="mobileModelPill"]')).toHaveCount(0)
+  const gauge = page.getByRole('button', { name: '模型与思考' })
+  await expect(gauge).toBeVisible()
+  await gauge.click()
   const sheet = page.getByRole('dialog', { name: '模型与思考' })
   await sheet.waitFor()
   await sheet.getByRole('button', { name: /mock-gpt/ }).first().click()
@@ -161,8 +167,8 @@ test('model & reasoning effort sheet switches effort steps and models', async ({
   await sheet.getByRole('radio', { name: '高' }).click()
   await expect(sheet.getByRole('radio', { name: '高' })).toHaveAttribute('aria-checked', 'true')
   await sheet.getByRole('button', { name: '关闭' }).first().click()
-  await expect(page.getByRole('button', { name: '模型与思考' })).toContainText('o3-mini')
-  await expect(page.getByRole('button', { name: '模型与思考' })).toContainText('高')
+  await expect(gauge).toHaveAttribute('data-model', 'o3-mini')
+  await expect(gauge).toHaveAttribute('data-effort', 'high')
 })
 
 test('hidden native top bar releases its 46px safe-area reservation', async ({ page }) => {
@@ -197,6 +203,14 @@ test('fresh boot without API key does not auto-open settings and persists key ev
   await page.getByText('欢迎回来，想从哪里开始？').waitFor()
   await page.waitForTimeout(350)
   await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
+
+  // 无 API Key 时点「+」依然能打开附件/工具面板，不会被直接跳到配置页
+  await page.getByRole('button', { name: '上传文件' }).click()
+  const attSheet = page.getByRole('dialog', { name: '上传文件' })
+  await expect(attSheet).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '设置' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(attSheet).toHaveCount(0)
 
   await page.getByRole('button', { name: '打开边栏' }).click()
   await page.waitForTimeout(420)
@@ -319,4 +333,93 @@ test('AttachmentSheet hides checkmarks when off, 375px composer fits cleanly, an
   expect(btnMetrics.overflow).toBeLessThanOrEqual(1)
   expect(btnMetrics.width).toBeGreaterThanOrEqual(80)
   expect(btnMetrics.height).toBeGreaterThanOrEqual(32)
+})
+
+test('mobile single-row composer stays single-row on focus, shows removable search chip, swipe drawer works, and VoiceOrb renders HD', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  })
+  const page = await context.newPage()
+  await page.addInitScript(() => {
+    const config = {
+      id: 'ui-ds-b9',
+      name: 'DeepSeek',
+      protocol: 'deepseek',
+      origin: 'https://api.deepseek.com',
+      apiKey: 'sk-b9',
+      models: ['deepseek-flash'],
+      model: 'deepseek-flash',
+    }
+    localStorage.setItem('chat-demo:api-configs', JSON.stringify([config]))
+    localStorage.setItem('chat-demo:active-api-id', config.id)
+  })
+  await page.goto('/')
+  await page.getByText('欢迎回来，想从哪里开始？').waitFor()
+  await page.waitForTimeout(350)
+
+  // VoiceOrb 使用 Retina 分辨率且不套用 blur 滤镜
+  const orbMetrics = await page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('[class*="orb"] canvas')!
+    return {
+      width: canvas.width,
+      height: canvas.height,
+      filter: getComputedStyle(canvas).filter,
+    }
+  })
+  expect(orbMetrics.width).toBeGreaterThanOrEqual(240)
+  expect(orbMetrics.height).toBeGreaterThanOrEqual(240)
+  expect(orbMetrics.filter).toBe('none')
+
+  // 移动端输入胶囊默认单行、聚焦不跳行
+  const wrapper = page.locator('[class*="host"] [class*="wrapper"]').first()
+  const idleBox = await wrapper.boundingBox()
+  expect(idleBox).not.toBeNull()
+  expect(idleBox!.height).toBeLessThanOrEqual(64)
+  await page.locator('textarea').first().focus()
+  await page.waitForTimeout(150)
+  const focusedBox = await wrapper.boundingBox()
+  expect(focusedBox!.height).toBeLessThanOrEqual(64)
+
+  // 开启联网搜索后出现可移除 Chip，点关闭移除并恢复单行
+  await page.getByRole('button', { name: '上传文件' }).click()
+  await page.getByRole('dialog', { name: '上传文件' }).getByRole('button', { name: '智能搜索' }).click()
+  const searchChip = wrapper.locator('[class*="contextChip-"]').filter({ hasText: '智能搜索' })
+  await expect(searchChip).toBeVisible()
+  await searchChip.getByRole('button', { name: '关闭' }).click()
+  await expect(searchChip).toHaveCount(0)
+
+  // 全屏中段右滑手势打开侧边栏，左滑关闭侧边栏（兼容 WebKit 不允许 new Touch() 构造器）
+  const dispatchSwipe = async (targetSelector: string, startX: number, moves: number[], y = 420) => {
+    await page.evaluate(
+      ({ targetSelector, startX, moves, y }) => {
+        const target = document.querySelector<HTMLElement>(targetSelector)!
+        const emit = (type: string, x: number, touchY: number) => {
+          const ev = new Event(type, { bubbles: true, cancelable: true })
+          const pt = { identifier: 1, target, clientX: x, clientY: touchY, pageX: x, pageY: touchY }
+          Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [pt] })
+          Object.defineProperty(ev, 'changedTouches', { value: [pt] })
+          target.dispatchEvent(ev)
+        }
+        emit('touchstart', startX, y)
+        for (const x of moves) {
+          emit('touchmove', x, y + 2)
+        }
+        emit('touchend', moves[moves.length - 1], y + 2)
+      },
+      { targetSelector, startX, moves, y }
+    )
+  }
+
+  await dispatchSwipe('main', 180, [210, 270, 330])
+  await page.waitForTimeout(420)
+  expect(await page.locator('main').evaluate((el) => getComputedStyle(el).transform)).toMatch(/matrix\(1, 0, 0, 1, 310, 0\)/)
+
+  await dispatchSwipe('[class*="drawerDismiss"]', 340, [280, 190, 90])
+  await page.waitForTimeout(420)
+  expect(await page.locator('main').evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+
+  await context.close()
 })

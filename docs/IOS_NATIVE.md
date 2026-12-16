@@ -52,6 +52,20 @@
   - 导出分享面板显示 `UUID-文件名`：`WebView.swift` 新增 `temporaryDownloadURL(filename:)`，每次导出创建独立临时目录，但保留原始文件名，避免共享面板显示 UUID 前缀。
 - 上述两项目前仅完成源码修改（已包含在后续 CI 构建的 `build 6` IPA 中），物理真机测试针对已安装 0.1.5，仍需新 IPA 真机复测；物理真机观察到的消息安全区、空闲附件按钮、键盘遮挡附件面板等 Web/WebView 修复已通过浏览器回归验证。
 
+## 2026-12-16（build 8 · Keychain 回退保护、桥接排队、无键盘辅助条与 5/5 CI 绿灯）
+
+- **原生侧改进（`ios/ChatDemo/App.swift`、`WebView.swift`、`Info.plist`、`project.pbxproj`）**：
+  - 版本号升至 `build 8`。
+  - `WebView.swift` 新增 `disableWKWebViewInputAccessoryBar` 隐藏表单上方冗余 `^ v ✓` 工具条；`SecureKeychain` 新增受保护应用私有回退文件 `Library/Application Support/sola-secure-keys.plist`（`.completeFileProtectionUntilFirstUserAuthentication` + `isExcludedFromBackup = true`）并向 JS 返回 `"ok"`/`"err"`，解决 Sideloadly 重签名无 Keychain entitlement 时无法持久化 API Key 问题。
+  - `App.swift` 对齐 ChatGPT iOS 欢迎/语音/会话三态原生顶栏（无痕模式增加活跃圆形底highlight、`NativeBridgeModel` 统一以 React `nativeState` 为权威状态），新增冷启动 `pendingCalls` 队列并在首帧 `nativeState` 到来时 `flushPendingCalls()`，防止启动期点击顶栏丢失指令。
+  - `ChatDemoUITests.swift` 更新欢迎态语音/无痕与沉浸语音回归用例；Web 侧同步去掉按住说话按钮 `aria-pressed` 以便 WebKit Accessibility 正确暴露为按钮。
+- **CI 验证（`Chruix/chat-demo-ios` commit `aa5423d`）**：
+  - `Build iOS IPA` (`#49719213642`) **success** → `build/ios-build8-ipa/ChatDemo.ipa`（`4,854,762` 字节，SHA256 `D8565643AC61727692A8FF557EC653ACA376E0425F9FC684DE68B987927E47DE`）；
+  - `iOS Native UI Tests` (`#49719213633`) **success**；
+  - `iOS Simulator Matrix` (`#49719213586`) **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
+  - `Web E2E Tests` (`#49719213671`) **success**；`Build Android APK` (`#49719213776`) **success**。
+- **未验证边界**：物理真机（YukiPhone）仍需用户通过 Sideloadly 安装 `build 8` IPA 后用 Pinky 复测 Keychain/回退存储、菜单/抽屉/表单防裁切、键盘安全区、弹簧动效与语音模式。
+
 ## 2026-12-16（S5 · SolaShortcuts App Intents / URL Scheme / Documents 快照桥，build 6）
 
 - `ios/ChatDemo/SolaShortcuts.swift`：新增符合 iOS 16+ 签名规范的 `AskSolaIntent`（打开 Sola 并带入提问）、`StartVoiceSolaIntent`（直接进入语音对话）与 `SolaShortcuts: AppShortcutsProvider`；通过主线程 `@MainActor func consumePendingLaunchAction()` 与 `SolaLaunchInbox` 缓冲冷启动期间触发的动作。

@@ -2,6 +2,31 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（build 8 · 真机体验对齐、弹簧动效重做、密钥可靠持久化与全站浮层边界修复）
+
+- **真机反馈与主动审计修复**：
+  - **抽屉与添加/编辑 API 弹窗左侧裁切与横向滚动条**：修复 `SessionItem.module.css`（移除负外边距 `margin: 0 -8px` 与 `calc(100% + 16px)`）、`Sider.module.css`、`Modal.module.css`、`Settings.module.css` 与 `MobileSettingsSheet.module.css`，移动端抽屉列表与表单内边距对齐且 `overflow-x: hidden`；
+  - **键盘弹起安全区留白与 WKWebView 表单工具条（`^ v ✓`）**：`viewport.ts` + `global.css` 在软键盘打开时设 `data-keyboard-open="true"` 将 `--safe-bottom` 归零；`ios/ChatDemo/WebView.swift` 新增 `disableWKWebViewInputAccessoryBar` 隐藏原生多余表单工具条；
+  - **侧载包无法保存 API Key 与每次冷启动弹出配置**：`ios/ChatDemo/WebView.swift` 的 `SecureKeychain.set` 检查 `SecItemAdd` 返回码，在重签名无 Keychain entitlement（如 `-34018`）时自动降级到应用私有保护文件 `Library/Application Support/sola-secure-keys.plist`（`.completeFileProtectionUntilFirstUserAuthentication` + `isExcludedFromBackup = true`）并返回 `"ok"`/`"err"`；`src/services/settings.ts` 新增 `writeSecureApiKey` 回读校验，仅在原生安全存储确认落盘成功时脱敏 `localStorage`，失败则自动保留在 `localStorage` 中避免密钥静默丢失；移除 `App.tsx` 启动自动 `ensureApiKey()` 与 `ApiSettings.tsx` 自动打开空 Key 编辑器的行为（改为发送/语音/传文件时按需提示），切换本地 key-less OpenAI 服务（Ollama/LM Studio）不再强弹编辑窗；
+  - **系统性浮层/菜单裁切修复**：重构 `src/components/base/anchored.ts`（`maxHeight` 分支改用统一 `alignLeft` 并对 `align: 'end'` 左右双侧 `clampLeft`，改用未缩放 `offsetWidth`/`offsetHeight` 测量并暴露 `resolvedSide`），彻底解决对话助手 `...` 菜单向左裁切、侧栏会话 `...` 菜单及 `<Select>` 溢出视口边缘问题；同步加固 `Menu`、`Select`、`HoverCard`、`SelectionToolbar` 边界约束；
+  - **全站主动审查修复**：修复 `AttachmentSheet.tsx` 未选中能力行仍显示勾选 `✓` 的状态错误并补齐 `aria-pressed`；修复 `Button.module.css` + `PersonalSettings.module.css` 在长描述下挤压「新建提示词」按钮问题；修复 `ArenaCompare.module.css` `.mobileTabs` 右侧 8px 溢出；`SearchPanel.module.css` + `nativeBridge.ts` 补齐移动端安全区并在结果面板展开时隐藏原生顶栏；`ChatInput.module.css` 收紧 375px 窄屏 `.functionRow` 间距、`.mobileModelPill` 兼顾完整显示 `deepseek-flash` 与窄屏弹性收缩；`MobileHeader.tsx` 对齐 `App.swift` 会话顶栏图标顺序 `[ 自动朗读 | 新对话 ]`；`App.tsx` 为后台内容区增加 `aria-hidden` 隔离 VoiceOver；移除 `.voiceMicCircle` 上的 `aria-pressed` 改为 `data-recording`，确保 iOS WebKit 将「按住说话」暴露为标准按钮。
+- **ChatGPT iOS 风格与弹簧物理动效升级**：
+  - `src/app/theme.css` 定义 `--ui-spring` / `--ui-spring-bouncy` / `--ui-spring-sheet` 统一物理曲线，重构抽屉推入与左滑关闭、设置 Push/Pop（`26%`/`-18%`）、悬浮面板、气泡、折叠思考区及按键缩放回弹；`VoiceOrb.tsx` 改用 `energyRef` 平滑插值避免音量帧重建动画；
+  - 新增 `ModelEffortSheet.tsx`（4 档思考强度滑动选择器 `关闭/低/中/高` + 悬浮玻璃模型菜单，真实映射到 OpenAI `reasoning_effort`、Anthropic `budget_tokens`、Gemini `thinkingBudget`，DeepSeek 原生剥离）；
+  - 欢迎态与沉浸语音对齐极简视觉：`Welcome.tsx`（168px 云球）、`ChatInput.tsx`（单行语音 Dock `[ + | 有问题，随便问 ]` + 麦克风圆钮 + `X`）、`ios/ChatDemo/App.swift` & `WebView.swift`（新增冷启动 `pendingCalls` 桥接队列 `flushPendingCalls()`、无痕模式活跃圆底反馈，移除旧分页与冗余 CTA）。
+- **实际验证（2026-12-16）**：
+  - `pnpm type`：0 errors；`pnpm lint`：0 warnings / 0 errors（173 files）；`pnpm build`：通过并同步 iOS/Android `www`。
+  - `pnpm test`：**31/31 通过**（含 `s5Features.test.ts` Keychain 成功脱敏 & 失败回退 `localStorage` 单测）。
+  - Edge Chromium 回归 E2E（`$env:PW_CHANNEL='msedge'`）：完整 5 套件 **74/74 通过** + UI 审计 **10/10 通过**（已目视核对 `mobile-light-attachments.png` / `mobile-dark-attachments.png` / `mobile-light-session-menu.png` / `mobile-light-settings-personalization.png` / `mobile-light-rich-chat-bottom.png`）。
+  - WebKit E2E（`pnpm test:e2e:webkit`）：全套 **52/52 通过**，终版微调后 `interaction-regression` **20/20 通过**。
+  - **build 8 CI 验证（`Chruix/chat-demo-ios` commit `aa5423daa288fe6ce8135d1fdde08ca5dcfe022e`，本地 `f03f964`）**：**5/5 核心工作流全绿**：
+    - `Build iOS IPA` (`#49719213642`) **success**（`macos-26` / Xcode 26.6，Sola `0.1.5 build 8`，已下载至 `build/ios-build8-ipa/ChatDemo.ipa`，`4,854,762` 字节，SHA256 `D8565643AC61727692A8FF557EC653ACA376E0425F9FC684DE68B987927E47DE`）；
+    - `Build Android APK` (`#49719213776`) **success**；
+    - `iOS Native UI Tests` (`#49719213633`) **success**；
+    - `iOS Simulator Matrix` (`#49719213586`) **success**（已下载并目视核对 `build/build8-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
+    - `Web E2E Tests` (`#49719213671`) **success**。
+  - **未验证/待真机确认**：本机 Sideloadly 需要交互式 Apple ID 签名，无法无人值守安装，物理 iPhone（YukiPhone）实机表现**待通过 Sideloadly 安装 `build 8` IPA 后再用 Pinky 真机复测**；`Android Emulator Test` 仍在 CI 运行中/未纳入本次 iOS 阻塞项。
+
 ## 2026-12-16（S5 · 沉浸连续语音、AES-GCM 加密同步、本机模型探测、可选 MCP 与 iOS 捷径）
 
 - **S5.1 免提连续语音**：新增 `src/services/voice/vadVoice.ts`（`computeRmsEnergy` + `VadTracker` 状态机），`ChatInput.tsx` 语音模式新增可选「免提连续对话」开关，实时采样 `AnalyserNode` 驱动 `Welcome.tsx` `VoiceOrb` 音量响应（`energy`），支持静音自动断句发送与 AI 朗读期开口打断（Barge-in）；`readAloud.ts` 新增 `splitTtsSentences()` 实现系统 TTS 按句排队首句即播。

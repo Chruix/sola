@@ -10,6 +10,9 @@ declare const styles: {
   readonly "spin": string;
   readonly "failed": string;
   readonly "textareaWrapper": string;
+  readonly "mobileBody": string;
+  readonly "mobileSingleRow": string;
+  readonly "mobileExpanded": string;
   readonly "textarea": string;
   readonly "mirror": string;
   readonly "functionRow": string;
@@ -32,6 +35,7 @@ declare const styles: {
   readonly "holdToTalkActive": string;
   readonly "textareaHidden": string;
   readonly "nativeIconButton": string;
+  readonly "micRecording": string;
   readonly "failedStatic": string;
   readonly "failedReason": string;
   readonly "attachmentFailed": string;
@@ -51,9 +55,6 @@ declare const styles: {
   readonly "compareModalList": string;
   readonly "compareModalOption": string;
   readonly "compareModalSub": string;
-  readonly "mobileModelPill": string;
-  readonly "mobileModelName": string;
-  readonly "mobileModelEffort": string;
   readonly "voiceDockWrap": string;
   readonly "voiceMetaRow": string;
   readonly "voiceStatus": string;
