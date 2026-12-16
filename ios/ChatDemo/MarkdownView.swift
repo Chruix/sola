@@ -322,13 +322,13 @@ struct MarkdownView: View {
 
     var body: some View {
         let blocks = MarkdownParser.parse(content)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach(blocks) { block in
                 switch block {
                 case .text(_, let raw):
                     inlineMarkdownText(raw)
-                        .font(.system(size: 16 * fontScale))
-                        .lineSpacing(4)
+                        .font(.system(size: 17 * fontScale))
+                        .lineSpacing(5)
                         .foregroundStyle(.primary)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -344,11 +344,11 @@ struct MarkdownView: View {
                 case .bulletItem(_, let raw):
                     HStack(alignment: .top, spacing: 8) {
                         Text("•")
-                            .font(.system(size: 16 * fontScale, weight: .bold))
+                            .font(.system(size: 17 * fontScale, weight: .bold))
                             .foregroundStyle(.secondary)
                         inlineMarkdownText(raw)
-                            .font(.system(size: 16 * fontScale))
-                            .lineSpacing(4)
+                            .font(.system(size: 17 * fontScale))
+                            .lineSpacing(5)
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                     }
@@ -357,11 +357,11 @@ struct MarkdownView: View {
                 case .orderedItem(_, let num, let raw):
                     HStack(alignment: .top, spacing: 6) {
                         Text("\(num).")
-                            .font(.system(size: 15 * fontScale, weight: .medium))
+                            .font(.system(size: 16 * fontScale, weight: .medium))
                             .foregroundStyle(.secondary)
                         inlineMarkdownText(raw)
-                            .font(.system(size: 16 * fontScale))
-                            .lineSpacing(4)
+                            .font(.system(size: 17 * fontScale))
+                            .lineSpacing(5)
                             .foregroundStyle(.primary)
                             .textSelection(.enabled)
                     }
@@ -370,25 +370,25 @@ struct MarkdownView: View {
                 case .taskItem(_, let checked, let raw):
                     HStack(alignment: .top, spacing: 8) {
                         Image(systemName: checked ? "checkmark.square.fill" : "square")
-                            .font(.system(size: 15 * fontScale))
+                            .font(.system(size: 16 * fontScale))
                             .foregroundStyle(checked ? Color.accentColor : Color.secondary)
                             .padding(.top, 2)
                         inlineMarkdownText(raw)
-                            .font(.system(size: 16 * fontScale))
-                            .lineSpacing(4)
+                            .font(.system(size: 17 * fontScale))
+                            .lineSpacing(5)
                             .foregroundStyle(checked ? .secondary : .primary)
                             .textSelection(.enabled)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 case .quote(_, let raw):
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
                         Capsule()
-                            .fill(Color.secondary.opacity(0.38))
-                            .frame(width: 3)
+                            .fill(Color.secondary.opacity(0.32))
+                            .frame(width: 3.5)
                         inlineMarkdownText(raw)
-                            .font(.system(size: 15 * fontScale))
-                            .lineSpacing(3)
+                            .font(.system(size: 16 * fontScale))
+                            .lineSpacing(4)
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
@@ -488,20 +488,36 @@ private struct CodeBlockCard: View {
                         copied = false
                     }
                 } label: {
-                    Label(copied ? "已复制" : "复制", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Group {
+                            if copied {
+                                Image(systemName: "checkmark")
+                            } else {
+                                ChatCopySymbol.image
+                            }
+                        }
+                        Text(copied ? "已复制" : "复制")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(SolaTheme.hairlineSeparator(for: colorScheme).opacity(0.5))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(SolaTheme.hairlineSeparator(for: colorScheme).opacity(0.45))
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(CodeSyntaxHighlighter.highlight(visibleCode, colorScheme: colorScheme))
-                    .textSelection(.enabled)
-                    .padding(12)
+                if isStreaming {
+                    Text(visibleCode)
+                        .font(.system(size: 13, design: .monospaced))
+                        .foregroundStyle(colorScheme == .dark ? Color(white: 0.92) : Color(white: 0.14))
+                        .padding(14)
+                } else {
+                    Text(CodeSyntaxHighlighter.highlight(visibleCode, colorScheme: colorScheme))
+                        .textSelection(.enabled)
+                        .padding(14)
+                }
             }
 
             if !isStreaming && lines.count > 24 {
@@ -518,16 +534,16 @@ private struct CodeBlockCard: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 9)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .background(SolaTheme.cardSurface(for: colorScheme))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.6)
         )
     }
 }
@@ -597,7 +613,8 @@ struct MessageRowView: View {
     let onToggleBookmark: () -> Void
     let onShareCard: () -> Void
     let onQuickFollowUp: (String) -> Void
-    let onEditUserMessage: (String) -> Void
+    let onBeginEditMessage: (ChatMessage) -> Void
+    let onSelectText: (String) -> Void
     let onOpenImage: (UIImage, String) -> Void
     let onPreviewCode: (String, Bool) -> Void
 
@@ -605,8 +622,6 @@ struct MessageRowView: View {
     @State private var thinkingExpanded = false
     @State private var copied = false
     @State private var compareTab = 0
-    @State private var editingPrompt = false
-    @State private var editedPromptText = ""
 
     var body: some View {
         if message.role == .user {
@@ -652,36 +667,34 @@ struct MessageRowView: View {
 
             if !message.content.isEmpty {
                 HStack {
-                    Spacer(minLength: 48)
+                    Spacer(minLength: 44)
                     Text(message.content)
-                        .font(.system(size: 16 * fontScale))
+                        .font(.system(size: 17 * fontScale))
                         .foregroundStyle(.primary)
                         .textSelection(.enabled)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
                         .background(SolaTheme.userBubbleSurface(for: colorScheme))
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .contextMenu {
                             Button { onCopy() } label: {
-                                Label("复制", systemImage: "doc.on.doc")
+                                Label {
+                                    Text("复制")
+                                } icon: {
+                                    ChatCopySymbol.image
+                                }
                             }
                             Button {
-                                editedPromptText = message.content
-                                editingPrompt = true
+                                onBeginEditMessage(message)
                             } label: {
                                 Label("编辑并重发", systemImage: "pencil")
                             }
+                            Button {
+                                onSelectText(message.content)
+                            } label: {
+                                Label("自由选字", systemImage: "text.cursor")
+                            }
                         }
-                }
-            }
-        }
-        .alert("编辑消息并重新提问", isPresented: $editingPrompt) {
-            TextField("输入新问题", text: $editedPromptText)
-            Button("取消", role: .cancel) {}
-            Button("发送") {
-                let clean = editedPromptText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !clean.isEmpty {
-                    onEditUserMessage(clean)
                 }
             }
         }
@@ -706,19 +719,33 @@ struct MessageRowView: View {
             let displayStreaming = showingPeer ? message.comparePeerStreaming : message.isStreaming
             let displayModel = showingPeer ? message.comparePeer?.model : message.model
             let displayUsage = showingPeer ? message.comparePeer?.usage : message.usage
+            let displaySources = showingPeer ? (message.comparePeer?.searchSources ?? []) : message.searchSources
+
+            if let searchStatus = message.searchStatus, !searchStatus.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: "globe")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text(searchStatus)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    StreamingPulseDot()
+                        .scaleEffect(0.75)
+                }
+                .padding(.vertical, 2)
+            }
 
             if !displayThinking.isEmpty {
                 thinkingCard(text: displayThinking, durationSec: displayThinkingSec, streaming: displayStreaming, hasContent: !displayContent.isEmpty)
             }
 
             if displayContent.isEmpty && displayStreaming && displayError == nil {
-                HStack(spacing: 8) {
-                    ProgressView().scaleEffect(0.85)
-                    Text(displayThinking.isEmpty ? "正在生成..." : "思考中...")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                if displayThinking.isEmpty && (message.searchStatus ?? "").isEmpty {
+                    StreamingPulseDot()
+                        .padding(.top, 8)
+                        .padding(.bottom, 4)
                 }
-                .padding(.vertical, 4)
             } else if !displayContent.isEmpty {
                 MarkdownView(
                     content: displayContent,
@@ -726,6 +753,10 @@ struct MessageRowView: View {
                     isStreaming: displayStreaming,
                     onPreviewCode: onPreviewCode
                 )
+            }
+
+            if !displaySources.isEmpty && !displayStreaming {
+                searchSourcesStrip(sources: displaySources)
             }
 
             if let error = displayError, !error.isEmpty {
@@ -763,7 +794,7 @@ struct MessageRowView: View {
             }
 
             if !message.isStreaming {
-                assistantFooter(model: displayModel, usage: displayUsage)
+                assistantFooter(model: displayModel, usage: displayUsage, contentForSelection: displayContent)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -778,7 +809,8 @@ struct MessageRowView: View {
             } label: {
                 HStack(spacing: 6) {
                     if streaming && !hasContent {
-                        ProgressView().scaleEffect(0.7)
+                        StreamingPulseDot()
+                            .scaleEffect(0.72)
                     } else {
                         Image(systemName: "atom")
                             .font(.footnote.weight(.medium))
@@ -819,8 +851,49 @@ struct MessageRowView: View {
         return "已深度思考"
     }
 
-    private func assistantFooter(model: String?, usage: TokenUsage?) -> some View {
-        HStack(spacing: 12) {
+    private func searchSourcesStrip(sources: [WebSearchResult]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(sources.enumerated()), id: \.element.id) { idx, src in
+                    if let url = URL(string: src.url) {
+                        Link(destination: url) {
+                            HStack(spacing: 5) {
+                                Text("\(idx + 1)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(Color.primary.opacity(0.08), in: Capsule())
+                                Text(url.host ?? src.title)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(SolaTheme.cardSurface(for: colorScheme), in: Capsule())
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func metadataSummaryLine(model: String?, usage: TokenUsage?) -> String? {
+        var parts: [String] = []
+        if let model, !model.isEmpty { parts.append(model) }
+        if let usage {
+            parts.append("↑\(usage.inputTokens) ↓\(usage.outputTokens)")
+            if let model, let cost = PricingEstimator.formattedCost(model: model, usage: usage) {
+                parts.append(cost)
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func assistantFooter(model: String?, usage: TokenUsage?, contentForSelection: String) -> some View {
+        HStack(spacing: 18) {
             if message.versions.count > 1 {
                 HStack(spacing: 4) {
                     Button {
@@ -849,8 +922,15 @@ struct MessageRowView: View {
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
             } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 14, weight: .medium))
+                Group {
+                    if copied {
+                        Image(systemName: "checkmark")
+                    } else {
+                        ChatCopySymbol.image
+                    }
+                }
+                .font(.system(size: 15, weight: .medium))
+                .frame(minWidth: 18, minHeight: 22)
             }
             .accessibilityLabel("复制")
 
@@ -858,7 +938,8 @@ struct MessageRowView: View {
                 onSpeak()
             } label: {
                 Image(systemName: isSpeakingThis ? "stop.circle" : "speaker.wave.2")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(minWidth: 18, minHeight: 22)
             }
             .accessibilityLabel(isSpeakingThis ? "停止朗读" : "朗读")
 
@@ -867,73 +948,78 @@ struct MessageRowView: View {
                     onRegenerate()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(minWidth: 18, minHeight: 22)
                 }
                 .accessibilityLabel("重新生成")
             }
 
             Menu {
-                Menu {
-                    ForEach(Array(allModelOptions.enumerated()), id: \.offset) { _, opt in
-                        Button("\(opt.model) · \(opt.api.name)") {
-                            onRetryWithModel(opt.api.id, opt.model)
-                        }
+                if let summary = metadataSummaryLine(model: model, usage: usage) {
+                    Section(summary) {
+                        menuActionsSection(contentForSelection: contentForSelection)
                     }
-                } label: {
-                    Label("换模型重答", systemImage: "cpu")
-                }
-
-                Menu {
-                    Button("深入追问") { onQuickFollowUp("请针对以上内容进一步深入展开，给出更多细节或示例。") }
-                    Button("简明解释") { onQuickFollowUp("请用通俗易懂的三两句话简要概括上面的内容。") }
-                    Button("中英互译") { onQuickFollowUp("请把以上内容翻译为英文（若是英文则翻译为中文）。") }
-                } label: {
-                    Label("快捷追问", systemImage: "text.bubble")
-                }
-
-                Button {
-                    onBranchNewSession()
-                } label: {
-                    Label("从此分支新建", systemImage: "arrow.triangle.branch")
-                }
-
-                Button {
-                    onToggleBookmark()
-                } label: {
-                    Label(message.bookmarked ? "取消收藏" : "收藏回复", systemImage: message.bookmarked ? "star.fill" : "star")
-                }
-
-                Button {
-                    onShareCard()
-                } label: {
-                    Label("生成分享图", systemImage: "photo")
+                } else {
+                    menuActionsSection(contentForSelection: contentForSelection)
                 }
             } label: {
                 Image(systemName: message.bookmarked ? "star.fill" : "ellipsis")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(message.bookmarked ? Color.orange : Color.secondary)
+                    .frame(minWidth: 20, minHeight: 22)
             }
+            .menuOrder(.fixed)
             .accessibilityLabel("更多")
 
-            Spacer(minLength: 6)
-
-            if let model, !model.isEmpty {
-                HStack(spacing: 4) {
-                    Text(model)
-                    if let usage {
-                        Text("↑\(usage.inputTokens) ↓\(usage.outputTokens)")
-                    }
-                    if let cost = PricingEstimator.formattedCost(model: model, usage: usage) {
-                        Text(cost)
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-            }
+            Spacer(minLength: 0)
         }
         .foregroundStyle(.secondary)
         .buttonStyle(.plain)
-        .padding(.top, 2)
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private func menuActionsSection(contentForSelection: String) -> some View {
+        Button {
+            onSelectText(contentForSelection)
+        } label: {
+            Label("自由选字", systemImage: "text.cursor")
+        }
+
+        Menu {
+            ForEach(Array(allModelOptions.enumerated()), id: \.offset) { _, opt in
+                Button("\(opt.model) · \(opt.api.name)") {
+                    onRetryWithModel(opt.api.id, opt.model)
+                }
+            }
+        } label: {
+            Label("换模型重答", systemImage: "cpu")
+        }
+
+        Menu {
+            Button("深入追问") { onQuickFollowUp("请针对以上内容进一步深入展开，给出更多细节或示例。") }
+            Button("简明解释") { onQuickFollowUp("请用通俗易懂的三两句话简要概括上面的内容。") }
+            Button("中英互译") { onQuickFollowUp("请把以上内容翻译为英文（若是英文则翻译为中文）。") }
+        } label: {
+            Label("快捷追问", systemImage: "text.bubble")
+        }
+
+        Button {
+            onBranchNewSession()
+        } label: {
+            Label("从此分支新建", systemImage: "arrow.triangle.branch")
+        }
+
+        Button {
+            onToggleBookmark()
+        } label: {
+            Label(message.bookmarked ? "取消收藏" : "收藏回复", systemImage: message.bookmarked ? "star.fill" : "star")
+        }
+
+        Button {
+            onShareCard()
+        } label: {
+            Label("生成分享图", systemImage: "photo")
+        }
     }
 }

@@ -9,6 +9,8 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     @Published var voiceEnergy: CGFloat = 0
     @Published var waveformLevels: [CGFloat] = Array(repeating: 0.04, count: 40)
     @Published var isSpeaking = false
+    @Published var isPaused = false
+    @Published var playbackRate: Float = 1.0
     @Published var speakingMessageId: UUID?
     @Published var errorMessage: String?
 
@@ -158,7 +160,10 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
                     self.configurePlaybackSession(duplexVoiceChat: useDuplex)
                     let player = try AVAudioPlayer(data: data)
                     player.delegate = self
+                    player.enableRate = true
+                    player.rate = self.playbackRate
                     self.audioPlayer = player
+                    self.isPaused = false
                     player.play()
                 } catch {
                     guard self.speakingMessageId == messageId else { return }
@@ -175,19 +180,66 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         configurePlaybackSession(duplexVoiceChat: duplexVoiceChat)
         let utterance = AVSpeechUtterance(string: cleaned)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.rate = mappedSpeechRate()
         speakingMessageId = messageId
+        isPaused = false
         isSpeaking = true
         synthesizer.speak(utterance)
     }
 
+    func togglePauseSpeaking() {
+        guard isSpeaking else { return }
+        if let player = audioPlayer {
+            if player.isPlaying {
+                player.pause()
+                isPaused = true
+            } else {
+                player.play()
+                isPaused = false
+            }
+            return
+        }
+        if synthesizer.isPaused {
+            synthesizer.continueSpeaking()
+            isPaused = false
+        } else if synthesizer.isSpeaking {
+            synthesizer.pauseSpeaking(at: .immediate)
+            isPaused = true
+        }
+    }
+
+    func cyclePlaybackRate() {
+        if playbackRate < 1.25 {
+            playbackRate = 1.5
+        } else if playbackRate < 1.75 {
+            playbackRate = 2.0
+        } else {
+            playbackRate = 1.0
+        }
+        if let player = audioPlayer {
+            player.enableRate = true
+            player.rate = playbackRate
+        }
+    }
+
+    private func mappedSpeechRate() -> Float {
+        let base = AVSpeechUtteranceDefaultSpeechRate
+        if playbackRate >= 1.9 {
+            return min(AVSpeechUtteranceMaximumSpeechRate, base * 1.38)
+        } else if playbackRate >= 1.4 {
+            return min(AVSpeechUtteranceMaximumSpeechRate, base * 1.20)
+        }
+        return base
+    }
+
     func stopSpeaking() {
         onSpeechFinishedHandler = nil
-        if synthesizer.isSpeaking {
+        if synthesizer.isSpeaking || synthesizer.isPaused {
             synthesizer.stopSpeaking(at: .immediate)
         }
         audioPlayer?.stop()
         audioPlayer = nil
+        isPaused = false
         isSpeaking = false
         speakingMessageId = nil
     }

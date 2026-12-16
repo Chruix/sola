@@ -21,11 +21,20 @@ struct RootView: View {
     @State private var previewCodeItem: PreviewCodeItem?
     @State private var lightboxItem: LightboxImageItem?
     @State private var shareCardItem: ShareCardItem?
+    @State private var selectTextItem: SelectTextItem?
+    @State private var expandedComposer = false
+    @State private var isNearBottom = true
+    @State private var lastAutoScrollAt = Date.distantPast
 
     private struct PreviewCodeItem: Identifiable {
         let id = UUID()
         let code: String
         let isSvg: Bool
+    }
+
+    private struct SelectTextItem: Identifiable {
+        let id = UUID()
+        let text: String
     }
 
     var body: some View {
@@ -71,9 +80,14 @@ struct RootView: View {
                         .accessibilityLabel("关闭边栏")
                     }
 
-                    VStack {
+                    VStack(spacing: 8) {
                         topBarView
                             .padding(.top, 4)
+                        if store.speech.isSpeaking && !store.voiceMode {
+                            readAloudMiniBar(accent: accent)
+                                .padding(.horizontal, 12)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
                         Spacer(minLength: 0)
                     }
                     .opacity(store.sidebarOpen ? 0 : max(0, 1 - Double(progress) * 2.8))
@@ -156,6 +170,22 @@ struct RootView: View {
         .sheet(item: $shareCardItem) { item in
             ShareCardSheet(item: item)
         }
+        .sheet(item: $selectTextItem) { item in
+            SelectTextSheet(text: item.text)
+                .tint(.primary)
+        }
+        .fullScreenCover(isPresented: $expandedComposer) {
+            ExpandedComposerSheet(
+                draftText: $store.draftText,
+                accentColor: accent,
+                onAccentColor: store.onAccentColor(for: colorScheme),
+                isEditing: store.editingMessageId != nil,
+                onSend: {
+                    expandedComposer = false
+                    store.sendCurrentDraft()
+                }
+            )
+        }
         .fileImporter(
             isPresented: $showFileImporter,
             allowedContentTypes: [.item],
@@ -215,6 +245,7 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composerInsetBar(accent: accent)
         }
+        .overlay(alignment: .top) { EmptyView() }
         .overlay(alignment: .bottomLeading) {
             if store.showPlusSheet {
                 ZStack(alignment: .bottomLeading) {
@@ -406,8 +437,14 @@ struct RootView: View {
                             onQuickFollowUp: { followUp in
                                 store.sendQuickFollowUp(followUp)
                             },
-                            onEditUserMessage: { newText in
-                                store.editUserMessage(id: message.id, newText: newText)
+                            onBeginEditMessage: { msg in
+                                store.beginEditingMessage(msg)
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                    composerFocused = true
+                                }
+                            },
+                            onSelectText: { text in
+                                selectTextItem = SelectTextItem(text: text)
                             },
                             onOpenImage: { uiImg, title in
                                 lightboxItem = LightboxImageItem(image: uiImg, title: title)
@@ -420,21 +457,106 @@ struct RootView: View {
                     }
 
                     Color.clear
-                        .frame(height: 10)
+                        .frame(height: 12)
                         .id("bottom-anchor")
+                        .onAppear { isNearBottom = true }
+                        .onDisappear { isNearBottom = false }
                 }
                 .padding(.horizontal, 16)
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: store.currentMessages.count) { _ in
-                withAnimation(.easeOut(duration: 0.25)) {
+                isNearBottom = true
+                withAnimation(.easeOut(duration: 0.22)) {
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                 }
             }
             .onChange(of: store.currentMessages.last?.content) { _ in
-                proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                guard isNearBottom else { return }
+                let now = Date()
+                if now.timeIntervalSince(lastAutoScrollAt) >= 0.14 {
+                    lastAutoScrollAt = now
+                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                }
+            }
+            .onChange(of: store.currentMessages.last?.thinking) { _ in
+                guard isNearBottom else { return }
+                let now = Date()
+                if now.timeIntervalSince(lastAutoScrollAt) >= 0.18 {
+                    lastAutoScrollAt = now
+                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if !isNearBottom && !store.currentMessages.isEmpty {
+                    Button {
+                        Haptics.light()
+                        isNearBottom = true
+                        withAnimation(.easeOut(duration: 0.25)) {
+                            proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .solaGlassCircle(interactive: true)
+                    .padding(.bottom, 10)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .accessibilityLabel("回到底部")
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func readAloudMiniBar(accent: Color) -> some View {
+        HStack(spacing: 16) {
+            Button {
+                Haptics.light()
+                store.speech.togglePauseSpeaking()
+            } label: {
+                Image(systemName: store.speech.isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 28, height: 28)
+            }
+            .accessibilityLabel(store.speech.isPaused ? "继续朗读" : "暂停朗读")
+
+            Text(store.speech.isPaused ? "朗读已暂停" : "正在朗读回复")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 0)
+
+            Button {
+                Haptics.selection()
+                store.speech.cyclePlaybackRate()
+            } label: {
+                Text(String(format: "%.1fx", store.speech.playbackRate).replacingOccurrences(of: ".0x", with: "x"))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(accent)
+            }
+            .accessibilityLabel("调整朗读倍速")
+
+            Button {
+                Haptics.light()
+                store.speech.stopSpeaking()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 28, height: 28)
+            }
+            .accessibilityLabel("停止朗读")
+        }
+        .foregroundStyle(.primary)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .solaGlassCapsule(interactive: true)
     }
 
     // MARK: - Top Glass Bar
@@ -442,22 +564,48 @@ struct RootView: View {
     private var topBarView: some View {
         SolaGlassContainer(spacing: 10) {
             HStack(spacing: 10) {
-                Button {
-                    Haptics.light()
-                    composerFocused = false
-                    store.dismissKeyboard()
-                    store.sidebarOpen = true
-                } label: {
-                    DrawerGlyphIcon()
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .solaGlassCircle(interactive: true)
-                .accessibilityLabel("打开边栏")
+                if store.editingMessageId != nil {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        store.cancelEditingMessage()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .solaGlassCircle(interactive: true)
+                    .accessibilityLabel("取消编辑")
 
-                Spacer(minLength: 0)
+                    Spacer(minLength: 0)
+
+                    Text("编辑消息")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+
+                    Spacer(minLength: 0)
+
+                    Color.clear.frame(width: 44, height: 44)
+                } else {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        store.dismissKeyboard()
+                        store.sidebarOpen = true
+                    } label: {
+                        DrawerGlyphIcon()
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .solaGlassCircle(interactive: true)
+                    .accessibilityLabel("打开边栏")
+
+                    Spacer(minLength: 0)
 
                 if store.voiceMode {
                     Button {
@@ -529,6 +677,7 @@ struct RootView: View {
                     .padding(.horizontal, 6)
                     .solaGlassCapsule(interactive: true)
                 }
+                }
             }
             .padding(.horizontal, 16)
         }
@@ -555,14 +704,36 @@ struct RootView: View {
                             draftAttachmentChip(att)
                         }
                         if let preset = store.activePreset {
-                            HStack(spacing: 5) {
-                                Image(systemName: "sparkles").font(.caption2)
-                                Text(preset.name).font(.caption)
+                            HStack(spacing: 4) {
+                                Menu {
+                                    Button("默认助手（无预设）") { store.setPreset(nil) }
+                                    ForEach(store.settings.promptPresets) { item in
+                                        Button {
+                                            store.setPreset(item.id)
+                                        } label: {
+                                            HStack {
+                                                Text(item.name)
+                                                if item.id == preset.id {
+                                                    Image(systemName: "checkmark")
+                                                }
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "sparkles").font(.caption2)
+                                        Text(preset.name).font(.caption.weight(.medium))
+                                    }
+                                    .foregroundStyle(.primary)
+                                }
                                 Button {
                                     store.setPreset(nil)
                                 } label: {
-                                    Image(systemName: "xmark.circle.fill").font(.caption)
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
+                                .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -608,17 +779,36 @@ struct RootView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("更多选项")
 
-                        TextField(store.ephemeralMode ? "发起无痕对话" : "发消息或按住说话", text: $store.draftText, axis: .vertical)
-                            .font(.body)
-                            .lineLimit(1...5)
-                            .focused($composerFocused)
-                            .submitLabel(.send)
-                            .onSubmit {
-                                if hasText && !store.isStreaming {
-                                    store.sendCurrentDraft()
-                                }
+                        TextField(
+                            store.editingMessageId != nil ? "修改问题内容…" : (store.ephemeralMode ? "发起无痕对话" : "发消息或按住说话"),
+                            text: $store.draftText,
+                            axis: .vertical
+                        )
+                        .font(.body)
+                        .lineLimit(1...5)
+                        .focused($composerFocused)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            if hasText && !store.isStreaming {
+                                store.sendCurrentDraft()
                             }
-                            .padding(.vertical, 7)
+                        }
+                        .padding(.vertical, 7)
+
+                        if store.draftText.count > 100 || store.draftText.contains("\n") {
+                            Button {
+                                Haptics.light()
+                                composerFocused = false
+                                expandedComposer = true
+                            } label: {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 28, height: 36)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("全屏编辑")
+                        }
 
                         Button {
                             Haptics.light()
@@ -682,8 +872,7 @@ struct RootView: View {
                                     store.voiceMode = true
                                 }
                             } label: {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 15, weight: .bold))
+                                VoiceBarsIcon()
                                     .foregroundStyle(onAccent)
                                     .frame(width: 34, height: 34)
                                     .background(accent, in: Circle())

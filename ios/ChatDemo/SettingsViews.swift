@@ -12,134 +12,136 @@ struct SettingsRootSheet: View {
     }
 
     var body: some View {
+        let accent = store.accentColor(for: colorScheme)
+        let onAccent = store.onAccentColor(for: colorScheme)
+
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 14) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 26) {
+                    VStack(spacing: 9) {
                         ZStack {
                             Circle()
-                                .fill(store.accentColor(for: colorScheme))
-                                .frame(width: 52, height: 52)
+                                .fill(accent)
+                                .frame(width: 72, height: 72)
                             Text("S")
-                                .font(.system(size: 24, weight: .bold))
-                                .foregroundStyle(store.onAccentColor(for: colorScheme))
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundStyle(onAccent)
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Sola 素语")
-                                .font(.headline)
-                            Text("本地优先 · 纯原生多模型客户端")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Text("Sola 素语")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Text("本地优先 · 纯原生多模型客户端")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+
+                    settingsSectionHeader("模型与接口")
+                    SolaGroupCard {
+                        NavigationLink {
+                            CurrentModelView(store: store)
+                        } label: {
+                            SolaSettingsRow(title: "当前模型", icon: "atom", detail: store.activeConfig.model)
                         }
-                    }
-                    .padding(.vertical, 4)
-                }
-
-                Section("模型与接口") {
-                    NavigationLink {
-                        CurrentModelView(store: store)
-                    } label: {
-                        LabeledContent("当前模型") {
-                            Text(store.activeConfig.model)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        SolaRowDivider()
+                        NavigationLink {
+                            ApiSettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(title: "模型与 API", icon: "cpu", detail: store.activeConfig.name)
                         }
-                    }
-
-                    NavigationLink {
-                        ApiSettingsView(store: store)
-                    } label: {
-                        LabeledContent("模型与 API") {
-                            Text(store.activeConfig.name)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                        SolaRowDivider()
+                        NavigationLink {
+                            ModelParamsView(store: store)
+                        } label: {
+                            SolaSettingsRow(title: "基础模型参数", icon: "slider.horizontal.3")
                         }
-                    }
-
-                    NavigationLink {
-                        ModelParamsView(store: store)
-                    } label: {
-                        Text("基础模型参数")
-                    }
-
-                    NavigationLink {
-                        SearchServiceSettingsView(store: store)
-                    } label: {
-                        LabeledContent("联网搜索服务") {
-                            Text(store.settings.searchService.provider.label)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                Section("体验与个性化") {
-                    NavigationLink {
-                        AppearanceSettingsView(store: store)
-                    } label: {
-                        LabeledContent("外观与字体") {
-                            Text("\(store.settings.themePreference.label) · \(store.settings.fontSize.label)")
-                                .foregroundStyle(.secondary)
+                        SolaRowDivider()
+                        NavigationLink {
+                            SearchServiceSettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(title: "联网搜索服务", icon: "globe", detail: store.settings.searchService.provider.label)
                         }
                     }
 
-                    NavigationLink {
-                        PersonalizationView(store: store)
-                    } label: {
-                        LabeledContent("个性化与提示词库") {
-                            Text("\(store.settings.promptPresets.count) 条预设")
-                                .foregroundStyle(.secondary)
+                    settingsSectionHeader("体验与个性化")
+                    SolaGroupCard {
+                        NavigationLink {
+                            AppearanceSettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "外观与字体",
+                                icon: "paintpalette",
+                                detail: "\(store.settings.themePreference.label) · \(store.settings.fontSize.label)",
+                                detailDot: accent
+                            )
+                        }
+                        SolaRowDivider()
+                        NavigationLink {
+                            PersonalizationView(store: store)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "个性化与提示词库",
+                                icon: "sparkles",
+                                detail: store.activePreset?.name ?? "\(store.settings.promptPresets.count) 条预设"
+                            )
+                        }
+                        SolaRowDivider()
+                        NavigationLink {
+                            VoiceSettingsView(store: store, speech: speech)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "语音与朗读",
+                                icon: "waveform",
+                                detail: store.settings.autoRead ? "自动朗读开启" : "手动朗读"
+                            )
                         }
                     }
 
-                    NavigationLink {
-                        VoiceSettingsView(store: store, speech: speech)
-                    } label: {
-                        LabeledContent("语音与朗读") {
-                            Text(store.settings.autoRead ? "自动朗读开启" : "手动朗读")
-                                .foregroundStyle(.secondary)
+                    settingsSectionHeader("隐私、同步与数据")
+                    SolaGroupCard {
+                        NavigationLink {
+                            PrivacySettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "面容 ID 锁定",
+                                icon: "faceid",
+                                detail: store.settings.biometricLockEnabled ? "已开启" : "已关闭"
+                            )
                         }
-                    }
-                }
-
-                Section("隐私、同步与数据") {
-                    NavigationLink {
-                        PrivacySettingsView(store: store)
-                    } label: {
-                        LabeledContent("面容 ID 锁定") {
-                            Text(store.settings.biometricLockEnabled ? "已开启" : "已关闭")
-                                .foregroundStyle(.secondary)
+                        SolaRowDivider()
+                        NavigationLink {
+                            SyncSettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "加密云同步 (WebDAV)",
+                                icon: "icloud",
+                                detail: store.settings.syncConfig.enabled ? "已启用" : "未启用"
+                            )
                         }
-                    }
-
-                    NavigationLink {
-                        SyncSettingsView(store: store)
-                    } label: {
-                        LabeledContent("加密云同步 (WebDAV)") {
-                            Text(store.settings.syncConfig.enabled ? "已启用" : "未启用")
-                                .foregroundStyle(.secondary)
+                        SolaRowDivider()
+                        NavigationLink {
+                            DataSettingsView(store: store)
+                        } label: {
+                            SolaSettingsRow(
+                                title: "数据管理",
+                                icon: "externaldrive",
+                                detail: "\(store.sessions.count) 条对话"
+                            )
                         }
-                    }
-
-                    NavigationLink {
-                        DataSettingsView(store: store)
-                    } label: {
-                        LabeledContent("数据管理") {
-                            Text("\(store.sessions.count) 条对话")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    NavigationLink {
-                        AboutSettingsView()
-                    } label: {
-                        LabeledContent("关于 Sola") {
-                            Text("0.2.0 (build 11)")
-                                .foregroundStyle(.secondary)
+                        SolaRowDivider()
+                        NavigationLink {
+                            AboutSettingsView()
+                        } label: {
+                            SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 12)")
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 28)
             }
-            .listStyle(.insetGrouped)
+            .buttonStyle(.plain)
+            .background(SolaTheme.settingsCanvas(for: colorScheme).ignoresSafeArea())
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -148,6 +150,14 @@ struct SettingsRootSheet: View {
                 }
             }
         }
+    }
+
+    private func settingsSectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 16)
+            .padding(.bottom, -18)
     }
 }
 
@@ -586,81 +596,127 @@ struct AppearanceSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Form {
-            Section("主题外观") {
-                Picker("主题模式", selection: Binding(
-                    get: { store.settings.themePreference },
-                    set: {
-                        store.settings.themePreference = $0
-                        store.saveSettings()
-                    }
-                )) {
-                    ForEach(ThemePreference.allCases) { theme in
-                        Text(theme.label).tag(theme)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            Section("字体大小") {
-                Picker("字号", selection: Binding(
-                    get: { store.settings.fontSize },
-                    set: {
-                        store.settings.fontSize = $0
-                        store.saveSettings()
-                    }
-                )) {
-                    ForEach(FontSizePreference.allCases) { size in
-                        Text(size.label).tag(size)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-
-            Section("聊天背景") {
-                Picker("背景风格", selection: Binding(
-                    get: { store.settings.chatBackground },
-                    set: {
-                        store.settings.chatBackground = $0
-                        store.saveSettings()
-                    }
-                )) {
-                    ForEach(ChatBackgroundPreset.allCases) { bg in
-                        Text(bg.label).tag(bg)
-                    }
-                }
-                .tint(.primary)
-            }
-
-            Section("强调色") {
-                ForEach(AccentPalette.allCases) { palette in
-                    let active = store.settings.accentPalette == palette
-                    let paletteColor = palette.accentColor(for: colorScheme)
-                    Button {
-                        Haptics.selection()
-                        store.settings.accentPalette = palette
-                        store.saveSettings()
-                    } label: {
-                        HStack(spacing: 12) {
-                            Circle()
-                                .fill(paletteColor)
-                                .frame(width: 22, height: 22)
-                                .overlay(Circle().strokeBorder(Color.secondary.opacity(0.3), lineWidth: 0.5))
-                            Text(palette.label)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            if active {
-                                Image(systemName: "checkmark")
-                                    .font(.body.weight(.semibold))
-                                    .foregroundStyle(paletteColor)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("主题与字体")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 16)
+                    SolaGroupCard {
+                        Menu {
+                            Picker("主题模式", selection: Binding(
+                                get: { store.settings.themePreference },
+                                set: {
+                                    store.settings.themePreference = $0
+                                    store.saveSettings()
+                                }
+                            )) {
+                                ForEach(ThemePreference.allCases) { theme in
+                                    Text(theme.label).tag(theme)
+                                }
                             }
+                        } label: {
+                            SolaSettingsRow(
+                                title: "主题模式",
+                                icon: colorScheme == .dark ? "moon" : "sun.max",
+                                detail: store.settings.themePreference.label,
+                                chevron: false,
+                                pickerIndicator: true
+                            )
                         }
-                        .contentShape(Rectangle())
+                        SolaRowDivider()
+                        Menu {
+                            Picker("正文字号", selection: Binding(
+                                get: { store.settings.fontSize },
+                                set: {
+                                    store.settings.fontSize = $0
+                                    store.saveSettings()
+                                }
+                            )) {
+                                ForEach(FontSizePreference.allCases) { size in
+                                    Text(size.label).tag(size)
+                                }
+                            }
+                        } label: {
+                            SolaSettingsRow(
+                                title: "正文字号",
+                                icon: "textformat.size",
+                                detail: store.settings.fontSize.label,
+                                chevron: false,
+                                pickerIndicator: true
+                            )
+                        }
+                        SolaRowDivider()
+                        Menu {
+                            Picker("聊天背景", selection: Binding(
+                                get: { store.settings.chatBackground },
+                                set: {
+                                    store.settings.chatBackground = $0
+                                    store.saveSettings()
+                                }
+                            )) {
+                                ForEach(ChatBackgroundPreset.allCases) { bg in
+                                    Text(bg.label).tag(bg)
+                                }
+                            }
+                        } label: {
+                            SolaSettingsRow(
+                                title: "聊天背景",
+                                icon: "sparkles.rectangle.stack",
+                                detail: store.settings.chatBackground.label,
+                                chevron: false,
+                                pickerIndicator: true
+                            )
+                        }
                     }
-                    .buttonStyle(.plain)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("强调色")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 16)
+                    SolaGroupCard {
+                        ForEach(Array(AccentPalette.allCases.enumerated()), id: \.element.id) { idx, palette in
+                            if idx > 0 { SolaRowDivider() }
+                            let active = store.settings.accentPalette == palette
+                            let paletteColor = palette.accentColor(for: colorScheme)
+                            Button {
+                                Haptics.selection()
+                                store.settings.accentPalette = palette
+                                store.saveSettings()
+                            } label: {
+                                HStack(spacing: 14) {
+                                    Circle()
+                                        .fill(paletteColor)
+                                        .frame(width: 22, height: 22)
+                                        .overlay(Circle().strokeBorder(Color.secondary.opacity(0.3), lineWidth: 0.5))
+                                    Text(palette.label)
+                                        .font(.system(size: 17))
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    if active {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(paletteColor)
+                                    }
+                                }
+                                .padding(.horizontal, 18)
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
         }
+        .buttonStyle(.plain)
+        .background(SolaTheme.settingsCanvas(for: colorScheme).ignoresSafeArea())
         .navigationTitle("外观与字体")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -670,51 +726,147 @@ struct AppearanceSettingsView: View {
 
 struct PersonalizationView: View {
     @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var editingPreset: SystemPromptPreset?
     @State private var showNewPreset = false
 
     var body: some View {
-        Form {
-            Section {
-                Button {
-                    showNewPreset = true
-                } label: {
-                    Label("新建提示词", systemImage: "plus.circle.fill")
-                }
+        let accent = store.accentColor(for: colorScheme)
+        let activeId = store.activePreset?.id
 
-                ForEach(store.settings.promptPresets) { preset in
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 20) {
+                SolaGroupCard {
                     Button {
-                        editingPreset = preset
+                        Haptics.selection()
+                        store.setDefaultPreset(nil)
+                        store.setPreset(nil)
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(preset.name)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            Text(preset.content)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("默认助手（无预设）")
+                                    .font(.system(size: 17, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                Text(store.settings.modelParams.systemPrompt)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if activeId == nil {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(accent)
+                            }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    ForEach(store.settings.promptPresets) { preset in
+                        SolaRowDivider()
+                        HStack(spacing: 10) {
+                            Button {
+                                Haptics.selection()
+                                store.setDefaultPreset(preset.id)
+                                store.setPreset(preset.id)
+                                store.showToast("已启用预设：\(preset.name)")
+                            } label: {
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(preset.name)
+                                                .font(.system(size: 17, weight: .medium))
+                                                .foregroundStyle(.primary)
+                                            if activeId == preset.id {
+                                                Text("使用中")
+                                                    .font(.caption2.weight(.semibold))
+                                                    .foregroundStyle(accent)
+                                                    .padding(.horizontal, 7)
+                                                    .padding(.vertical, 2)
+                                                    .background(accent.opacity(0.14), in: Capsule())
+                                            }
+                                        }
+                                        Text(preset.content)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                    Spacer()
+                                    if activeId == preset.id {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(accent)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button {
+                                editingPreset = preset
+                            } label: {
+                                Image(systemName: "pencil")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 32, height: 32)
+                                    .background(Color.primary.opacity(0.06), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("编辑 \(preset.name)")
+
+                            Button(role: .destructive) {
+                                if store.settings.activePromptPresetId == preset.id {
+                                    store.setDefaultPreset(nil)
+                                }
+                                store.settings.promptPresets.removeAll { $0.id == preset.id }
+                                store.saveSettings()
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.red.opacity(0.85))
+                                    .frame(width: 32, height: 32)
+                                    .background(Color.red.opacity(0.08), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("删除 \(preset.name)")
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 12)
                     }
                 }
-                .onDelete { offsets in
-                    store.settings.promptPresets.remove(atOffsets: offsets)
-                    store.saveSettings()
+
+                SolaGroupCard {
+                    Button {
+                        showNewPreset = true
+                    } label: {
+                        SolaSettingsRow(title: "新建提示词", icon: "plus.circle.fill", chevron: false)
+                    }
+                    .buttonStyle(.plain)
                 }
-            } header: {
-                Text("系统提示词库")
-            } footer: {
-                Text("输入 `/` 可快速将预设绑定到对话；支持变量 {{date}}、{{time}}、{{model}}。")
+
+                Text("轻点预设即可立即启用；在聊天中点按「+ → 提示词预设」或输入 `/` 亦可快速切换，支持变量 {{date}}、{{time}}、{{model}}。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
         }
+        .background(SolaTheme.settingsCanvas(for: colorScheme).ignoresSafeArea())
         .navigationTitle("个性化与提示词库")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showNewPreset) {
             PresetEditorSheet(preset: SystemPromptPreset(name: "", content: "")) { saved in
                 store.settings.promptPresets.append(saved)
+                store.setDefaultPreset(saved.id)
+                store.setPreset(saved.id)
                 store.saveSettings()
             }
+            .tint(.primary)
         }
         .sheet(item: $editingPreset) { preset in
             PresetEditorSheet(preset: preset) { saved in
@@ -723,6 +875,7 @@ struct PersonalizationView: View {
                     store.saveSettings()
                 }
             }
+            .tint(.primary)
         }
     }
 }
@@ -1006,6 +1159,26 @@ struct SearchServiceSettingsView: View {
                         Text(p.label).tag(p)
                     }
                 }
+                .tint(.primary)
+            }
+
+            if store.settings.searchService.provider == .builtin {
+                Section {
+                    Button {
+                        Task { await testSearch() }
+                    } label: {
+                        HStack {
+                            Text("测试内置联网搜索")
+                            Spacer()
+                            if testing { ProgressView() }
+                        }
+                    }
+                    if let statusMsg {
+                        Text(statusMsg).font(.caption).foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    Text("零配置客户端联网搜索（无需 API Key），已为所有 OpenAI / Anthropic / Gemini / DeepSeek 模型开放工具调用与前置检索注入。")
+                }
             }
 
             if store.settings.searchService.provider == .custom {
@@ -1052,7 +1225,7 @@ struct SearchServiceSettingsView: View {
         statusMsg = nil
         defer { testing = false }
         do {
-            let results = try await CustomSearchService.searchWeb(query: "Sola", config: store.settings.searchService)
+            let results = try await WebSearchRouter.search(query: "SwiftUI", config: store.settings.searchService)
             statusMsg = "连接成功，返回 \(results.count) 条结果。"
         } catch {
             statusMsg = "测试失败：\(error.localizedDescription)"
@@ -1343,7 +1516,7 @@ struct AboutSettingsView: View {
         Form {
             Section {
                 LabeledContent("应用名称") { Text("Sola（素语）") }
-                LabeledContent("版本") { Text("0.2.0 (build 10)") }
+                LabeledContent("版本") { Text("0.2.0 (build 12)") }
                 LabeledContent("技术架构") { Text("100% 原生 SwiftUI + Metal + Liquid Glass") }
                 LabeledContent("数据策略") { Text("纯本地存储，不设账号系统与云端中继") }
             }

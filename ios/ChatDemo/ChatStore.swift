@@ -12,6 +12,8 @@ final class SolaStore: ObservableObject {
 
     @Published var compareTarget: (apiId: String, model: String)?
     @Published var pendingPresetId: String?
+    @Published var editingMessageId: UUID?
+    private var draftBeforeEdit = ""
 
     @Published var ephemeralMode = false
     @Published var ephemeralMessages: [ChatMessage] = []
@@ -62,7 +64,7 @@ final class SolaStore: ObservableObject {
     }
 
     var canUseSearch: Bool {
-        activeCapabilities.search || (settings.searchService.provider == .custom && !settings.searchService.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        true
     }
 
     var currentEffort: ReasoningEffort {
@@ -85,8 +87,9 @@ final class SolaStore: ObservableObject {
     }
 
     var activePreset: SystemPromptPreset? {
-        let pid = activeSession?.systemPromptPresetId ?? pendingPresetId
-        guard let pid else { return nil }
+        guard let pid = activeSession?.systemPromptPresetId ?? pendingPresetId ?? settings.activePromptPresetId else {
+            return nil
+        }
         return settings.promptPresets.first(where: { $0.id == pid })
     }
 
@@ -238,7 +241,33 @@ final class SolaStore: ObservableObject {
             saveSessions()
         } else {
             pendingPresetId = presetId
+            settings.activePromptPresetId = presetId
+            saveSettings()
         }
+    }
+
+    func setDefaultPreset(_ presetId: String?) {
+        settings.activePromptPresetId = presetId
+        pendingPresetId = presetId
+        saveSettings()
+    }
+
+    func beginEditingMessage(_ message: ChatMessage) {
+        guard !isStreaming, message.role == .user else { return }
+        speech.stopSpeaking()
+        if editingMessageId == nil {
+            draftBeforeEdit = draftText
+        }
+        editingMessageId = message.id
+        draftText = message.content
+    }
+
+    func cancelEditingMessage() {
+        guard editingMessageId != nil else { return }
+        editingMessageId = nil
+        draftText = draftBeforeEdit
+        draftBeforeEdit = ""
+        dismissKeyboard()
     }
 
     // MARK: - Session Management
@@ -251,6 +280,8 @@ final class SolaStore: ObservableObject {
         draftText = ""
         draftAttachments = []
         pendingPresetId = nil
+        editingMessageId = nil
+        draftBeforeEdit = ""
         compareTarget = nil
         sidebarOpen = false
     }
@@ -366,6 +397,17 @@ final class SolaStore: ObservableObject {
         let attachments = draftAttachments
         guard (!text.isEmpty || !attachments.isEmpty), !isStreaming else { return }
 
+        if let editId = editingMessageId {
+            guard ensureApiKeyForSending() else { return }
+            editingMessageId = nil
+            draftBeforeEdit = ""
+            draftText = ""
+            draftAttachments = []
+            dismissKeyboard()
+            editUserMessage(id: editId, newText: text)
+            return
+        }
+
         // 内置指令处理
         if text == "/clear" {
             newChat()
@@ -417,12 +459,13 @@ final class SolaStore: ObservableObject {
                 sessions[idx].updatedAt = Date()
             } else {
                 let rawTitle = text.isEmpty ? (attachments.first?.filename ?? "新对话") : text
-                let created = ChatSession(
-                    title: String(rawTitle.prefix(24)),
-                    messages: [userMsg, assistantMsg],
-                    systemPromptPresetId: pendingPresetId
-                )
-                pendingPresetId = nil
+        let resolvedPresetId = pendingPresetId ?? settings.activePromptPresetId
+        let created = ChatSession(
+            title: String(rawTitle.prefix(24)),
+            messages: [userMsg, assistantMsg],
+            systemPromptPresetId: resolvedPresetId
+        )
+        pendingPresetId = nil
                 sid = created.id
                 sessions.insert(created, at: 0)
                 activeSessionId = sid
@@ -463,18 +506,19 @@ final class SolaStore: ObservableObject {
 
     func editUserMessage(id: UUID, newText: String) {
         guard !isStreaming, ensureApiKeyForSending() else { return }
+        speech.stopSpeaking()
+        dismissKeyboard()
         if ephemeralMode {
             guard let idx = ephemeralMessages.firstIndex(where: { $0.id == id }) else { return }
             ephemeralMessages[idx].content = newText
-            let preserved = ephemeralMessages.suffix(from: idx + 1)
             let prefix = Array(ephemeralMessages.prefix(idx + 1))
             let newAssistant = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
             ephemeralMessages = prefix + [newAssistant]
-            _ = preserved
             runStream(targetSessionId: nil, assistantId: newAssistant.id, history: prefix, config: activeConfig, appendAsNewVersion: false)
         } else if let sid = activeSessionId, let sIdx = sessions.firstIndex(where: { $0.id == sid }),
                   let mIdx = sessions[sIdx].messages.firstIndex(where: { $0.id == id }) {
             sessions[sIdx].messages[mIdx].content = newText
+            sessions[sIdx].updatedAt = Date()
             let prefix = Array(sessions[sIdx].messages.prefix(mIdx + 1))
             let newAssistant = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
             sessions[sIdx].messages = prefix + [newAssistant]
@@ -506,6 +550,9 @@ final class SolaStore: ObservableObject {
             msg.versions.append(fresh)
             msg.activeVersionIndex = msg.versions.count - 1
             msg.syncActiveVersion()
+            msg.comparePeer = nil
+            msg.comparePeerStreaming = false
+            msg.searchStatus = nil
             msg.isStreaming = true
         }
 
@@ -649,13 +696,6 @@ final class SolaStore: ObservableObject {
             system += "\n\n[早期对话摘要]\n\(summary)"
         }
 
-        // 自定义搜索端点注入
-        if settings.searchEnabled && settings.searchService.provider == .custom && !userQuery.isEmpty {
-            if let results = try? await CustomSearchService.searchWeb(query: userQuery, config: settings.searchService) {
-                system += CustomSearchService.formatSearchContext(results)
-            }
-        }
-
         // HTTP MCP /tool 指令调用注入
         if settings.mcpConfig.enabled && userQuery.hasPrefix("/tool ") {
             let rest = String(userQuery.dropFirst(6)).trimmingCharacters(in: .whitespaces)
@@ -686,7 +726,8 @@ final class SolaStore: ObservableObject {
         let caps = ModelCapabilities.resolve(protocol: config.protocolType, model: config.model)
         let thinking = settings.thinkingEnabled && caps.thinking && settings.reasoningEffort != .off
         let effort = settings.reasoningEffort
-        let search = settings.searchEnabled && caps.search && settings.searchService.provider == .deepseek
+        let search = settings.searchEnabled && caps.search
+        let searchConfig = settings.searchService
         let params = settings.modelParams
         let lastUserQuery = history.last(where: { $0.role == .user })?.content ?? ""
         let streamStart = Date()
@@ -701,6 +742,43 @@ final class SolaStore: ObservableObject {
 
             var firstThinkingAt: Date?
             var thinkingDurationSet = false
+            var pendingThinking = ""
+            var pendingText = ""
+            var lastFlushTime = CACurrentMediaTime()
+
+            func flushBufferedDeltas() {
+                guard !pendingThinking.isEmpty || !pendingText.isEmpty else { return }
+                let thinkChunk = pendingThinking
+                let textChunk = pendingText
+                pendingThinking = ""
+                pendingText = ""
+                lastFlushTime = CACurrentMediaTime()
+
+                var computedSec: Int?
+                if !textChunk.isEmpty, let tStart = firstThinkingAt, !thinkingDurationSet {
+                    thinkingDurationSet = true
+                    computedSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
+                }
+                self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                    if appendAsNewVersion, !msg.versions.isEmpty {
+                        let i = msg.activeVersionIndex
+                        if !thinkChunk.isEmpty { msg.versions[i].thinking += thinkChunk }
+                        if let computedSec { msg.versions[i].thinkingDurationSec = computedSec }
+                        if !textChunk.isEmpty {
+                            msg.versions[i].content += textChunk
+                            msg.searchStatus = nil
+                        }
+                        msg.syncActiveVersion()
+                    } else {
+                        if !thinkChunk.isEmpty { msg.thinking += thinkChunk }
+                        if let computedSec { msg.thinkingDurationSec = computedSec }
+                        if !textChunk.isEmpty {
+                            msg.content += textChunk
+                            msg.searchStatus = nil
+                        }
+                    }
+                }
+            }
 
             do {
                 let stream = APIClient.streamChat(
@@ -709,6 +787,7 @@ final class SolaStore: ObservableObject {
                     thinking: thinking,
                     effort: effort,
                     search: search,
+                    searchConfig: searchConfig,
                     params: params,
                     systemOverride: resolvedSystem
                 )
@@ -717,33 +796,17 @@ final class SolaStore: ObservableObject {
                     switch event {
                     case .thinkingDelta(let delta):
                         if firstThinkingAt == nil { firstThinkingAt = Date() }
-                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            if appendAsNewVersion, !msg.versions.isEmpty {
-                                let i = msg.activeVersionIndex
-                                msg.versions[i].thinking += delta
-                                msg.syncActiveVersion()
-                            } else {
-                                msg.thinking += delta
-                            }
+                        pendingThinking += delta
+                        if CACurrentMediaTime() - lastFlushTime >= 0.04 {
+                            flushBufferedDeltas()
                         }
                     case .textDelta(let delta):
-                        var computedSec: Int?
-                        if let tStart = firstThinkingAt, !thinkingDurationSet {
-                            thinkingDurationSet = true
-                            computedSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
-                        }
-                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            if appendAsNewVersion, !msg.versions.isEmpty {
-                                let i = msg.activeVersionIndex
-                                if let computedSec { msg.versions[i].thinkingDurationSec = computedSec }
-                                msg.versions[i].content += delta
-                                msg.syncActiveVersion()
-                            } else {
-                                if let computedSec { msg.thinkingDurationSec = computedSec }
-                                msg.content += delta
-                            }
+                        pendingText += delta
+                        if CACurrentMediaTime() - lastFlushTime >= 0.04 {
+                            flushBufferedDeltas()
                         }
                     case .usage(let usage):
+                        flushBufferedDeltas()
                         self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
                             if appendAsNewVersion, !msg.versions.isEmpty {
                                 msg.versions[msg.activeVersionIndex].usage = usage
@@ -753,15 +816,34 @@ final class SolaStore: ObservableObject {
                             }
                         }
                     case .title(let title):
+                        flushBufferedDeltas()
                         if let sid = targetSessionId, let idx = self.sessions.firstIndex(where: { $0.id == sid }) {
                             self.sessions[idx].title = title
                         }
+                    case .searchStatus(let status):
+                        flushBufferedDeltas()
+                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                            msg.searchStatus = status
+                        }
+                    case .searchSources(let sources):
+                        flushBufferedDeltas()
+                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                            if appendAsNewVersion, !msg.versions.isEmpty {
+                                msg.versions[msg.activeVersionIndex].searchSources = sources
+                                msg.syncActiveVersion()
+                            } else {
+                                msg.searchSources = sources
+                            }
+                        }
                     }
                 }
+                flushBufferedDeltas()
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             } catch is CancellationError {
+                flushBufferedDeltas()
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             } catch {
+                flushBufferedDeltas()
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             }
             self.streamingTask = nil
@@ -813,7 +895,7 @@ final class SolaStore: ObservableObject {
                             msg.comparePeer?.content += d
                         case .usage(let u):
                             msg.comparePeer?.usage = u
-                        case .title:
+                        case .title, .searchStatus, .searchSources:
                             break
                         }
                     }
@@ -850,6 +932,7 @@ final class SolaStore: ObservableObject {
         var finalText = ""
         updateMessage(sessionId: sessionId, messageId: messageId) { msg in
             msg.isStreaming = false
+            msg.searchStatus = nil
             if isVersion && !msg.versions.isEmpty {
                 let i = msg.activeVersionIndex
                 if !msg.versions[i].thinking.isEmpty && msg.versions[i].thinkingDurationSec == nil {
@@ -896,11 +979,13 @@ final class SolaStore: ObservableObject {
             for mIdx in sessions[sIdx].messages.indices {
                 sessions[sIdx].messages[mIdx].isStreaming = false
                 sessions[sIdx].messages[mIdx].comparePeerStreaming = false
+                sessions[sIdx].messages[mIdx].searchStatus = nil
             }
         }
         for mIdx in ephemeralMessages.indices {
             ephemeralMessages[mIdx].isStreaming = false
             ephemeralMessages[mIdx].comparePeerStreaming = false
+            ephemeralMessages[mIdx].searchStatus = nil
         }
         saveSessions()
     }

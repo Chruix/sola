@@ -118,19 +118,10 @@ struct ModelCapabilities: Equatable {
         let lower = model.lowercased()
         switch protocolType {
         case .deepseek:
-            if lower.contains("deepseek-v4-pro") {
-                return ModelCapabilities(thinking: true, search: false, files: true, autoTitle: false, vision: true)
-            }
-            return ModelCapabilities(thinking: true, search: true, files: true, autoTitle: true, vision: true)
-        case .openai:
-            let isReasoning = lower.range(of: #"(^|[/:])o[134]($|[-.:])|gpt-5|reasoning|thinking"#, options: .regularExpression) != nil
-            let isVision = lower.range(of: #"gpt-4o|gpt-4\.1|gpt-5|vision|llava"#, options: .regularExpression) != nil
-            return ModelCapabilities(thinking: isReasoning, search: false, files: false, autoTitle: false, vision: isVision)
-        case .anthropic:
-            let isReasoning = lower.range(of: #"claude-(3[-.]7|4)"#, options: .regularExpression) != nil
-            return ModelCapabilities(thinking: isReasoning, search: false, files: false, autoTitle: false, vision: true)
-        case .google:
-            return ModelCapabilities(thinking: true, search: false, files: false, autoTitle: false, vision: true)
+            let autoTitle = !lower.contains("deepseek-v4-pro")
+            return ModelCapabilities(thinking: true, search: true, files: true, autoTitle: autoTitle, vision: true)
+        case .openai, .anthropic, .google:
+            return ModelCapabilities(thinking: true, search: true, files: true, autoTitle: false, vision: true)
         }
     }
 }
@@ -342,6 +333,20 @@ struct ChatAttachment: Identifiable, Codable, Equatable {
     }
 }
 
+struct WebSearchResult: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var url: String
+    var snippet: String
+
+    init(id: UUID = UUID(), title: String, url: String, snippet: String) {
+        self.id = id
+        self.title = title
+        self.url = url
+        self.snippet = snippet
+    }
+}
+
 struct AssistantVersion: Identifiable, Codable, Equatable {
     var id: UUID
     var content: String
@@ -350,6 +355,7 @@ struct AssistantVersion: Identifiable, Codable, Equatable {
     var model: String?
     var usage: TokenUsage?
     var errorMessage: String?
+    var searchSources: [WebSearchResult]
     var createdAt: Date
 
     init(
@@ -360,6 +366,7 @@ struct AssistantVersion: Identifiable, Codable, Equatable {
         model: String? = nil,
         usage: TokenUsage? = nil,
         errorMessage: String? = nil,
+        searchSources: [WebSearchResult] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -369,7 +376,21 @@ struct AssistantVersion: Identifiable, Codable, Equatable {
         self.model = model
         self.usage = usage
         self.errorMessage = errorMessage
+        self.searchSources = searchSources
         self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
+        thinking = try c.decodeIfPresent(String.self, forKey: .thinking) ?? ""
+        thinkingDurationSec = try c.decodeIfPresent(Int.self, forKey: .thinkingDurationSec)
+        model = try c.decodeIfPresent(String.self, forKey: .model)
+        usage = try c.decodeIfPresent(TokenUsage.self, forKey: .usage)
+        errorMessage = try c.decodeIfPresent(String.self, forKey: .errorMessage)
+        searchSources = try c.decodeIfPresent([WebSearchResult].self, forKey: .searchSources) ?? []
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 }
 
@@ -390,6 +411,8 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var activeVersionIndex: Int
     var comparePeer: AssistantVersion?
     var comparePeerStreaming: Bool
+    var searchSources: [WebSearchResult]
+    var searchStatus: String?
 
     init(
         id: UUID = UUID(),
@@ -407,7 +430,9 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         versions: [AssistantVersion] = [],
         activeVersionIndex: Int = 0,
         comparePeer: AssistantVersion? = nil,
-        comparePeerStreaming: Bool = false
+        comparePeerStreaming: Bool = false,
+        searchSources: [WebSearchResult] = [],
+        searchStatus: String? = nil
     ) {
         self.id = id
         self.role = role
@@ -425,6 +450,8 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         self.activeVersionIndex = activeVersionIndex
         self.comparePeer = comparePeer
         self.comparePeerStreaming = comparePeerStreaming
+        self.searchSources = searchSources
+        self.searchStatus = searchStatus
     }
 
     init(from decoder: Decoder) throws {
@@ -445,6 +472,8 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         activeVersionIndex = try c.decodeIfPresent(Int.self, forKey: .activeVersionIndex) ?? 0
         comparePeer = try c.decodeIfPresent(AssistantVersion.self, forKey: .comparePeer)
         comparePeerStreaming = false
+        searchSources = try c.decodeIfPresent([WebSearchResult].self, forKey: .searchSources) ?? []
+        searchStatus = nil
     }
 
     /// 如果消息有多个历史版本，同步当前激活版本字段到主显示属性。
@@ -459,6 +488,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
         model = v.model
         usage = v.usage
         errorMessage = v.errorMessage
+        searchSources = v.searchSources
     }
 
     /// 把当前主字段快照为一个 AssistantVersion（当首次创建多分支时保留原版本）。
@@ -472,6 +502,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
                     model: model,
                     usage: usage,
                     errorMessage: errorMessage,
+                    searchSources: searchSources,
                     createdAt: createdAt
                 )
             ]
@@ -603,6 +634,7 @@ enum ChatBackgroundPreset: String, Codable, CaseIterable, Identifiable {
 }
 
 enum SearchProvider: String, Codable, CaseIterable, Identifiable {
+    case builtin
     case deepseek
     case custom
 
@@ -610,6 +642,7 @@ enum SearchProvider: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
+        case .builtin: return "内置联网搜索（全模型免配置）"
         case .deepseek: return "DeepSeek 原生工具"
         case .custom: return "自定义搜索端点"
         }
@@ -621,7 +654,7 @@ struct SearchServiceConfig: Codable, Equatable {
     var endpoint: String
     var apiKey: String
 
-    static let `default` = SearchServiceConfig(provider: .deepseek, endpoint: "", apiKey: "")
+    static let `default` = SearchServiceConfig(provider: .builtin, endpoint: "", apiKey: "")
 }
 
 enum VoiceProvider: String, Codable, CaseIterable, Identifiable {
@@ -749,6 +782,7 @@ struct PersistedSettings: Codable, Equatable {
     var fontSize: FontSizePreference
     var chatBackground: ChatBackgroundPreset
     var promptPresets: [SystemPromptPreset]
+    var activePromptPresetId: String?
     var searchService: SearchServiceConfig
     var voiceService: VoiceServiceConfig
     var syncConfig: WebDavSyncConfig
@@ -768,6 +802,7 @@ struct PersistedSettings: Codable, Equatable {
         fontSize: .standard,
         chatBackground: .default,
         promptPresets: [],
+        activePromptPresetId: nil,
         searchService: .default,
         voiceService: .default,
         syncConfig: .default,
@@ -788,6 +823,7 @@ struct PersistedSettings: Codable, Equatable {
         fontSize: FontSizePreference,
         chatBackground: ChatBackgroundPreset,
         promptPresets: [SystemPromptPreset],
+        activePromptPresetId: String? = nil,
         searchService: SearchServiceConfig,
         voiceService: VoiceServiceConfig,
         syncConfig: WebDavSyncConfig,
@@ -806,6 +842,7 @@ struct PersistedSettings: Codable, Equatable {
         self.fontSize = fontSize
         self.chatBackground = chatBackground
         self.promptPresets = promptPresets
+        self.activePromptPresetId = activePromptPresetId
         self.searchService = searchService
         self.voiceService = voiceService
         self.syncConfig = syncConfig
@@ -827,6 +864,7 @@ struct PersistedSettings: Codable, Equatable {
         fontSize = try c.decodeIfPresent(FontSizePreference.self, forKey: .fontSize) ?? .standard
         chatBackground = try c.decodeIfPresent(ChatBackgroundPreset.self, forKey: .chatBackground) ?? .default
         promptPresets = try c.decodeIfPresent([SystemPromptPreset].self, forKey: .promptPresets) ?? []
+        activePromptPresetId = try c.decodeIfPresent(String.self, forKey: .activePromptPresetId)
         searchService = try c.decodeIfPresent(SearchServiceConfig.self, forKey: .searchService) ?? .default
         voiceService = try c.decodeIfPresent(VoiceServiceConfig.self, forKey: .voiceService) ?? .default
         syncConfig = try c.decodeIfPresent(WebDavSyncConfig.self, forKey: .syncConfig) ?? .default

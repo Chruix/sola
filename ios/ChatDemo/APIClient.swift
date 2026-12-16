@@ -5,12 +5,25 @@ enum StreamEvent {
     case textDelta(String)
     case usage(TokenUsage)
     case title(String)
+    case searchStatus(String?)
+    case searchSources([WebSearchResult])
 }
 
 struct APIClientError: LocalizedError {
     let message: String
 
     var errorDescription: String? { message }
+}
+
+private struct PendingToolCall {
+    var id: String
+    var name: String
+    var argumentsJSON: String
+}
+
+private struct APIClientHTTPError: Error {
+    let statusCode: Int
+    let formattedMessage: String
 }
 
 enum APIClient {
@@ -30,13 +43,18 @@ enum APIClient {
         }
         let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let (data, httpResponse) = try await performGET(url: url, headers: modelHeaders(apiKey: key, protocolType: config.protocolType, bearerFallback: false))
+        let (data, httpResponse) = try await performGET(
+            url: url,
+            headers: modelHeaders(apiKey: key, protocolType: config.protocolType, bearerFallback: false)
+        )
 
-        // 不少局域网/中转 Anthropic 网关在 /v1/models 使用 Bearer 鉴权，遇到 401/403 时自动重试 Bearer
         let finalData: Data
         let finalResponse: HTTPURLResponse
         if config.protocolType == .anthropic && (httpResponse.statusCode == 401 || httpResponse.statusCode == 403) && !key.isEmpty {
-            let (retryData, retryResponse) = try await performGET(url: url, headers: modelHeaders(apiKey: key, protocolType: config.protocolType, bearerFallback: true))
+            let (retryData, retryResponse) = try await performGET(
+                url: url,
+                headers: modelHeaders(apiKey: key, protocolType: config.protocolType, bearerFallback: true)
+            )
             finalData = retryData
             finalResponse = retryResponse
         } else {
@@ -135,7 +153,7 @@ enum APIClient {
         return result
     }
 
-    // MARK: - Streaming Chat Across 4 Protocols
+    // MARK: - Streaming Chat Across 4 Protocols (With Thinking & Client Tool-Search Loop)
 
     static func streamChat(
         config: ApiConfig,
@@ -143,6 +161,7 @@ enum APIClient {
         thinking: Bool,
         effort: ReasoningEffort,
         search: Bool,
+        searchConfig: SearchServiceConfig = .default,
         params: ModelParameters,
         systemOverride: String? = nil
     ) -> AsyncThrowingStream<StreamEvent, Error> {
@@ -152,48 +171,139 @@ enum APIClient {
                     guard let url = config.protocolType.chatURL(origin: config.origin, model: config.model) else {
                         throw APIClientError(message: "对话接口地址无效，请在「模型与 API」中核对。")
                     }
-                    let capabilities = ModelCapabilities.resolve(protocol: config.protocolType, model: config.model)
-                    let effectiveThinking = thinking && capabilities.thinking && effort != .off
-                    let effectiveSearch = search && capabilities.search
-                    let request = try buildChatRequest(
-                        url: url,
-                        config: config,
-                        history: history,
-                        thinking: effectiveThinking,
-                        effort: effort,
-                        search: effectiveSearch,
-                        capabilities: capabilities,
-                        params: params,
-                        systemOverride: systemOverride
-                    )
 
-                    let (bytes, response) = try await session.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse else {
-                        throw APIClientError(message: "未收到有效 HTTP 响应。")
-                    }
+                    let useDeepSeekNativeSearch = search
+                        && config.protocolType == .deepseek
+                        && searchConfig.provider == .deepseek
+                        && !config.model.lowercased().contains("deepseek-v4-pro")
 
-                    if !(200..<300).contains(http.statusCode) {
-                        var errorBytes = Data()
-                        for try await b in bytes {
-                            errorBytes.append(b)
-                            if errorBytes.count >= 8192 { break }
+                    var thinkingEnabled = thinking && effort != .off
+                    var clientToolsEnabled = search && !useDeepSeekNativeSearch && (config.protocolType == .openai || config.protocolType == .anthropic)
+                    var resolvedSystem = (systemOverride ?? params.systemPrompt).trimmingCharacters(in: .whitespacesAndNewlines)
+                    var accumulatedSources: [WebSearchResult] = []
+                    var preSearched = false
+
+                    let lastUserQuery = history.last(where: { $0.role == .user })?.content
+                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+                    func runPreSearchIfNeeded() async {
+                        guard search && !useDeepSeekNativeSearch && !preSearched && !lastUserQuery.isEmpty else { return }
+                        preSearched = true
+                        continuation.yield(.searchStatus("正在联网搜索「\(String(lastUserQuery.prefix(24)))」…"))
+                        if let results = try? await WebSearchRouter.search(query: lastUserQuery, config: searchConfig),
+                           !results.isEmpty {
+                            accumulatedSources = results
+                            continuation.yield(.searchSources(results))
+                            resolvedSystem += CustomSearchService.formatSearchContext(results)
                         }
-                        throw APIClientError(message: formatHTTPError(statusCode: http.statusCode, data: errorBytes))
+                        continuation.yield(.searchStatus(nil))
                     }
 
-                    try await consumeSSE(
-                        bytes: bytes,
-                        protocolType: config.protocolType,
-                        continuation: continuation
-                    )
+                    // Gemini 或不走 DeepSeek 原生搜索工具的 DeepSeek 配置（含 v4-pro）走安全前置检索注入
+                    if search && !useDeepSeekNativeSearch && !clientToolsEnabled {
+                        await runPreSearchIfNeeded()
+                    }
+
+                    var extraMessages: [[String: Any]] = []
+                    var bearerRetry = false
+                    var round = 0
+                    let maxRounds = clientToolsEnabled ? 3 : 1
+
+                    while round < maxRounds {
+                        try Task.checkCancellation()
+                        var systemForRound = resolvedSystem
+                        if clientToolsEnabled && !preSearched {
+                            systemForRound += "\n\n[内置联网工具已启用] 当问题涉及时事、日期、天气、新闻、版本发布、实时数据或需要查证的公开事实时，请主动调用 web_search(query) 工具搜索并用 read_url(url) 深入阅读关键网页后再回答；若属于纯数学、编程逻辑或常识闲聊可直接回答。"
+                        }
+
+                        do {
+                            let request = try buildChatRequest(
+                                url: url,
+                                config: config,
+                                history: history,
+                                extraMessages: extraMessages,
+                                thinking: thinkingEnabled,
+                                effort: effort,
+                                deepSeekNativeSearch: useDeepSeekNativeSearch,
+                                includeClientTools: clientToolsEnabled && round < maxRounds - 1,
+                                params: params,
+                                systemOverride: systemForRound,
+                                anthropicBearerFallback: bearerRetry
+                            )
+
+                            let (bytes, response) = try await session.bytes(for: request)
+                            guard let http = response as? HTTPURLResponse else {
+                                throw APIClientError(message: "未收到有效 HTTP 响应。")
+                            }
+
+                            if !(200..<300).contains(http.statusCode) {
+                                var errorBytes = Data()
+                                for try await b in bytes {
+                                    errorBytes.append(b)
+                                    if errorBytes.count >= 8192 { break }
+                                }
+                                let msg = formatHTTPError(statusCode: http.statusCode, data: errorBytes)
+                                throw APIClientHTTPError(statusCode: http.statusCode, formattedMessage: msg)
+                            }
+
+                            let toolCalls = try await consumeSSE(
+                                bytes: bytes,
+                                protocolType: config.protocolType,
+                                continuation: continuation
+                            )
+
+                            if toolCalls.isEmpty {
+                                break
+                            }
+
+                            // 执行模型请求的本地工具并追加回传轮次
+                            let toolOutcome = await executeClientToolCalls(
+                                protocolType: config.protocolType,
+                                calls: toolCalls,
+                                searchConfig: searchConfig,
+                                continuation: continuation
+                            )
+                            if !toolOutcome.sources.isEmpty {
+                                let existingUrls = Set(accumulatedSources.map(\.url))
+                                let fresh = toolOutcome.sources.filter { !existingUrls.contains($0.url) }
+                                accumulatedSources.append(contentsOf: fresh)
+                                continuation.yield(.searchSources(accumulatedSources))
+                            }
+                            extraMessages.append(contentsOf: toolOutcome.appendedMessages)
+                            round += 1
+                        } catch let httpErr as APIClientHTTPError {
+                            if config.protocolType == .anthropic && (httpErr.statusCode == 401 || httpErr.statusCode == 403) && !bearerRetry {
+                                bearerRetry = true
+                                continue
+                            }
+                            if httpErr.statusCode == 400 && thinkingEnabled {
+                                // 若具体模型不支持 reasoning_effort/thinking 参数，自动剥离重试一次
+                                thinkingEnabled = false
+                                continue
+                            }
+                            if httpErr.statusCode == 400 && clientToolsEnabled {
+                                // 若上游网关不支持 function calling tools，自动降级为前置联网搜索注入
+                                clientToolsEnabled = false
+                                await runPreSearchIfNeeded()
+                                continue
+                            }
+                            throw APIClientError(message: httpErr.formattedMessage)
+                        }
+                    }
+
+                    continuation.yield(.searchStatus(nil))
                     continuation.finish()
                 } catch is CancellationError {
+                    continuation.yield(.searchStatus(nil))
                     continuation.finish()
                 } catch let urlErr as URLError where urlErr.code == .cancelled {
+                    continuation.yield(.searchStatus(nil))
                     continuation.finish()
                 } catch let err as APIClientError {
+                    continuation.yield(.searchStatus(nil))
                     continuation.finish(throwing: err)
                 } catch {
+                    continuation.yield(.searchStatus(nil))
                     continuation.finish(throwing: APIClientError(message: formatNetworkError(error)))
                 }
             }
@@ -203,16 +313,109 @@ enum APIClient {
         }
     }
 
+    private static func executeClientToolCalls(
+        protocolType: ApiProtocol,
+        calls: [PendingToolCall],
+        searchConfig: SearchServiceConfig,
+        continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
+    ) async -> (appendedMessages: [[String: Any]], sources: [WebSearchResult]) {
+        var collectedSources: [WebSearchResult] = []
+        var appended: [[String: Any]] = []
+
+        if protocolType == .openai {
+            let assistantToolCalls: [[String: Any]] = calls.map { call in
+                [
+                    "id": call.id,
+                    "type": "function",
+                    "function": [
+                        "name": call.name,
+                        "arguments": call.argumentsJSON.isEmpty ? "{}" : call.argumentsJSON,
+                    ],
+                ]
+            }
+            appended.append([
+                "role": "assistant",
+                "content": NSNull(),
+                "tool_calls": assistantToolCalls,
+            ])
+        } else if protocolType == .anthropic {
+            let blocks: [[String: Any]] = calls.map { call in
+                let parsedInput = (try? JSONSerialization.jsonObject(with: Data(call.argumentsJSON.utf8)) as? [String: Any]) ?? [:]
+                return [
+                    "type": "tool_use",
+                    "id": call.id,
+                    "name": call.name,
+                    "input": parsedInput,
+                ]
+            }
+            appended.append(["role": "assistant", "content": blocks])
+        }
+
+        var anthropicResults: [[String: Any]] = []
+
+        for call in calls {
+            let argsDict = (try? JSONSerialization.jsonObject(with: Data(call.argumentsJSON.utf8)) as? [String: Any]) ?? [:]
+            let resultText: String
+
+            if call.name == "web_search" {
+                let query = (argsDict["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                continuation.yield(.searchStatus("正在联网搜索「\(String(query.prefix(24)))」…"))
+                if let results = try? await WebSearchRouter.search(query: query, config: searchConfig), !results.isEmpty {
+                    collectedSources.append(contentsOf: results)
+                    resultText = results.enumerated().map { idx, item in
+                        "[\(idx + 1)] \(item.title)\nURL: \(item.url)\n摘要: \(item.snippet)"
+                    }.joined(separator: "\n\n")
+                } else {
+                    resultText = "未检索到与「\(query)」相关的网页结果。"
+                }
+            } else if call.name == "read_url" {
+                let targetUrl = (argsDict["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                continuation.yield(.searchStatus("正在读取网页内容…"))
+                if let page = try? await CustomSearchService.readWebPage(urlString: targetUrl), !page.text.isEmpty {
+                    collectedSources.append(WebSearchResult(title: page.title.isEmpty ? targetUrl : page.title, url: targetUrl, snippet: String(page.text.prefix(120))))
+                    resultText = "标题: \(page.title)\nURL: \(targetUrl)\n正文:\n\(page.text)"
+                } else {
+                    resultText = "无法读取网页 \(targetUrl) 的正文内容。"
+                }
+            } else {
+                resultText = "未知工具 \(call.name)。"
+            }
+
+            if protocolType == .openai {
+                appended.append([
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": resultText,
+                ])
+            } else if protocolType == .anthropic {
+                anthropicResults.append([
+                    "type": "tool_result",
+                    "tool_use_id": call.id,
+                    "content": resultText,
+                ])
+            }
+        }
+
+        if protocolType == .anthropic && !anthropicResults.isEmpty {
+            appended.append(["role": "user", "content": anthropicResults])
+        }
+
+        continuation.yield(.searchStatus(nil))
+        return (appended, collectedSources)
+    }
+
     private static func buildChatRequest(
         url: URL,
         config: ApiConfig,
         history: [ChatMessage],
+        extraMessages: [[String: Any]],
         thinking: Bool,
         effort: ReasoningEffort,
-        search: Bool,
-        capabilities: ModelCapabilities,
+        deepSeekNativeSearch: Bool,
+        includeClientTools: Bool,
         params: ModelParameters,
-        systemOverride: String?
+        systemOverride: String?,
+        anthropicBearerFallback: Bool
     ) throws -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -288,11 +491,11 @@ enum APIClient {
             if let maxT = params.maxTokens {
                 body["max_tokens"] = maxT
             }
-            if capabilities.search {
+            if !config.model.lowercased().contains("deepseek-v4-pro") {
                 var tools: [[String: String]] = [
                     ["type": "deepseek_read_url", "name": "deepseek_read_url"]
                 ]
-                if search {
+                if deepSeekNativeSearch {
                     tools.append(["type": "deepseek_web_search", "name": "deepseek_web_search"])
                 }
                 body["tools"] = tools
@@ -319,6 +522,8 @@ enum APIClient {
                     }
                 }
             }
+            msgs.append(contentsOf: extraMessages)
+
             var body: [String: Any] = [
                 "model": config.model,
                 "messages": msgs,
@@ -327,6 +532,38 @@ enum APIClient {
             ]
             if thinking {
                 body["reasoning_effort"] = effort.rawValue
+            }
+            if includeClientTools {
+                body["tools"] = [
+                    [
+                        "type": "function",
+                        "function": [
+                            "name": "web_search",
+                            "description": "Search the web for real-time facts, news, weather, prices, or documentation.",
+                            "parameters": [
+                                "type": "object",
+                                "properties": [
+                                    "query": ["type": "string", "description": "Concise search query keywords"]
+                                ],
+                                "required": ["query"],
+                            ],
+                        ],
+                    ],
+                    [
+                        "type": "function",
+                        "function": [
+                            "name": "read_url",
+                            "description": "Fetch and read readable text from a web page URL.",
+                            "parameters": [
+                                "type": "object",
+                                "properties": [
+                                    "url": ["type": "string", "description": "Full HTTP/HTTPS URL"]
+                                ],
+                                "required": ["url"],
+                            ],
+                        ],
+                    ],
+                ]
             }
             if let temp = params.temperature {
                 body["temperature"] = temp
@@ -338,10 +575,14 @@ enum APIClient {
 
         case .anthropic:
             if !key.isEmpty {
-                request.setValue(key, forHTTPHeaderField: "x-api-key")
+                if anthropicBearerFallback {
+                    request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+                } else {
+                    request.setValue(key, forHTTPHeaderField: "x-api-key")
+                }
             }
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-            let msgs: [[String: Any]] = history.compactMap { msg in
+            var msgs: [[String: Any]] = history.compactMap { msg in
                 if msg.role == .user {
                     guard let c = anthropicUserContent(msg) else { return nil }
                     return ["role": "user", "content": c]
@@ -350,6 +591,8 @@ enum APIClient {
                 guard !text.isEmpty else { return nil }
                 return ["role": "assistant", "content": msg.content]
             }
+            msgs.append(contentsOf: extraMessages)
+
             let budget = effort.anthropicBudgetTokens
             let baseMax = params.maxTokens ?? 8192
             let maxTokens = thinking ? max(baseMax, budget + 2048) : baseMax
@@ -366,6 +609,32 @@ enum APIClient {
                 body["thinking"] = ["type": "enabled", "budget_tokens": budget]
             } else if let temp = params.temperature {
                 body["temperature"] = temp
+            }
+            if includeClientTools {
+                body["tools"] = [
+                    [
+                        "name": "web_search",
+                        "description": "Search the web for real-time facts, news, weather, prices, or documentation.",
+                        "input_schema": [
+                            "type": "object",
+                            "properties": [
+                                "query": ["type": "string", "description": "Concise search query keywords"]
+                            ],
+                            "required": ["query"],
+                        ],
+                    ],
+                    [
+                        "name": "read_url",
+                        "description": "Fetch and read readable text from a web page URL.",
+                        "input_schema": [
+                            "type": "object",
+                            "properties": [
+                                "url": ["type": "string", "description": "Full HTTP/HTTPS URL"]
+                            ],
+                            "required": ["url"],
+                        ],
+                    ],
+                ]
             }
             payload = body
 
@@ -430,16 +699,18 @@ enum APIClient {
         return request
     }
 
-    // MARK: - Incremental UTF-8 SSE Parser
+    // MARK: - Incremental UTF-8 SSE Parser (Streaming Text + Thinking + Tool Calls)
 
     private static func consumeSSE(
         bytes: URLSession.AsyncBytes,
         protocolType: ApiProtocol,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
-    ) async throws {
+    ) async throws -> [PendingToolCall] {
         var lineBuffer = Data()
         var currentEvent = ""
         var dataLines: [String] = []
+        var openAIToolCalls: [Int: PendingToolCall] = [:]
+        var anthropicToolBlocks: [Int: PendingToolCall] = [:]
 
         func dispatchEvent() throws {
             guard !dataLines.isEmpty else {
@@ -458,14 +729,16 @@ enum APIClient {
                 eventName: eventName,
                 dataString: payloadStr,
                 protocolType: protocolType,
+                openAIToolCalls: &openAIToolCalls,
+                anthropicToolBlocks: &anthropicToolBlocks,
                 continuation: continuation
             )
         }
 
         for try await byte in bytes {
             try Task.checkCancellation()
-            if byte == 0x0A { // \n
-                if lineBuffer.last == 0x0D { // \r
+            if byte == 0x0A {
+                if lineBuffer.last == 0x0D {
                     lineBuffer.removeLast()
                 }
                 let line = String(data: lineBuffer, encoding: .utf8) ?? ""
@@ -494,12 +767,23 @@ enum APIClient {
             dataLines.append(value)
         }
         try dispatchEvent()
+
+        switch protocolType {
+        case .openai:
+            return openAIToolCalls.keys.sorted().compactMap { openAIToolCalls[$0] }.filter { !$0.name.isEmpty }
+        case .anthropic:
+            return anthropicToolBlocks.keys.sorted().compactMap { anthropicToolBlocks[$0] }.filter { !$0.name.isEmpty }
+        case .deepseek, .google:
+            return []
+        }
     }
 
     private static func handleSSEPayload(
         eventName: String,
         dataString: String,
         protocolType: ApiProtocol,
+        openAIToolCalls: inout [Int: PendingToolCall],
+        anthropicToolBlocks: inout [Int: PendingToolCall],
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) throws {
         guard let data = dataString.data(using: .utf8),
@@ -521,6 +805,14 @@ enum APIClient {
         case .deepseek, .anthropic:
             let type = (json["type"] as? String) ?? eventName
             switch type {
+            case "content_block_start":
+                if let index = json["index"] as? Int,
+                   let block = json["content_block"] as? [String: Any],
+                   (block["type"] as? String) == "tool_use" {
+                    let id = (block["id"] as? String) ?? "tool_\(index)"
+                    let name = (block["name"] as? String) ?? ""
+                    anthropicToolBlocks[index] = PendingToolCall(id: id, name: name, argumentsJSON: "")
+                }
             case "content_block_delta":
                 guard let delta = json["delta"] as? [String: Any] else { return }
                 let deltaType = delta["type"] as? String
@@ -528,6 +820,10 @@ enum APIClient {
                     continuation.yield(.thinkingDelta(text))
                 } else if deltaType == "text_delta", let text = delta["text"] as? String, !text.isEmpty {
                     continuation.yield(.textDelta(text))
+                } else if deltaType == "input_json_delta",
+                          let index = json["index"] as? Int,
+                          let partial = delta["partial_json"] as? String {
+                    anthropicToolBlocks[index]?.argumentsJSON += partial
                 } else if deltaType == "title_delta", let title = delta["text"] as? String, !title.isEmpty {
                     continuation.yield(.title(title))
                 }
@@ -554,6 +850,24 @@ enum APIClient {
                 }
                 if let content = delta["content"] as? String, !content.isEmpty {
                     continuation.yield(.textDelta(content))
+                }
+                if let toolCalls = delta["tool_calls"] as? [[String: Any]] {
+                    for tc in toolCalls {
+                        let idx = (tc["index"] as? Int) ?? 0
+                        var existing = openAIToolCalls[idx] ?? PendingToolCall(id: "call_\(idx)", name: "", argumentsJSON: "")
+                        if let tcId = tc["id"] as? String, !tcId.isEmpty {
+                            existing.id = tcId
+                        }
+                        if let fn = tc["function"] as? [String: Any] {
+                            if let name = fn["name"] as? String, !name.isEmpty {
+                                existing.name += name
+                            }
+                            if let args = fn["arguments"] as? String, !args.isEmpty {
+                                existing.argumentsJSON += args
+                            }
+                        }
+                        openAIToolCalls[idx] = existing
+                    }
                 }
             }
             if let rawUsage = json["usage"] as? [String: Any] {

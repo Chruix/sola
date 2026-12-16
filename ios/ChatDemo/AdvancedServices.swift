@@ -95,13 +95,138 @@ enum LocalDiscoveryService {
     }
 }
 
-// MARK: - 3. 自定义搜索端点与 URL 网页正文读取
+// MARK: - 3. 内置零配置搜索、自定义搜索端点与 URL 网页正文读取
 
-struct WebSearchResult: Identifiable, Equatable {
-    let id = UUID()
-    let title: String
-    let url: String
-    let snippet: String
+enum WebSearchRouter {
+    static func search(query: String, config: SearchServiceConfig) async throws -> [WebSearchResult] {
+        switch config.provider {
+        case .builtin:
+            return try await BuiltInWebSearchService.search(query: query)
+        case .custom:
+            let trimmed = config.endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                return try await BuiltInWebSearchService.search(query: query)
+            }
+            return try await CustomSearchService.searchWeb(query: query, config: config)
+        case .deepseek:
+            return try await BuiltInWebSearchService.search(query: query)
+        }
+    }
+}
+
+enum BuiltInWebSearchService {
+    static func search(query: String, limit: Int = 6) async throws -> [WebSearchResult] {
+        let clean = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return [] }
+        let encoded = clean.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? clean
+
+        // 1. 首选 cn.bing.com RSS（中文直连稳定返回结构化标题/链接/摘要）
+        if let results = try? await fetchBingRSS(urlString: "https://cn.bing.com/search?q=\(encoded)&format=rss", limit: limit),
+           !results.isEmpty {
+            return results
+        }
+        // 2. 备选 www.bing.com RSS
+        if let results = try? await fetchBingRSS(urlString: "https://www.bing.com/search?q=\(encoded)&format=rss", limit: limit),
+           !results.isEmpty {
+            return results
+        }
+        // 3. 备选中文维基百科开放搜索 JSON API
+        if let wikiResults = try? await fetchWikipedia(encodedQuery: encoded, limit: limit),
+           !wikiResults.isEmpty {
+            return wikiResults
+        }
+        throw APIClientError(message: "内置联网搜索未获取到可用结果，请检查网络连接。")
+    }
+
+    private static func fetchBingRSS(urlString: String, limit: Int) async throws -> [WebSearchResult] {
+        guard let url = URL(string: urlString) else { return [] }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.httpMethod = "GET"
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            return []
+        }
+        return Array(RSSItemParser.parse(data: data).prefix(limit))
+    }
+
+    private static func fetchWikipedia(encodedQuery: String, limit: Int) async throws -> [WebSearchResult] {
+        guard let url = URL(string: "https://zh.wikipedia.org/w/api.php?action=query&list=search&srsearch=\(encodedQuery)&format=json&srlimit=\(limit)") else {
+            return []
+        }
+        var req = URLRequest(url: url, timeoutInterval: 8)
+        req.httpMethod = "GET"
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let queryObj = json["query"] as? [String: Any],
+              let list = queryObj["search"] as? [[String: Any]] else {
+            return []
+        }
+        return list.compactMap { item in
+            guard let title = item["title"] as? String, !title.isEmpty else { return nil }
+            let snippetRaw = (item["snippet"] as? String) ?? ""
+            let snippet = snippetRaw.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+            let pageEncoded = title.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
+            return WebSearchResult(
+                title: title,
+                url: "https://zh.wikipedia.org/wiki/\(pageEncoded)",
+                snippet: snippet
+            )
+        }
+    }
+}
+
+private final class RSSItemParser: NSObject, XMLParserDelegate {
+    private var results: [WebSearchResult] = []
+    private var inItem = false
+    private var currentTag = ""
+    private var titleBuf = ""
+    private var linkBuf = ""
+    private var descBuf = ""
+
+    static func parse(data: Data) -> [WebSearchResult] {
+        let handler = RSSItemParser()
+        let parser = XMLParser(data: data)
+        parser.delegate = handler
+        parser.parse()
+        return handler.results
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        currentTag = elementName.lowercased()
+        if currentTag == "item" {
+            inItem = true
+            titleBuf = ""
+            linkBuf = ""
+            descBuf = ""
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard inItem else { return }
+        switch currentTag {
+        case "title": titleBuf += string
+        case "link": linkBuf += string
+        case "description": descBuf += string
+        default: break
+        }
+    }
+
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        if elementName.lowercased() == "item" && inItem {
+            inItem = false
+            let title = titleBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+            let url = linkBuf.trimmingCharacters(in: .whitespacesAndNewlines)
+            let desc = descBuf
+                .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !url.isEmpty && !title.isEmpty {
+                results.append(WebSearchResult(title: title, url: url, snippet: desc))
+            }
+        }
+        currentTag = ""
+    }
 }
 
 enum CustomSearchService {

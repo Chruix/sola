@@ -10,6 +10,14 @@ enum SolaTheme {
         scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.955, green: 0.957, blue: 0.965)
     }
 
+    static func settingsCanvas(for scheme: ColorScheme) -> Color {
+        Color(uiColor: .systemGroupedBackground)
+    }
+
+    static func settingsCardSurface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(white: 0.12) : .white
+    }
+
     static func userBubbleSurface(for scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0.16, green: 0.16, blue: 0.18) : Color(red: 0.949, green: 0.949, blue: 0.960)
     }
@@ -224,5 +232,129 @@ struct DictationWaveformView: View {
             .animation(.easeOut(duration: 0.08), value: levels)
         }
         .clipped()
+    }
+}
+
+/// 水平镜像复制图标（对齐 ChatGPT iOS ChatCopySymbol）
+@MainActor
+enum ChatCopySymbol {
+    private static let symbol = (UIImage(systemName: "square.on.square") ?? UIImage())
+        .withHorizontallyFlippedOrientation()
+    static var image: Image { Image(uiImage: symbol).renderingMode(.template) }
+}
+
+/// 4 根波形柱图标（对齐 ChatGPT iOS VoiceBars）
+struct VoiceBarsIcon: View {
+    var body: some View {
+        HStack(spacing: 2.2) {
+            ForEach(Array([8.5, 17.5, 12.5, 6.8].enumerated()), id: \.offset) { _, h in
+                Capsule()
+                    .frame(width: 2.5, height: h)
+            }
+        }
+        .frame(width: 20, height: 20)
+    }
+}
+
+/// 极简 11pt 呼吸圆点（对齐 ChatGPT iOS 消息等待态，替代生硬的转圈菊花）
+struct StreamingPulseDot: View {
+    @State private var expanded = false
+
+    var body: some View {
+        Circle()
+            .fill(.primary)
+            .frame(width: 11, height: 11)
+            .scaleEffect(expanded ? 1.16 : 0.80)
+            .opacity(expanded ? 0.95 : 0.42)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.85).repeatForever(autoreverses: true)) {
+                    expanded = true
+                }
+            }
+            .accessibilityLabel("正在生成")
+    }
+}
+
+/// 26pt 圆角分组卡片（对齐 ChatGPT iOS GroupCard）
+struct SolaGroupCard<Content: View>: View {
+    var outlined: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content()
+        }
+        .background(SolaTheme.settingsCardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay {
+            if outlined {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.7)
+            }
+        }
+    }
+}
+
+/// 52pt 统一行设置行（对齐 ChatGPT iOS SettingsRow）
+struct SolaSettingsRow: View {
+    let title: String
+    var icon: String? = nil
+    var detail: String? = nil
+    var chevron: Bool = true
+    var color: Color = .primary
+    var pickerIndicator: Bool = false
+    var detailDot: Color? = nil
+
+    var body: some View {
+        HStack(spacing: 14) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle(color)
+                    .frame(width: 24)
+            }
+            Text(title)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 8)
+            HStack(spacing: 6) {
+                if let detailDot {
+                    Circle()
+                        .fill(detailDot)
+                        .frame(width: 12, height: 12)
+                        .accessibilityHidden(true)
+                }
+                if let detail, !detail.isEmpty {
+                    Text(detail)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                if pickerIndicator {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            if chevron && !pickerIndicator {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .font(.system(size: 17))
+        .padding(.horizontal, 18)
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+    }
+}
+
+struct SolaRowDivider: View {
+    @Environment(\.colorScheme) private var colorScheme
+    var body: some View {
+        Divider()
+            .overlay(SolaTheme.hairlineSeparator(for: colorScheme))
+            .padding(.leading, 52)
+            .padding(.trailing, 16)
     }
 }

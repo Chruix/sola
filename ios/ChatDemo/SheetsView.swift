@@ -125,8 +125,12 @@ struct ModelEffortSheet: View {
                         .padding(.horizontal, 16)
                         .frame(minHeight: 48)
                     }
-                    .background(SolaTheme.cardSurface(for: colorScheme))
-                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(SolaTheme.settingsCardSurface(for: colorScheme))
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                    )
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
@@ -352,6 +356,59 @@ struct ComposerPlusPopover: View {
                         store.readDetectedUrlIntoDraft(detectedUrl)
                     }
                 }
+
+                Menu {
+                    Button {
+                        Haptics.selection()
+                        store.setPreset(nil)
+                        onDismiss()
+                    } label: {
+                        HStack {
+                            Text("默认助手")
+                            if store.activePreset == nil { Image(systemName: "checkmark") }
+                        }
+                    }
+                    ForEach(store.settings.promptPresets) { preset in
+                        Button {
+                            Haptics.selection()
+                            store.setPreset(preset.id)
+                            onDismiss()
+                        } label: {
+                            HStack {
+                                Text(preset.name)
+                                if store.activePreset?.id == preset.id { Image(systemName: "checkmark") }
+                            }
+                        }
+                    }
+                    Divider()
+                    Button {
+                        onDismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                            store.showSettings = true
+                        }
+                    } label: {
+                        Label("新建 / 管理提示词", systemImage: "slider.horizontal.3")
+                    }
+                } label: {
+                    HStack(spacing: 13) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 16, weight: .medium))
+                            .frame(width: 38, height: 38)
+                            .background(Color.primary.opacity(0.06), in: Circle())
+                        Text("提示词预设")
+                            .font(.system(size: 16, weight: .medium))
+                        Spacer()
+                        Text(store.activePreset?.name ?? "默认")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(store.activePreset != nil ? accent : .primary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
 
                 Button {
                     Haptics.light()
@@ -763,5 +820,103 @@ struct VoiceOverlayView: View {
                 store.sendCurrentDraft()
             }
         )
+    }
+}
+
+struct SelectTextSheet: View {
+    let text: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 17))
+                    .lineSpacing(5)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            .navigationTitle("自由选字")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+struct ExpandedComposerSheet: View {
+    @Binding var draftText: String
+    let accentColor: Color
+    let onAccentColor: Color
+    let isEditing: Bool
+    let onSend: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let canSend = !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        VStack(spacing: 0) {
+            HStack {
+                Text(isEditing ? "编辑消息" : "全屏输入")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .solaGlassCircle(interactive: true)
+                .accessibilityLabel("收起全屏输入")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            TextEditor(text: $draftText)
+                .font(.system(size: 17))
+                .scrollContentBackground(.hidden)
+                .focused($focused)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+            HStack {
+                Text("\(draftText.count) 字")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    Haptics.light()
+                    onSend()
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(onAccentColor)
+                        .frame(width: 40, height: 40)
+                        .background(canSend ? accentColor : Color.secondary.opacity(0.35), in: Circle())
+                }
+                .disabled(!canSend)
+                .buttonStyle(.plain)
+                .accessibilityLabel("发送消息")
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
+        }
+        .background(SolaTheme.canvasBackground(for: colorScheme))
+        .onAppear {
+            focused = true
+        }
     }
 }

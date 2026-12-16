@@ -38,14 +38,14 @@ struct SidebarView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 44, height: 44)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .solaGlassCircle(interactive: true)
                 .accessibilityLabel("搜索对话内容")
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 22)
             .padding(.top, 8)
             .padding(.bottom, 12)
 
@@ -91,8 +91,8 @@ struct SidebarView: View {
                             .font(.system(size: 16, weight: .semibold))
                     }
                     .foregroundStyle(onAccent)
-                    .padding(.horizontal, 20)
-                    .frame(height: 46)
+                    .padding(.horizontal, 22)
+                    .frame(height: 48)
                     .background(accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -107,14 +107,14 @@ struct SidebarView: View {
                     Image(systemName: "gearshape")
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(.primary)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .solaGlassCircle(interactive: true)
                 .accessibilityLabel("设置")
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 22)
             .padding(.top, 10)
             .padding(.bottom, 12)
         }
