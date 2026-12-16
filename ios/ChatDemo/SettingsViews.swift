@@ -61,7 +61,11 @@ struct SettingsRootSheet: View {
                             NavigationLink {
                                 SearchServiceSettingsView(store: store)
                             } label: {
-                                SolaSettingsRow(title: "联网搜索服务", icon: "globe", detail: store.settings.searchService.provider.label)
+                                SolaSettingsRow(
+                                    title: "联网搜索服务",
+                                    icon: "globe",
+                                    detail: store.settings.searchService.provider == .builtin ? "内置（免配置）" : store.settings.searchService.provider.label
+                                )
                             }
                         }
                     }
@@ -163,7 +167,6 @@ struct SettingsRootSheet: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.leading, 16)
-            .padding(.bottom, -18)
     }
 }
 
