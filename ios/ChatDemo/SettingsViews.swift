@@ -133,7 +133,7 @@ struct SettingsRootSheet: View {
                         AboutSettingsView()
                     } label: {
                         LabeledContent("关于 Sola") {
-                            Text("0.2.0 (build 10)")
+                            Text("0.2.0 (build 11)")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -287,7 +287,7 @@ struct ApiSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingConfig) { config in
             ApiConfigEditorSheet(store: store, initialConfig: config, isNew: false)
-                .tint(store.accentColor(for: colorScheme))
+                .tint(.primary)
         }
         .sheet(isPresented: $showAddSheet) {
             let fresh = ApiConfig(
@@ -300,7 +300,7 @@ struct ApiSettingsView: View {
                 model: ApiProtocol.openai.defaultModels[0]
             )
             ApiConfigEditorSheet(store: store, initialConfig: fresh, isNew: true)
-                .tint(store.accentColor(for: colorScheme))
+                .tint(.primary)
         }
     }
 
@@ -629,11 +629,13 @@ struct AppearanceSettingsView: View {
                         Text(bg.label).tag(bg)
                     }
                 }
+                .tint(.primary)
             }
 
             Section("强调色") {
                 ForEach(AccentPalette.allCases) { palette in
                     let active = store.settings.accentPalette == palette
+                    let paletteColor = palette.accentColor(for: colorScheme)
                     Button {
                         Haptics.selection()
                         store.settings.accentPalette = palette
@@ -641,16 +643,21 @@ struct AppearanceSettingsView: View {
                     } label: {
                         HStack(spacing: 12) {
                             Circle()
-                                .fill(palette.accentColor(for: colorScheme))
+                                .fill(paletteColor)
                                 .frame(width: 22, height: 22)
                                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.3), lineWidth: 0.5))
-                            Text(palette.label).foregroundStyle(.primary)
+                            Text(palette.label)
+                                .foregroundStyle(.primary)
                             Spacer()
                             if active {
-                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(paletteColor)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -775,6 +782,7 @@ private struct PresetEditorSheet: View {
 
 struct ModelParamsView: View {
     @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var tempText: String
     @State private var maxTokensText: String
     @State private var budgetText: String
@@ -861,6 +869,7 @@ struct ModelParamsView: View {
                         store.saveSettings()
                     }
                 ))
+                .tint(store.accentColor(for: colorScheme))
             } header: {
                 Text("生成与记忆参数")
             } footer: {
@@ -899,6 +908,7 @@ struct ModelParamsView: View {
 
 struct McpSettingsView: View {
     @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var loadingTools = false
     @State private var tools: [McpToolInfo] = []
     @State private var statusMsg: String?
@@ -913,6 +923,7 @@ struct McpSettingsView: View {
                         store.saveSettings()
                     }
                 ))
+                .tint(store.accentColor(for: colorScheme))
                 TextField("MCP JSON-RPC 端点 (https://...)", text: Binding(
                     get: { store.settings.mcpConfig.endpoint },
                     set: { store.settings.mcpConfig.endpoint = $0; store.saveSettings() }
@@ -1052,6 +1063,7 @@ struct SearchServiceSettingsView: View {
 struct VoiceSettingsView: View {
     @ObservedObject var store: SolaStore
     @ObservedObject var speech: SpeechService
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -1060,10 +1072,12 @@ struct VoiceSettingsView: View {
                     get: { store.settings.autoRead },
                     set: { Haptics.selection(); store.settings.autoRead = $0; store.saveSettings() }
                 ))
+                .tint(store.accentColor(for: colorScheme))
                 Toggle("免提连续语音模式（VAD 自动发送）", isOn: Binding(
                     get: { store.settings.voiceService.handsFreeVoice },
                     set: { Haptics.selection(); store.settings.voiceService.handsFreeVoice = $0; store.saveSettings() }
                 ))
+                .tint(store.accentColor(for: colorScheme))
             }
 
             Section("TTS 朗读引擎") {
@@ -1119,6 +1133,7 @@ struct VoiceSettingsView: View {
 
 struct PrivacySettingsView: View {
     @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Form {
@@ -1131,6 +1146,7 @@ struct PrivacySettingsView: View {
                         store.saveSettings()
                     }
                 ))
+                .tint(store.accentColor(for: colorScheme))
             } footer: {
                 Text("开启后，每次冷启动或从后台切回前台时需验证面容 ID 或设备密码解锁。")
             }
@@ -1142,6 +1158,7 @@ struct PrivacySettingsView: View {
 
 struct SyncSettingsView: View {
     @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
     @State private var busy = false
     @State private var statusMsg: String?
 
@@ -1152,6 +1169,7 @@ struct SyncSettingsView: View {
                     get: { store.settings.syncConfig.enabled },
                     set: { store.settings.syncConfig.enabled = $0; store.saveSettings() }
                 ))
+                .tint(store.accentColor(for: colorScheme))
             } footer: {
                 Text("使用 PBKDF2-SHA256 + AES-256-GCM（SOL1 格式）在本地加密后再上传，与 Web 端加密格式完全互通。")
             }

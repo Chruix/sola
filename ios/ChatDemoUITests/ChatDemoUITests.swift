@@ -51,24 +51,28 @@ final class ChatDemoUITests: XCTestCase {
         app.buttons["完成"].tap()
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭面板后应回到主界面")
 
-        // 点击 + 弹出更多选项面板（附件、对比、网址提取等）
+        // 点击 + 弹出 ChatGPT 风格悬浮玻璃更多选项气泡
         let plusBtn = app.buttons["更多选项"]
         XCTAssertTrue(plusBtn.waitForExistence(timeout: 5), "底部 + 按钮应可见")
         plusBtn.tap()
-        XCTAssertTrue(app.navigationBars["更多选项"].waitForExistence(timeout: 5), "应弹出更多选项面板")
-        attachScreenshot("02b-native-plus-sheet")
-        app.buttons["关闭"].tap()
+        XCTAssertTrue(app.buttons["相机"].waitForExistence(timeout: 5), "应弹出 ChatGPT 风格更多选项气泡")
+        XCTAssertTrue(app.buttons["文件"].exists)
+        attachScreenshot("02b-native-plus-popover")
+        let dismissPlus = app.buttons["关闭更多选项"]
+        XCTAssertTrue(dismissPlus.waitForExistence(timeout: 3))
+        dismissPlus.tap()
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭更多选项后应回到主界面")
     }
 
-    /// 验证原生抽屉、NavigationStack 设置与基础参数 / API 页面。
+    /// 验证原生抽屉（打开后左上按钮自动隐藏）、NavigationStack 设置与外观强调色无全局染色。
     func testNativeDrawerAndSettingsStack() throws {
         let menu = app.buttons["打开边栏"]
         XCTAssertTrue(menu.waitForExistence(timeout: 15))
         menu.tap()
 
         let closeDrawer = app.buttons["关闭边栏"]
-        XCTAssertTrue(closeDrawer.waitForExistence(timeout: 5), "打开抽屉后推开卡片左上应显示关闭边栏")
+        XCTAssertTrue(closeDrawer.waitForExistence(timeout: 5), "打开抽屉后点击右侧推开卡片应可关闭边栏")
+        XCTAssertFalse(app.buttons["打开边栏"].isHittable, "打开抽屉后左上角按钮应自动隐藏")
         attachScreenshot("03-native-drawer-open")
 
         let settingsBtn = app.buttons["设置"]
@@ -81,6 +85,18 @@ final class ChatDemoUITests: XCTestCase {
         app.staticTexts["基础模型参数"].tap()
         XCTAssertTrue(app.navigationBars["基础模型参数"].waitForExistence(timeout: 5), "应 Push 到基础模型参数页")
         attachScreenshot("05-native-settings-params")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
+
+        app.staticTexts["外观与字体"].tap()
+        XCTAssertTrue(app.navigationBars["外观与字体"].waitForExistence(timeout: 5), "应 Push 到外观与字体页")
+        let amberBtn = app.buttons["暖琥珀"]
+        XCTAssertTrue(amberBtn.waitForExistence(timeout: 5))
+        amberBtn.tap()
+        attachScreenshot("05b-native-settings-appearance")
+        let monoBtn = app.buttons["极简素墨"]
+        if monoBtn.exists { monoBtn.tap() }
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")

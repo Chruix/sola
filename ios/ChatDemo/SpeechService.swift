@@ -7,24 +7,33 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     @Published var isRecording = false
     @Published var transcript = ""
     @Published var voiceEnergy: CGFloat = 0
+    @Published var waveformLevels: [CGFloat] = Array(repeating: 0.04, count: 40)
     @Published var isSpeaking = false
     @Published var speakingMessageId: UUID?
     @Published var errorMessage: String?
+
+    /// 当处于沉浸语音模式时保持 `.playAndRecord + .voiceChat`（硬件 AEC 回声消除），避免朗读切回 `.playback` 打断麦克风链路。
+    var voiceModeActive = false
 
     private let audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let synthesizer = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
+
     private var onFinalHandler: ((String) -> Void)?
     private var onPartialHandler: ((String) -> Void)?
+    private var onBargeInHandler: (() -> Void)?
+    private var onIdleRestartHandler: (() -> Void)?
+    private var onSpeechFinishedHandler: (() -> Void)?
+
     private var stopping = false
+    private var activeSessionToken = UUID()
 
     // 免提连续语音 VAD 状态机
     private var handsFreeActive = false
     private var speechDetectedInUtterance = false
-    private var lastSpeechTime: Date?
-    private var onBargeInHandler: (() -> Void)?
+    private var lastSpeechActivityAt: Date?
 
     override init() {
         super.init()
@@ -34,19 +43,27 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     func toggleRecording(
         handsFree: Bool = false,
         onBargeIn: (() -> Void)? = nil,
+        onIdleRestart: (() -> Void)? = nil,
         onPartial: @escaping (String) -> Void = { _ in },
         onFinal: @escaping (String) -> Void
     ) {
         if isRecording {
             stopRecording()
         } else {
-            startRecording(handsFree: handsFree, onBargeIn: onBargeIn, onPartial: onPartial, onFinal: onFinal)
+            startRecording(
+                handsFree: handsFree,
+                onBargeIn: onBargeIn,
+                onIdleRestart: onIdleRestart,
+                onPartial: onPartial,
+                onFinal: onFinal
+            )
         }
     }
 
     func startRecording(
         handsFree: Bool = false,
         onBargeIn: (() -> Void)? = nil,
+        onIdleRestart: (() -> Void)? = nil,
         onPartial: @escaping (String) -> Void = { _ in },
         onFinal: @escaping (String) -> Void
     ) {
@@ -56,57 +73,79 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         stopping = false
         handsFreeActive = handsFree
         speechDetectedInUtterance = false
-        lastSpeechTime = nil
+        lastSpeechActivityAt = nil
         onBargeInHandler = onBargeIn
+        onIdleRestartHandler = onIdleRestart
         onPartialHandler = onPartial
         onFinalHandler = onFinal
 
+        let token = UUID()
+        activeSessionToken = token
+
         requestPermissions { [weak self] granted in
-            guard let self else { return }
+            guard let self, self.activeSessionToken == token else { return }
             if !granted {
                 self.errorMessage = "请在系统设置中允许 Sola 访问麦克风与语音识别。"
                 return
             }
-            self.beginCapture()
+            self.beginCapture(token: token)
         }
     }
 
     func stopRecording() {
         guard isRecording, !stopping else { return }
         stopping = true
+        let token = activeSessionToken
+        let captured = transcript
         stopAudioEngine()
         recognitionRequest?.endAudio()
 
-        let captured = transcript
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            guard let self, self.stopping else { return }
-            let finalHandler = self.onFinalHandler
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard let self, self.stopping, self.activeSessionToken == token else { return }
             let text = self.transcript.isEmpty ? captured : self.transcript
-            self.cleanupCapture()
-            if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                finalHandler?(text)
-            }
+            self.finishRecognitionCycle(text: text, token: token)
         }
     }
 
     func cancelRecording() {
+        activeSessionToken = UUID()
         stopping = false
         handsFreeActive = false
         onBargeInHandler = nil
+        onIdleRestartHandler = nil
         onFinalHandler = nil
         onPartialHandler = nil
         cleanupCapture()
     }
 
-    func speak(_ text: String, messageId: UUID?, voiceConfig: VoiceServiceConfig = .default) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if isSpeaking && speakingMessageId == messageId {
+    func deactivateVoiceModeSession() {
+        voiceModeActive = false
+        cancelRecording()
+        stopSpeaking()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    func speak(
+        _ text: String,
+        messageId: UUID?,
+        voiceConfig: VoiceServiceConfig = .default,
+        keepPlayAndRecord: Bool = false,
+        onFinished: (() -> Void)? = nil
+    ) {
+        let cleaned = Self.sanitizeForSpeech(text)
+        guard !cleaned.isEmpty else {
+            onFinished?()
+            return
+        }
+        if isSpeaking && speakingMessageId == messageId && onFinished == nil {
             stopSpeaking()
             return
         }
         stopSpeaking()
+        onSpeechFinishedHandler = onFinished
+
+        let useDuplex = keepPlayAndRecord || voiceModeActive
 
         if voiceConfig.ttsProvider == .openai && !voiceConfig.origin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             speakingMessageId = messageId
@@ -114,31 +153,27 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 do {
-                    let data = try await APIClient.synthesizeSpeech(config: voiceConfig, text: String(trimmed.prefix(3500)))
+                    let data = try await APIClient.synthesizeSpeech(config: voiceConfig, text: String(cleaned.prefix(3500)))
                     guard self.speakingMessageId == messageId else { return }
-                    let session = AVAudioSession.sharedInstance()
-                    try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-                    try? session.setActive(true)
+                    self.configurePlaybackSession(duplexVoiceChat: useDuplex)
                     let player = try AVAudioPlayer(data: data)
                     player.delegate = self
                     self.audioPlayer = player
                     player.play()
                 } catch {
-                    self.speakWithSystem(trimmed, messageId: messageId)
+                    guard self.speakingMessageId == messageId else { return }
+                    self.speakWithSystem(cleaned, messageId: messageId, duplexVoiceChat: useDuplex)
                 }
             }
             return
         }
 
-        speakWithSystem(trimmed, messageId: messageId)
+        speakWithSystem(cleaned, messageId: messageId, duplexVoiceChat: useDuplex)
     }
 
-    private func speakWithSystem(_ trimmed: String, messageId: UUID?) {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
-        try? session.setActive(true)
-
-        let utterance = AVSpeechUtterance(string: trimmed)
+    private func speakWithSystem(_ cleaned: String, messageId: UUID?, duplexVoiceChat: Bool) {
+        configurePlaybackSession(duplexVoiceChat: duplexVoiceChat)
+        let utterance = AVSpeechUtterance(string: cleaned)
         utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
         speakingMessageId = messageId
@@ -147,6 +182,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     }
 
     func stopSpeaking() {
+        onSpeechFinishedHandler = nil
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
@@ -158,8 +194,12 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
-            self?.isSpeaking = false
-            self?.speakingMessageId = nil
+            guard let self else { return }
+            let cb = self.onSpeechFinishedHandler
+            self.onSpeechFinishedHandler = nil
+            self.isSpeaking = false
+            self.speakingMessageId = nil
+            cb?()
         }
     }
 
@@ -172,10 +212,30 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor [weak self] in
-            self?.audioPlayer = nil
-            self?.isSpeaking = false
-            self?.speakingMessageId = nil
+            guard let self else { return }
+            let cb = self.onSpeechFinishedHandler
+            self.onSpeechFinishedHandler = nil
+            self.audioPlayer = nil
+            self.isSpeaking = false
+            self.speakingMessageId = nil
+            cb?()
         }
+    }
+
+    // MARK: - Permissions & Audio Session
+
+    private func configurePlaybackSession(duplexVoiceChat: Bool) {
+        let session = AVAudioSession.sharedInstance()
+        if duplexVoiceChat {
+            try? session.setCategory(
+                .playAndRecord,
+                mode: .voiceChat,
+                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+            )
+        } else {
+            try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+        }
+        try? session.setActive(true)
     }
 
     private func requestPermissions(_ completion: @escaping (Bool) -> Void) {
@@ -196,31 +256,54 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
     }
 
-    private func beginCapture() {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")) ?? SFSpeechRecognizer(),
+    private func beginCapture(token: UUID) {
+        guard activeSessionToken == token else { return }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+                ?? SFSpeechRecognizer(locale: Locale.current)
+                ?? SFSpeechRecognizer(),
               recognizer.isAvailable else {
             errorMessage = "当前设备语音识别暂不可用。"
             return
         }
+
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try session.setCategory(
+                .playAndRecord,
+                mode: voiceModeActive ? .voiceChat : .measurement,
+                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+            )
+            try session.setActive(true)
 
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.shouldReportPartialResults = true
+            if #available(iOS 16.0, *) {
+                request.addsPunctuation = true
+            }
             recognitionRequest = request
 
             let inputNode = audioEngine.inputNode
-            let format = inputNode.outputFormat(forBus: 0)
             inputNode.removeTap(onBus: 0)
-            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self, weak request] buffer, _ in
+            var format = inputNode.outputFormat(forBus: 0)
+            if format.sampleRate <= 0 || format.channelCount == 0 {
+                audioEngine.reset()
+                format = inputNode.outputFormat(forBus: 0)
+            }
+            let tapFormat: AVAudioFormat? = (format.sampleRate > 0 && format.channelCount > 0) ? format : nil
+
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self, weak request] buffer, _ in
                 request?.append(buffer)
                 let rms = Self.computeRMS(buffer: buffer)
                 Task { @MainActor [weak self] in
-                    guard let self, self.isRecording else { return }
-                    let smoothed = self.voiceEnergy * 0.65 + rms * 0.35
+                    guard let self, self.isRecording, self.activeSessionToken == token else { return }
+                    let smoothed = self.voiceEnergy * 0.62 + rms * 0.38
                     self.voiceEnergy = smoothed
+                    var levels = self.waveformLevels
+                    if !levels.isEmpty {
+                        levels.removeFirst()
+                        levels.append(min(1, max(0.04, smoothed)))
+                        self.waveformLevels = levels
+                    }
                     self.stepVad(energy: smoothed)
                 }
             }
@@ -231,50 +314,84 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
             recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self, self.activeSessionToken == token else { return }
                     if let result {
                         let text = result.bestTranscription.formattedString
-                        self.transcript = text
-                        self.onPartialHandler?(text)
-                        if result.isFinal {
-                            let handler = self.onFinalHandler
-                            self.cleanupCapture()
+                        if text != self.transcript {
+                            self.transcript = text
                             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                handler?(text)
+                                self.speechDetectedInUtterance = true
+                                self.lastSpeechActivityAt = Date()
                             }
+                            self.onPartialHandler?(text)
+                        }
+                        if result.isFinal {
+                            self.finishRecognitionCycle(text: text, token: token)
                             return
                         }
                     }
                     if let error {
                         let wasStopping = self.stopping
                         let fallback = self.transcript
-                        let handler = self.onFinalHandler
-                        self.cleanupCapture()
-                        if wasStopping && !fallback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            handler?(fallback)
-                        } else if !wasStopping {
-                            self.errorMessage = error.localizedDescription
+                        let nsErr = error as NSError
+                        let isNoSpeechOrCancel = Self.isBenignSpeechError(nsErr)
+                        let idleHandler = self.onIdleRestartHandler
+                        let isHandsFree = self.handsFreeActive
+
+                        if wasStopping || !fallback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.finishRecognitionCycle(text: fallback, token: token)
+                        } else {
+                            self.cleanupCapture()
+                            if isNoSpeechOrCancel {
+                                if isHandsFree {
+                                    idleHandler?()
+                                }
+                            } else {
+                                self.errorMessage = Self.localizedSpeechError(nsErr)
+                            }
                         }
                     }
                 }
             }
         } catch {
             cleanupCapture()
-            errorMessage = error.localizedDescription
+            errorMessage = "语音启动失败：\(error.localizedDescription)"
+        }
+    }
+
+    private func finishRecognitionCycle(text: String, token: UUID) {
+        guard activeSessionToken == token else { return }
+        activeSessionToken = UUID()
+        let finalHandler = onFinalHandler
+        onFinalHandler = nil
+        onPartialHandler = nil
+        onIdleRestartHandler = nil
+        cleanupCapture()
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            finalHandler?(trimmed)
         }
     }
 
     private func stepVad(energy: CGFloat) {
         guard handsFreeActive && !stopping else { return }
-        if energy > 0.14 {
-            if isSpeaking {
+        if isSpeaking {
+            // 开启硬件 .voiceChat AEC 后，仅在显著人声开口时触发打断
+            if energy > 0.48 {
                 stopSpeaking()
                 onBargeInHandler?()
+                speechDetectedInUtterance = true
+                lastSpeechActivityAt = Date()
             }
+            return
+        }
+
+        if energy > 0.14 {
             speechDetectedInUtterance = true
-            lastSpeechTime = Date()
-        } else if speechDetectedInUtterance, let last = lastSpeechTime,
-                  Date().timeIntervalSince(last) >= 1.15,
+            lastSpeechActivityAt = Date()
+        } else if speechDetectedInUtterance,
+                  let last = lastSpeechActivityAt,
+                  Date().timeIntervalSince(last) >= 1.35,
                   !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             stopRecording()
         }
@@ -285,20 +402,50 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             audioEngine.stop()
         }
         audioEngine.inputNode.removeTap(onBus: 0)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !voiceModeActive && !isSpeaking {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     private func cleanupCapture() {
         stopping = false
         isRecording = false
         voiceEnergy = 0
+        waveformLevels = Array(repeating: 0.04, count: 40)
         speechDetectedInUtterance = false
-        lastSpeechTime = nil
+        lastSpeechActivityAt = nil
         stopAudioEngine()
         recognitionRequest?.endAudio()
         recognitionRequest = nil
         recognitionTask?.cancel()
         recognitionTask = nil
+    }
+
+    private static func isBenignSpeechError(_ error: NSError) -> Bool {
+        if error.domain == "kAFAssistantErrorDomain" {
+            // 203/209/216/301: 取消/无输入/超时；1110: 未检测到语音 (No speech detected)
+            return [203, 209, 216, 301, 1110].contains(error.code)
+        }
+        return error.code == 1110 || error.code == 216 || error.code == 301
+    }
+
+    private static func localizedSpeechError(_ error: NSError) -> String {
+        if error.domain == "kLSRErrorDomain" || error.localizedDescription.lowercased().contains("siri") {
+            return "请先在系统「设置 → 键盘」中启用听写功能，或检查语音识别权限。"
+        }
+        return "语音识别中断：\(error.localizedDescription)"
+    }
+
+    private static func sanitizeForSpeech(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "" }
+        // 跳过超长代码块正文，避免朗读一堆符号
+        text = text.replacingOccurrences(of: "```[\\s\\S]*?```", with: "。代码部分已省略。", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\\$\\$[\\s\\S]*?\\$\\$", with: " 公式 ", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\\[([^\\]]+)\\]\\([^\\)]+\\)", with: "$1", options: .regularExpression)
+        text = text.replacingOccurrences(of: "[#*`~_>|]", with: " ", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     nonisolated private static func computeRMS(buffer: AVAudioPCMBuffer) -> CGFloat {

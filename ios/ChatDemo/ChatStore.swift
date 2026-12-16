@@ -17,6 +17,7 @@ final class SolaStore: ObservableObject {
     @Published var ephemeralMessages: [ChatMessage] = []
 
     @Published var voiceMode = false
+    @Published var voiceReplyDidFinishTick: Int = 0
     @Published var sidebarOpen = false
     @Published var showSettings = false
     @Published var showConversationSearch = false
@@ -874,8 +875,19 @@ final class SolaStore: ObservableObject {
                 }
             }
         }
-        if error == nil && settings.autoRead && !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            speech.speak(finalText, messageId: messageId, voiceConfig: settings.voiceService)
+        let shouldAutoSpeak = error == nil && (settings.autoRead || voiceMode) && !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if shouldAutoSpeak {
+            let inVoiceMode = voiceMode
+            speech.speak(
+                finalText,
+                messageId: messageId,
+                voiceConfig: settings.voiceService,
+                keepPlayAndRecord: inVoiceMode
+            ) { [weak self] in
+                self?.voiceReplyDidFinishTick &+= 1
+            }
+        } else if voiceMode {
+            voiceReplyDidFinishTick &+= 1
         }
     }
 

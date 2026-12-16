@@ -169,3 +169,60 @@ struct ThinkingGaugeView: View {
         .animation(.spring(response: 0.28, dampingFraction: 0.78), value: effort)
     }
 }
+
+/// 虚线对话气泡图标（对标 ChatGPT iOS Temporary Chat 按钮）
+struct TemporaryChatGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = rect.width * 0.45
+        for (start, end) in [(205.0, 264.0), (282.0, 346.0), (4.0, 67.0), (85.0, 132.0), (154.0, 186.0)] {
+            path.move(
+                to: CGPoint(
+                    x: center.x + cos(start * .pi / 180) * radius,
+                    y: center.y + sin(start * .pi / 180) * radius
+                )
+            )
+            path.addArc(
+                center: center,
+                radius: radius,
+                startAngle: .degrees(start),
+                endAngle: .degrees(end),
+                clockwise: false
+            )
+        }
+        path.move(to: CGPoint(x: rect.width * 0.15, y: rect.height * 0.72))
+        path.addLine(to: CGPoint(x: rect.width * 0.10, y: rect.height * 0.97))
+        path.addLine(to: CGPoint(x: rect.width * 0.32, y: rect.height * 0.88))
+        return path
+    }
+}
+
+/// 实时听写波形胶囊条（对标 ChatGPT iOS DictationWaveform）
+struct DictationWaveformView: View {
+    let levels: [CGFloat]
+    var tint: Color = .secondary
+
+    var body: some View {
+        GeometryReader { geo in
+            let availableWidth = max(12, geo.size.width)
+            let availableHeight = max(8, geo.size.height)
+            let count = Int(min(128, max(8, floor(availableWidth / 6))))
+            let peak = min(availableHeight, 24)
+            let baseline: CGFloat = 3
+
+            HStack(spacing: 3) {
+                ForEach(0..<count, id: \.self) { idx in
+                    let sample = levels.isEmpty ? 0 : levels[idx % levels.count]
+                    let clamped = sample.isFinite ? min(1, max(0, sample)) : 0
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: 3, height: baseline + clamped * (peak - baseline))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.08), value: levels)
+        }
+        .clipped()
+    }
+}
