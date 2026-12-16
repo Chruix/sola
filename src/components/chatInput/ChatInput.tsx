@@ -498,7 +498,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 recording && styles.voiceMicRecording
               )}
               aria-label={t('holdToTalk')}
-              aria-pressed={recording}
+              data-recording={recording ? 'true' : undefined}
               aria-disabled={!voice.available}
               onPointerDown={(event) => {
                 if (!voice.available) {

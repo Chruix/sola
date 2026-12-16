@@ -204,9 +204,6 @@ final class NativeBridgeModel: ObservableObject {
     func toggleAutoRead() { call("window.__chatDemoNativeBridge.toggleAutoRead()") }
     func newChat() { call("window.__chatDemoNativeBridge.newChat()") }
     func setVoiceMode(_ enabled: Bool) {
-        if nativeReady {
-            voiceMode = enabled
-        }
         call("window.__chatDemoNativeBridge.setVoiceMode(\(enabled ? "true" : "false"))")
     }
     func toggleEphemeral() { call("window.__chatDemoNativeBridge.toggleEphemeral()") }
