@@ -5,15 +5,18 @@ struct ModelEffortSheet: View {
     @ObservedObject var store: SolaStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var showCustomSheet = false
 
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
         let caps = store.activeCapabilities
-        let effort = store.currentEffort
+        let levels = store.activeThinkingLevels
+        let currentOption = store.currentEffortOption
+        let levelSource = store.activeConfig.thinkingLevelSource(for: store.activeConfig.model)
 
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
                     Menu {
                         ForEach(store.settings.apiConfigs) { api in
                             Section(api.name) {
@@ -38,8 +41,9 @@ struct ModelEffortSheet: View {
                             Text(store.activeConfig.model)
                                 .font(.headline.weight(.semibold))
                                 .foregroundStyle(.primary)
+                                .lineLimit(1)
                             if caps.thinking {
-                                Text(effort.label)
+                                Text(currentOption.label)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -54,16 +58,53 @@ struct ModelEffortSheet: View {
 
                     if caps.thinking {
                         EffortStepSlider(
-                            effort: effort,
+                            levels: levels,
+                            selected: currentOption,
                             accentColor: accent,
                             onAccentColor: store.onAccentColor(for: colorScheme),
-                            onSelect: { newEffort in
-                                if newEffort != store.currentEffort {
+                            onSelect: { newOption in
+                                if newOption != store.currentEffortOption {
                                     Haptics.selection()
-                                    store.applyEffort(newEffort)
+                                    store.selectThinkingLevel(newOption)
                                 }
                             }
                         )
+
+                        HStack(spacing: 8) {
+                            Text("挡位来源：\(levelSource)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button {
+                                Haptics.light()
+                                store.refreshActiveModelMetadataIfNeeded(force: true)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if store.isRefreshingMetadata {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.clockwise")
+                                    }
+                                    Text("刷新")
+                                }
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(accent)
+                            }
+                            .buttonStyle(.plain)
+
+                            Text("·")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+
+                            Button("自定义挡位") {
+                                Haptics.light()
+                                showCustomSheet = true
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(accent)
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 4)
                     }
 
                     VStack(spacing: 0) {
@@ -143,31 +184,40 @@ struct ModelEffortSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
+            .onAppear {
+                store.refreshActiveModelMetadataIfNeeded()
+            }
+            .sheet(isPresented: $showCustomSheet) {
+                CustomThinkingLevelsSheet(store: store)
+            }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }
 
 private struct EffortStepSlider: View {
-    let effort: ReasoningEffort
+    let levels: [ThinkingLevelOption]
+    let selected: ThinkingLevelOption
     let accentColor: Color
     let onAccentColor: Color
-    let onSelect: (ReasoningEffort) -> Void
+    let onSelect: (ThinkingLevelOption) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    private let steps = ReasoningEffort.allCases
 
     var body: some View {
+        let count = max(1, levels.count)
+        let selectedIdx = levels.firstIndex(where: { $0.id == selected.id }) ?? 0
+
         VStack(spacing: 8) {
             GeometryReader { geo in
                 let width = max(1, geo.size.width)
                 let thumbDiameter: CGFloat = 38
                 let trackPadding: CGFloat = 4
-                let minFill = thumbDiameter + trackPadding * 2
+                let minFill = min(width, thumbDiameter + trackPadding * 2)
                 let usable = max(1, width - minFill)
-                let progress = CGFloat(effort.stepIndex) / 3.0
-                let fillWidth = minFill + usable * progress
+                let progress = count > 1 ? CGFloat(selectedIdx) / CGFloat(count - 1) : 1.0
+                let fillWidth = count > 1 ? (minFill + usable * progress) : width
 
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -187,40 +237,44 @@ private struct EffortStepSlider: View {
                                 .shadow(color: Color.black.opacity(0.16), radius: 4, y: 1)
                                 .padding(.trailing, trackPadding)
                         }
-                        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: effort)
+                        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: selectedIdx)
 
-                    HStack {
-                        ForEach(steps) { step in
-                            Spacer(minLength: 0)
-                            Circle()
-                                .fill(step.stepIndex < effort.stepIndex ? onAccentColor.opacity(0.6) : Color.secondary.opacity(0.45))
-                                .frame(width: 6, height: 6)
-                                .opacity(step == effort ? 0 : 1)
-                            Spacer(minLength: 0)
+                    if count > 1 {
+                        HStack {
+                            ForEach(0..<count, id: \.self) { idx in
+                                Spacer(minLength: 0)
+                                Circle()
+                                    .fill(idx < selectedIdx ? onAccentColor.opacity(0.6) : Color.secondary.opacity(0.45))
+                                    .frame(width: 6, height: 6)
+                                    .opacity(idx == selectedIdx ? 0 : 1)
+                                Spacer(minLength: 0)
+                            }
                         }
+                        .padding(.horizontal, 12)
                     }
-                    .padding(.horizontal, 12)
                 }
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
+                            guard count > 1 else { return }
                             let ratio = min(1, max(0, value.location.x / width))
-                            let idx = Int((ratio * 3.0).rounded())
-                            onSelect(ReasoningEffort.fromIndex(idx))
+                            let idx = min(count - 1, max(0, Int((ratio * CGFloat(count - 1)).rounded())))
+                            onSelect(levels[idx])
                         }
                 )
             }
             .frame(height: 54)
 
             HStack {
-                ForEach(steps) { step in
+                ForEach(levels) { step in
                     Button {
                         onSelect(step)
                     } label: {
                         Text(step.label)
-                            .font(.footnote.weight(step == effort ? .semibold : .medium))
-                            .foregroundStyle(step == effort ? .primary : .secondary)
+                            .font(.footnote.weight(step.id == selected.id ? .semibold : .medium))
+                            .foregroundStyle(step.id == selected.id ? .primary : .secondary)
+                            .lineLimit(1)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.plain)
@@ -230,10 +284,129 @@ private struct EffortStepSlider: View {
     }
 }
 
+struct CustomThinkingLevelsSheet: View {
+    @ObservedObject var store: SolaStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var draftLevels: [ThinkingLevelOption] = []
+    @State private var newLabel = ""
+    @State private var newWireId = ""
+    @State private var newBudgetText = ""
+
+    var body: some View {
+        let accent = store.accentColor(for: colorScheme)
+        let modelId = store.activeConfig.model
+        let apiId = store.activeConfig.id
+
+        NavigationStack {
+            List {
+                Section("当前模型：\(modelId)") {
+                    ForEach(draftLevels) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.label).font(.body.weight(.medium))
+                                Text("参数值: \(item.id)\(item.budgetTokens.map { " · 预算 \($0) tokens" } ?? "")")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !item.isOff {
+                                Button(role: .destructive) {
+                                    draftLevels.removeAll { $0.id == item.id }
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                        .foregroundStyle(.red.opacity(0.85))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+
+                Section("快速增减常见挡位") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(ThinkingLevelOption.commonPresets) { preset in
+                                let enabled = draftLevels.contains(where: { $0.id == preset.id })
+                                Button {
+                                    Haptics.selection()
+                                    if enabled {
+                                        draftLevels.removeAll { $0.id == preset.id }
+                                    } else {
+                                        draftLevels.append(preset)
+                                    }
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: enabled ? "checkmark.circle.fill" : "plus.circle")
+                                        Text("\(preset.label)(\(preset.id))")
+                                    }
+                                    .font(.caption.weight(.medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(enabled ? accent.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+                                    .foregroundStyle(enabled ? accent : .primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section("添加自定义挡位") {
+                    TextField("显示名称（如：深度推理）", text: $newLabel)
+                    TextField("请求参数值（如：xhigh / max / high）", text: $newWireId)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("可选思考预算 Tokens（如：16384）", text: $newBudgetText)
+                        .keyboardType(.numberPad)
+                    Button("添加到列表") {
+                        let wire = newWireId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        guard !wire.isEmpty else { return }
+                        let label = newLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let budget = Int(newBudgetText.trimmingCharacters(in: .whitespacesAndNewlines))
+                        let option = ThinkingLevelOption(id: wire, label: label.isEmpty ? wire.uppercased() : label, budgetTokens: budget)
+                        draftLevels.removeAll { $0.id == option.id }
+                        draftLevels.append(option)
+                        newLabel = ""
+                        newWireId = ""
+                        newBudgetText = ""
+                    }
+                    .disabled(newWireId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                Section {
+                    Button("恢复为模型自动识别挡位", role: .destructive) {
+                        store.setCustomThinkingLevels(nil, forApiId: apiId, model: modelId)
+                        dismiss()
+                    }
+                }
+            }
+            .navigationTitle("自定义思考挡位")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        store.setCustomThinkingLevels(draftLevels, forApiId: apiId, model: modelId)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                draftLevels = store.activeThinkingLevels
+            }
+        }
+    }
+}
+
 struct ComposerPlusPopover: View {
     @ObservedObject var store: SolaStore
-    @Binding var photoItems: [PhotosPickerItem]
     let onPickCamera: () -> Void
+    let onPickRecentPhotos: () -> Void
     let onPickFiles: () -> Void
     let onDismiss: () -> Void
 
@@ -247,13 +420,7 @@ struct ComposerPlusPopover: View {
             if caps.vision || caps.files {
                 HStack(spacing: 10) {
                     quickMediaTile(title: "相机", symbol: "camera", action: onPickCamera)
-
-                    PhotosPicker(selection: $photoItems, maxSelectionCount: 4, matching: .images) {
-                        quickMediaTileLabel(title: "照片", symbol: "photo.on.rectangle")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("照片")
-
+                    quickMediaTile(title: "照片", symbol: "photo.on.rectangle", action: onPickRecentPhotos)
                     quickMediaTile(title: "文件", symbol: "doc", action: onPickFiles)
                 }
                 .padding(.horizontal, 14)
@@ -270,20 +437,27 @@ struct ComposerPlusPopover: View {
                     Button {
                         Haptics.selection()
                         store.settings.thinkingEnabled.toggle()
-                        if store.settings.thinkingEnabled && store.settings.reasoningEffort == .off {
-                            store.settings.reasoningEffort = .medium
+                        if store.settings.thinkingEnabled && store.currentEffortOption.isOff {
+                            if let first = store.activeThinkingLevels.first(where: { !$0.isOff }) {
+                                store.selectThinkingLevel(first)
+                            }
+                        } else {
+                            store.saveSettings()
                         }
-                        store.saveSettings()
                     } label: {
                         HStack(spacing: 13) {
-                            ThinkingGaugeView(effort: store.currentEffort, accentColor: accent)
+                            ThinkingGaugeView(
+                                progress: store.currentEffortProgress,
+                                isActive: !store.currentEffortOption.isOff,
+                                accentColor: accent
+                            )
                                 .frame(width: 38, height: 38)
                                 .background(Color.primary.opacity(0.06), in: Circle())
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("深度思考")
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundStyle(store.settings.thinkingEnabled ? accent : .primary)
-                                Text(store.currentEffort.label)
+                                Text(store.currentEffortOption.label)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -583,173 +757,189 @@ struct CameraPickerSheet: UIViewControllerRepresentable {
 struct VoiceOverlayView: View {
     @ObservedObject var store: SolaStore
     @ObservedObject var speech: SpeechService
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isMuted = false
+    @State private var showTranscript = false
+    @State private var voiceDraft = ""
+    @State private var collapseStarted: Date?
+    @FocusState private var composerFocused: Bool
+
+    private enum OrbCollapseCurve {
+        static let duration: TimeInterval = 0.5
+        private static let diameters = [594.0, 270, 162, 238, 256, 240, 236]
+        private static let centers = [875.0, 1101, 1217, 1233, 1220, 1212, 1210]
+
+        static func sample(elapsed: TimeInterval, fromSize: Double, fromY: Double, toSize: Double, toY: Double) -> (Double, Double) {
+            guard elapsed.isFinite, elapsed > 0 else { return (fromSize, fromY) }
+            guard elapsed < duration else { return (toSize, toY) }
+            let pos = elapsed / duration * 6.0
+            let idx = min(5, Int(pos))
+            let frac = pos - Double(idx)
+            let d = diameters[idx] + (diameters[idx + 1] - diameters[idx]) * frac
+            let c = centers[idx] + (centers[idx + 1] - centers[idx]) * frac
+            let dProg = (d - 594.0) / (236.0 - 594.0)
+            let cProg = (c - 875.0) / (1210.0 - 875.0)
+            return (
+                max(1, fromSize + (toSize - fromSize) * dProg),
+                fromY + (toY - fromY) * cProg
+            )
+        }
+    }
 
     var body: some View {
-        let accent = store.accentColor(for: colorScheme)
-        let onAccent = store.onAccentColor(for: colorScheme)
         let handsFree = store.settings.voiceService.handsFreeVoice
         let hasMessages = !store.currentMessages.isEmpty
+        let persona = SolaVoicePersona.resolve(store.settings.voicePersonaId)
 
-        VStack(spacing: 16) {
-            if hasMessages {
-                ScrollViewReader { proxy in
-                    ScrollView(showsIndicators: false) {
-                        LazyVStack(alignment: .leading, spacing: 14) {
-                            Color.clear.frame(height: 54)
-                            ForEach(store.currentMessages) { msg in
-                                HStack {
-                                    if msg.role == .user { Spacer(minLength: 42) }
-                                    Text(msg.content.isEmpty ? "…" : msg.content)
-                                        .font(.system(size: 16))
-                                        .lineSpacing(3)
-                                        .foregroundStyle(.primary)
-                                        .padding(msg.role == .user ? 12 : 0)
-                                        .background(
-                                            msg.role == .user ? SolaTheme.userBubbleSurface(for: colorScheme) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                        )
-                                    if msg.role == .assistant { Spacer(minLength: 0) }
+        GeometryReader { geo in
+            let fullHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let restingDiameter = 194.0
+            let restingY = fullHeight * (420.0 / 852.0) - geo.safeAreaInsets.top - (store.showVoiceSettingsInOverlay ? 72.0 : 0)
+            let compactDiameter = 86.0
+            let compactY = 54.0
+
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                if showTranscript && hasMessages {
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            LazyVStack(alignment: .leading, spacing: 14) {
+                                Color.clear.frame(height: 112)
+                                ForEach(store.currentMessages) { msg in
+                                    HStack {
+                                        if msg.role == .user { Spacer(minLength: 44) }
+                                        Text(msg.content.isEmpty ? "…" : msg.content)
+                                            .font(.system(size: 16))
+                                            .lineSpacing(3)
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, msg.role == .user ? 14 : 0)
+                                            .padding(.vertical, msg.role == .user ? 10 : 2)
+                                            .background(
+                                                msg.role == .user ? Color.white.opacity(0.14) : Color.clear,
+                                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            )
+                                        if msg.role == .assistant { Spacer(minLength: 0) }
+                                    }
+                                    .id(msg.id)
                                 }
-                                .id(msg.id)
+                                Color.clear.frame(height: 16).id("voice-bottom")
                             }
-                            Color.clear.frame(height: 6).id("voice-bottom")
+                            .padding(.horizontal, 20)
                         }
-                        .padding(.horizontal, 20)
+                        .onChange(of: store.currentMessages.count) { _ in
+                            withAnimation { proxy.scrollTo("voice-bottom", anchor: .bottom) }
+                        }
+                        .onChange(of: store.currentMessages.last?.content) { _ in
+                            proxy.scrollTo("voice-bottom", anchor: .bottom)
+                        }
                     }
-                    .onChange(of: store.currentMessages.count) { _ in
-                        withAnimation { proxy.scrollTo("voice-bottom", anchor: .bottom) }
-                    }
-                    .onChange(of: store.currentMessages.last?.content) { _ in
-                        proxy.scrollTo("voice-bottom", anchor: .bottom)
-                    }
+                    .padding(.bottom, 108)
+                    .transition(.opacity)
                 }
-            } else {
-                Spacer()
-            }
 
-            Button {
-                if speech.isSpeaking || store.isStreaming {
-                    Haptics.light()
-                    speech.stopSpeaking()
-                    store.stopStreaming()
-                    if handsFree && !isMuted {
-                        startHandsFreeCycle()
-                    }
-                }
-            } label: {
-                MetalVoiceOrb(
-                    size: hasMessages ? 88 : 168,
-                    accent: store.settings.accentPalette,
-                    energy: speech.voiceEnergy
-                )
-            }
-            .buttonStyle(.plain)
-            .animation(.spring(response: 0.42, dampingFraction: 0.84), value: hasMessages)
-
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Text(statusHeadline)
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: collapseStarted == nil || reduceMotion)) { timeline in
+                    let targetSize = (showTranscript && hasMessages) ? compactDiameter : restingDiameter
+                    let targetY = (showTranscript && hasMessages) ? compactY : restingY
+                    let sampled = collapseStarted.map { start in
+                        OrbCollapseCurve.sample(
+                            elapsed: timeline.date.timeIntervalSince(start),
+                            fromSize: restingDiameter,
+                            fromY: restingY,
+                            toSize: targetSize,
+                            toY: targetY
+                        )
+                    } ?? (targetSize, targetY)
 
                     Button {
-                        Haptics.selection()
-                        store.settings.voiceService.handsFreeVoice.toggle()
-                        store.saveSettings()
-                        if store.settings.voiceService.handsFreeVoice && !isMuted {
-                            startHandsFreeCycle()
-                        } else if !store.settings.voiceService.handsFreeVoice && speech.isRecording {
-                            speech.cancelRecording()
+                        if speech.isSpeaking || store.isStreaming {
+                            Haptics.light()
+                            speech.stopSpeaking()
+                            store.stopStreaming()
+                            if handsFree && !isMuted {
+                                startHandsFreeCycle()
+                            }
                         }
                     } label: {
-                        Text("免提连续对话")
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                handsFree ? accent.opacity(0.16) : SolaTheme.cardSurface(for: colorScheme),
-                                in: Capsule()
-                            )
-                            .foregroundStyle(handsFree ? accent : .secondary)
+                        MetalVoiceOrb(
+                            size: sampled.0,
+                            accent: store.settings.accentPalette,
+                            energy: speech.voiceEnergy
+                        )
                     }
                     .buttonStyle(.plain)
+                    .position(x: geo.size.width / 2, y: sampled.1)
                 }
 
-                if !speech.transcript.isEmpty {
-                    Text(speech.transcript)
-                        .font(.body)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.primary)
-                        .padding(.horizontal, 28)
-                        .lineLimit(3)
-                } else if let err = speech.errorMessage, !err.isEmpty {
-                    Text(err)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 28)
-                }
-            }
-            .frame(minHeight: hasMessages ? 52 : 76)
+                VStack {
+                    Spacer()
 
-            if !hasMessages {
-                Spacer()
-            }
+                    if !showTranscript || !hasMessages {
+                        VStack(spacing: 10) {
+                            Text(statusHeadline)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.75))
 
-            HStack(spacing: 18) {
-                Button {
-                    Haptics.light()
-                    if speech.isSpeaking || store.isStreaming {
-                        speech.stopSpeaking()
-                        store.stopStreaming()
-                        if handsFree && !isMuted {
-                            startHandsFreeCycle()
+                            if !speech.transcript.isEmpty {
+                                Text(speech.transcript)
+                                    .font(.system(size: 18, weight: .medium))
+                                    .multilineTextAlignment(.center)
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 28)
+                                    .lineLimit(3)
+                            } else if let latest = store.currentMessages.last,
+                                      latest.role == .assistant,
+                                      !latest.content.isEmpty,
+                                      (speech.isSpeaking || store.isStreaming) {
+                                Text(latest.content)
+                                    .font(.system(size: 15))
+                                    .multilineTextAlignment(.center)
+                                    .foregroundStyle(.white.opacity(0.82))
+                                    .padding(.horizontal, 28)
+                                    .lineLimit(3)
+                            } else if let err = speech.errorMessage, !err.isEmpty {
+                                Text(err)
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 28)
+                            } else {
+                                Text("\(persona.name) · \(handsFree ? "免提实时对话" : "单轮按键说话")")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.45))
+                            }
                         }
-                    } else if handsFree {
-                        isMuted.toggle()
-                        if isMuted {
-                            speech.cancelRecording()
-                        } else {
-                            startHandsFreeCycle()
-                        }
-                    } else if speech.isRecording {
-                        speech.stopRecording()
-                    } else {
-                        startSingleTurnCapture()
+                        .padding(.bottom, 28)
                     }
-                } label: {
-                    Image(systemName: primaryMicSymbol)
-                        .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(speech.isRecording ? .red : .primary)
-                        .frame(width: 68, height: 68)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .solaGlassCircle(interactive: true)
-                .accessibilityLabel("按住说话")
 
-                Button {
-                    Haptics.light()
-                    speech.deactivateVoiceModeSession()
-                    store.voiceMode = false
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(onAccent)
-                        .frame(width: 56, height: 56)
-                        .background(accent, in: Circle())
+                    voiceControlsBar(handsFree: handsFree, hasMessages: hasMessages)
+                        .padding(.horizontal, composerFocused ? 14 : 28)
+                        .padding(.bottom, 28)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("切换至键盘")
+
+                if store.showVoiceSettingsInOverlay {
+                    Color.black.opacity(0.55)
+                        .ignoresSafeArea()
+                        .onTapGesture {
+                            withAnimation(.snappy(duration: 0.24)) {
+                                store.showVoiceSettingsInOverlay = false
+                            }
+                        }
+                    VStack {
+                        Spacer()
+                        voiceInOverlaySettingsCard
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 16)
+                    }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            .padding(.bottom, 32)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SolaTheme.canvasBackground(for: colorScheme))
+        .foregroundStyle(.white)
+        .preferredColorScheme(.dark)
         .onAppear {
             speech.voiceModeActive = true
+            speech.activeVoicePersonaId = store.settings.voicePersonaId
             isMuted = false
             if handsFree && !store.isStreaming && !speech.isSpeaking {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -760,7 +950,16 @@ struct VoiceOverlayView: View {
             }
         }
         .onDisappear {
+            store.showVoiceSettingsInOverlay = false
             speech.deactivateVoiceModeSession()
+        }
+        .onChange(of: showTranscript) { visible in
+            if visible && !reduceMotion {
+                collapseStarted = .now
+                DispatchQueue.main.asyncAfter(deadline: .now() + OrbCollapseCurve.duration) {
+                    collapseStarted = nil
+                }
+            }
         }
         .onChange(of: store.voiceReplyDidFinishTick) { _ in
             guard store.voiceMode,
@@ -769,7 +968,7 @@ struct VoiceOverlayView: View {
                   !store.isStreaming,
                   !speech.isSpeaking,
                   !speech.isRecording else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
                 if store.voiceMode && store.settings.voiceService.handsFreeVoice && !isMuted && !speech.isSpeaking && !speech.isRecording && !store.isStreaming {
                     startHandsFreeCycle()
                 }
@@ -777,17 +976,193 @@ struct VoiceOverlayView: View {
         }
     }
 
+    @ViewBuilder
+    private func voiceControlsBar(handsFree: Bool, hasMessages: Bool) -> some View {
+        HStack(spacing: 12) {
+            if showTranscript {
+                HStack(spacing: 8) {
+                    TextField("补充文字提问…", text: $voiceDraft)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white)
+                        .focused($composerFocused)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            let q = voiceDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !q.isEmpty else { return }
+                            voiceDraft = ""
+                            composerFocused = false
+                            speech.cancelRecording()
+                            store.draftText = q
+                            store.sendCurrentDraft()
+                        }
+                    if !voiceDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            let q = voiceDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            voiceDraft = ""
+                            composerFocused = false
+                            speech.cancelRecording()
+                            store.draftText = q
+                            store.sendCurrentDraft()
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 28, height: 28)
+                                .background(.white, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 50)
+                .background(Color.white.opacity(0.14), in: Capsule())
+            }
+
+            Button {
+                Haptics.selection()
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    showTranscript.toggle()
+                }
+            } label: {
+                Image(systemName: showTranscript ? "bubble.left.and.text.bubble.right.fill" : "text.bubble")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(showTranscript ? .black : .white)
+                    .frame(width: 52, height: 52)
+                    .background(showTranscript ? Color.white : Color.white.opacity(0.14), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!hasMessages && !showTranscript)
+            .opacity(hasMessages || showTranscript ? 1 : 0.45)
+            .accessibilityLabel("语音文字记录")
+
+            if !showTranscript {
+                Spacer()
+            }
+
+            Button {
+                Haptics.light()
+                if speech.isSpeaking || store.isStreaming {
+                    speech.stopSpeaking()
+                    store.stopStreaming()
+                    if handsFree && !isMuted {
+                        startHandsFreeCycle()
+                    }
+                } else if handsFree {
+                    isMuted.toggle()
+                    if isMuted {
+                        speech.cancelRecording()
+                    } else {
+                        startHandsFreeCycle()
+                    }
+                } else if speech.isRecording {
+                    speech.stopRecording()
+                } else {
+                    startSingleTurnCapture()
+                }
+            } label: {
+                Image(systemName: primaryMicSymbol)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(
+                        (isMuted || speech.isRecording) && !handsFree ? Color.red :
+                            (isMuted ? Color.red.opacity(0.85) : Color.white.opacity(0.16)),
+                        in: Circle()
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("按住说话")
+
+            Button {
+                Haptics.light()
+                store.showVoiceSettingsInOverlay = false
+                speech.deactivateVoiceModeSession()
+                store.voiceMode = false
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 56, height: 56)
+                    .background(.white, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("切换至键盘")
+        }
+    }
+
+    private var voiceInOverlaySettingsCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("语音通话设置")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                Spacer()
+                Button("完成") {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        store.showVoiceSettingsInOverlay = false
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(SolaVoicePersona.all) { p in
+                        let selected = store.settings.voicePersonaId == p.id
+                        Button {
+                            Haptics.selection()
+                            store.settings.voicePersonaId = p.id
+                            speech.activeVoicePersonaId = p.id
+                            store.saveSettings()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(p.name)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(p.subtitle)
+                                    .font(.caption2)
+                                    .opacity(0.75)
+                            }
+                            .foregroundStyle(selected ? .black : .white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(selected ? Color.white : Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Toggle("免提连续语音（说完自动发送）", isOn: Binding(
+                get: { store.settings.voiceService.handsFreeVoice },
+                set: {
+                    Haptics.selection()
+                    store.settings.voiceService.handsFreeVoice = $0
+                    store.saveSettings()
+                    if $0 && !isMuted && !speech.isSpeaking && !speech.isRecording {
+                        startHandsFreeCycle()
+                    } else if !$0 && speech.isRecording {
+                        speech.cancelRecording()
+                    }
+                }
+            ))
+            .tint(.white)
+        }
+        .padding(20)
+        .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
     private var statusHeadline: String {
         if speech.isSpeaking { return "正在回复…（轻点球体可打断）" }
-        if store.isStreaming { return "正在思考与生成…" }
-        if isMuted { return "已静音（轻点恢复聆听）" }
+        if store.isStreaming { return "正在思考回复…" }
+        if isMuted { return "麦克风已静音" }
         if speech.isRecording { return "正在聆听…" }
-        return store.settings.voiceService.handsFreeVoice ? "免提待命中…" : "点按麦克风说话"
+        return store.settings.voiceService.handsFreeVoice ? "准备就绪，可直接开口" : "点按麦克风说话"
     }
 
     private var primaryMicSymbol: String {
         if speech.isSpeaking || store.isStreaming { return "hand.raised.fill" }
-        if store.settings.voiceService.handsFreeVoice { return isMuted ? "mic.slash.fill" : "stop.fill" }
+        if store.settings.voiceService.handsFreeVoice { return isMuted ? "mic.slash.fill" : "mic.fill" }
         return speech.isRecording ? "stop.fill" : "mic.fill"
     }
 
@@ -810,7 +1185,7 @@ struct VoiceOverlayView: View {
                 store.stopStreaming()
             },
             onIdleRestart: {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     if store.voiceMode && store.settings.voiceService.handsFreeVoice && !isMuted && !speech.isSpeaking && !speech.isRecording && !store.isStreaming {
                         startHandsFreeCycle()
                     }

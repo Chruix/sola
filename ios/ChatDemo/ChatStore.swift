@@ -19,6 +19,7 @@ final class SolaStore: ObservableObject {
     @Published var ephemeralMessages: [ChatMessage] = []
 
     @Published var voiceMode = false
+    @Published var showVoiceSettingsInOverlay = false
     @Published var voiceReplyDidFinishTick: Int = 0
     @Published var sidebarOpen = false
     @Published var showSettings = false
@@ -30,9 +31,12 @@ final class SolaStore: ObservableObject {
     @Published var compareStreamTask: Task<Void, Never>?
     @Published var toastMessage: String?
     @Published var isLocked = false
+    @Published var pendingWidgetAction: SolaLaunchAction?
+    @Published var isRefreshingMetadata = false
 
     let speech = SpeechService()
     private let isUITest: Bool
+    private var refreshedMetadataApiIds = Set<String>()
 
     init() {
         let uitest = ProcessInfo.processInfo.arguments.contains("--uitest-seed")
@@ -51,6 +55,7 @@ final class SolaStore: ObservableObject {
             self.sessions = SolaPersistence.loadSessions()
             self.isLocked = loaded.biometricLockEnabled
         }
+        self.speech.activeVoicePersonaId = self.settings.voicePersonaId
     }
 
     // MARK: - Computed Properties
@@ -67,11 +72,47 @@ final class SolaStore: ObservableObject {
         true
     }
 
-    var currentEffort: ReasoningEffort {
+    var activeThinkingLevels: [ThinkingLevelOption] {
+        activeConfig.resolvedThinkingLevels(for: activeConfig.model)
+    }
+
+    var currentEffortOption: ThinkingLevelOption {
+        let levels = activeThinkingLevels
         guard activeCapabilities.thinking, settings.thinkingEnabled else {
-            return .off
+            return levels.first(where: \.isOff) ?? .offOption
         }
-        return settings.reasoningEffort
+        let key = "\(activeConfig.id)::\(activeConfig.model)"
+        let wantedId = settings.modelEffortSelections[key] ?? settings.selectedEffortId
+        if let matched = levels.first(where: { $0.id.caseInsensitiveCompare(wantedId) == .orderedSame }), !matched.isOff {
+            return matched
+        }
+        if let medium = levels.first(where: { $0.id == "medium" }) {
+            return medium
+        }
+        if let firstNonOff = levels.first(where: { !$0.isOff }) {
+            return firstNonOff
+        }
+        return levels.first ?? .offOption
+    }
+
+    var currentEffort: ReasoningEffort {
+        let option = currentEffortOption
+        if option.isOff { return .off }
+        switch option.id.lowercased() {
+        case "minimal", "low": return .low
+        case "medium": return .medium
+        default: return .high
+        }
+    }
+
+    var currentEffortProgress: CGFloat {
+        let levels = activeThinkingLevels
+        let option = currentEffortOption
+        if option.isOff { return 0 }
+        let nonOff = levels.filter { !$0.isOff }
+        guard !nonOff.isEmpty else { return 0 }
+        guard let idx = nonOff.firstIndex(where: { $0.id == option.id }) else { return 0.5 }
+        return CGFloat(idx + 1) / CGFloat(nonOff.count)
     }
 
     var activeSession: ChatSession? {
@@ -179,16 +220,72 @@ final class SolaStore: ObservableObject {
             settings.apiConfigs[idx].model = model
         }
         saveSettings()
+        refreshActiveModelMetadataIfNeeded()
+    }
+
+    func selectThinkingLevel(_ option: ThinkingLevelOption) {
+        let key = "\(activeConfig.id)::\(activeConfig.model)"
+        if option.isOff {
+            settings.thinkingEnabled = false
+            settings.modelEffortSelections[key] = option.id
+        } else {
+            settings.thinkingEnabled = true
+            settings.selectedEffortId = option.id
+            settings.modelEffortSelections[key] = option.id
+            switch option.id.lowercased() {
+            case "minimal", "low": settings.reasoningEffort = .low
+            case "medium": settings.reasoningEffort = .medium
+            default: settings.reasoningEffort = .high
+            }
+        }
+        saveSettings()
     }
 
     func applyEffort(_ effort: ReasoningEffort) {
-        if effort == .off {
-            settings.thinkingEnabled = false
+        selectThinkingLevel(.fromWireValue(effort.rawValue))
+    }
+
+    func setCustomThinkingLevels(_ levels: [ThinkingLevelOption]?, forApiId apiId: String, model: String) {
+        guard let idx = settings.apiConfigs.firstIndex(where: { $0.id == apiId }) else { return }
+        if let levels, !levels.isEmpty {
+            settings.apiConfigs[idx].customThinkingLevels[model] = levels
         } else {
-            settings.thinkingEnabled = true
-            settings.reasoningEffort = effort
+            settings.apiConfigs[idx].customThinkingLevels.removeValue(forKey: model)
         }
         saveSettings()
+    }
+
+    func applyFetchedMetadata(_ metadata: [String: ModelMetadata], forApiId apiId: String) {
+        guard !metadata.isEmpty,
+              let idx = settings.apiConfigs.firstIndex(where: { $0.id == apiId }) else { return }
+        for (modelId, meta) in metadata {
+            settings.apiConfigs[idx].modelMetadata[modelId] = meta
+        }
+        saveSettings()
+    }
+
+    func refreshActiveModelMetadataIfNeeded(force: Bool = false) {
+        let cfg = activeConfig
+        guard !isUITest,
+              !cfg.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || cfg.protocolType == .openai else {
+            return
+        }
+        if !force {
+            if refreshedMetadataApiIds.contains(cfg.id) { return }
+            if cfg.modelMetadata[cfg.model] != nil {
+                refreshedMetadataApiIds.insert(cfg.id)
+                return
+            }
+        }
+        refreshedMetadataApiIds.insert(cfg.id)
+        isRefreshingMetadata = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.isRefreshingMetadata = false }
+            if let result = try? await APIClient.fetchModelsWithMetadata(config: cfg) {
+                self.applyFetchedMetadata(result.metadata, forApiId: cfg.id)
+            }
+        }
     }
 
     func saveApiConfig(_ config: ApiConfig) {
@@ -689,6 +786,10 @@ final class SolaStore: ObservableObject {
         let presetTemplate = activePreset?.content ?? settings.modelParams.systemPrompt
         var system = SystemPromptPreset.resolveVariables(presetTemplate, model: model)
 
+        if voiceMode {
+            system += "\n\n[实时语音对话模式] 你正在与用户进行实时语音交流，请用自然口语化的中文回复，控制在 2~4 句简洁表达，避免输出 Markdown 标题、表格、列表符号或冗长代码块（除非用户明确要求）。"
+        }
+
         if let sessionId,
            let session = sessions.first(where: { $0.id == sessionId }),
            let summary = session.compactedSummary,
@@ -724,13 +825,14 @@ final class SolaStore: ObservableObject {
         appendAsNewVersion: Bool
     ) {
         let caps = ModelCapabilities.resolve(protocol: config.protocolType, model: config.model)
-        let thinking = settings.thinkingEnabled && caps.thinking && settings.reasoningEffort != .off
-        let effort = settings.reasoningEffort
+        let effortOption = currentEffortOption
+        let thinking = settings.thinkingEnabled && caps.thinking && !effortOption.isOff
         let search = settings.searchEnabled && caps.search
         let searchConfig = settings.searchService
         let params = settings.modelParams
         let lastUserQuery = history.last(where: { $0.role == .user })?.content ?? ""
         let streamStart = Date()
+        let inVoiceMode = voiceMode
 
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -739,6 +841,19 @@ final class SolaStore: ObservableObject {
                 userQuery: lastUserQuery,
                 model: config.model
             )
+
+            var streamingSpeechStarted = false
+            if inVoiceMode {
+                streamingSpeechStarted = true
+                self.speech.activeVoicePersonaId = self.settings.voicePersonaId
+                self.speech.beginStreamingSpeech(
+                    messageId: assistantId,
+                    voiceConfig: self.settings.voiceService,
+                    keepPlayAndRecord: true
+                ) { [weak self] in
+                    self?.voiceReplyDidFinishTick &+= 1
+                }
+            }
 
             var firstThinkingAt: Date?
             var thinkingDurationSet = false
@@ -785,7 +900,7 @@ final class SolaStore: ObservableObject {
                     config: config,
                     history: history,
                     thinking: thinking,
-                    effort: effort,
+                    effortOption: effortOption,
                     search: search,
                     searchConfig: searchConfig,
                     params: params,
@@ -802,6 +917,9 @@ final class SolaStore: ObservableObject {
                         }
                     case .textDelta(let delta):
                         pendingText += delta
+                        if streamingSpeechStarted {
+                            self.speech.enqueueStreamingTextDelta(delta)
+                        }
                         if CACurrentMediaTime() - lastFlushTime >= 0.04 {
                             flushBufferedDeltas()
                         }
@@ -838,13 +956,15 @@ final class SolaStore: ObservableObject {
                     }
                 }
                 flushBufferedDeltas()
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: streamingSpeechStarted)
             } catch is CancellationError {
                 flushBufferedDeltas()
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
+                if streamingSpeechStarted { self.speech.stopSpeaking() }
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: false)
             } catch {
                 flushBufferedDeltas()
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
+                if streamingSpeechStarted { self.speech.stopSpeaking() }
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: false)
             }
             self.streamingTask = nil
         }
@@ -874,7 +994,7 @@ final class SolaStore: ObservableObject {
                     config: peerConfig,
                     history: history,
                     thinking: false,
-                    effort: .off,
+                    effortOption: .offOption,
                     search: false,
                     params: params,
                     systemOverride: resolvedSystem
@@ -928,7 +1048,7 @@ final class SolaStore: ObservableObject {
         }
     }
 
-    private func finishMessage(sessionId: UUID?, messageId: UUID, error: String?, fallbackStart: Date, isVersion: Bool) {
+    private func finishMessage(sessionId: UUID?, messageId: UUID, error: String?, fallbackStart: Date, isVersion: Bool, streamingSpeechStarted: Bool = false) {
         var finalText = ""
         updateMessage(sessionId: sessionId, messageId: messageId) { msg in
             msg.isStreaming = false
@@ -958,9 +1078,19 @@ final class SolaStore: ObservableObject {
                 }
             }
         }
+        if streamingSpeechStarted {
+            if error == nil && !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                speech.finishStreamingSpeechInput()
+            } else {
+                speech.stopSpeaking()
+                if voiceMode { voiceReplyDidFinishTick &+= 1 }
+            }
+            return
+        }
         let shouldAutoSpeak = error == nil && (settings.autoRead || voiceMode) && !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if shouldAutoSpeak {
             let inVoiceMode = voiceMode
+            speech.activeVoicePersonaId = settings.voicePersonaId
             speech.speak(
                 finalText,
                 messageId: messageId,
@@ -1005,6 +1135,16 @@ final class SolaStore: ObservableObject {
             if !text.isEmpty {
                 draftText = text
             }
+        case .camera:
+            newChat()
+            voiceMode = false
+            pendingWidgetAction = .camera
+        case .search:
+            newChat()
+            voiceMode = false
+            settings.searchEnabled = true
+            saveSettings()
+            pendingWidgetAction = .search
         }
     }
 }

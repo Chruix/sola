@@ -1,6 +1,23 @@
 # TESTING
 
-> 最近更新：2026-12-16（路线 A `0.2.0 build 10` 完成 SwiftUI 全功能与富文本对齐源码并注册全部 17 个文件至 `project.pbxproj`；Web 静态与 31/31 单测通过；GitHub Actions `baebfce4` 因账户账单/配额限制在 pre-job 阶段阻塞，iOS 编译与 XCUITest 待配额恢复后验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（Sola `0.2.0 build 12` `Chruix/sola` `512c092` 5/5 CI 全绿；本地静态与 31/31 单测通过；多协议思考强度与内置联网搜索工具循环已完成真实兼容网关实测；物理真机端到端体验待 Sideloadly 安装 `build 12` IPA 后复测）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+
+## 2026-12-16 Sola `0.2.0 build 12` 本地、真实 API 与 CI 验证
+
+| 检查 | 命令 / CI Run | 结果 |
+| --- | --- | --- |
+| 公开仓库安全扫描 | 全局扫描临时测试密钥与局域网测试地址 | **通过**（0 命中） |
+| Xcode 工程校验 | PowerShell 扫描 `ios/ChatDemo/*.swift` 与 `project.pbxproj` | **通过**（17 个 `.swift` 文件全部注册，缺失 `0`） |
+| TypeScript | `pnpm type` | **通过**（0 errors） |
+| Lint | `pnpm lint` | **通过**（0 warnings / 0 errors，173 files） |
+| 单元测试 | `pnpm test` | **31/31 通过** |
+| 真实多协议思考与搜索 API 实测 | 本地兼容网关 + `cn.bing.com` RSS + 客户端工具 Round 1/Round 2 | **通过**：OpenAI `reasoning_effort` (`none`=0 思考 tokens / `low`/`medium`/`high` 分档真实推理)；Anthropic `thinking` (`disabled`=9 tokens / `enabled` `1024`/`10240`)；`cn.bing.com` 中英文 RSS HTTP 200；客户端 `web_search` 工具二轮回传输出完整中文且零 `<｜DSML｜>` 泄漏 |
+| CI Build iOS IPA | `Chruix/sola` `512c092` `#49808391439` | **success**（`build/ios-build12-ipa/Sola.ipa`，`3,543,034` 字节，SHA256 `32AFA4D6DD3F45A6A6EC9306EE66C8BDDDB531AA5964921BC0A90527F33EE34A`） |
+| CI iOS Native UI Tests | `Chruix/sola` `512c092` `#49808391443` | **success**（浅/深双主题 XCUITest 通过；已目视核对 `04-native-settings-root` 与 `02b-native-plus-popover` 截图确认零裁切与单行排布） |
+| CI iOS Simulator Matrix | `Chruix/sola` `512c092` `#49808391461` | **success**（已下载并核对 `iPhone 17 Pro` 浅/深截图） |
+| CI Web E2E Tests | `Chruix/sola` `512c092` `#49808391325` | **success** |
+| CI Build Android APK | `Chruix/sola` `512c092` `#49808391515` | **success** |
+| `build 12` 物理真机 | iPhone 物理真机（待 Sideloadly 安装 `build 12` IPA） | **待侧载安装后实机复测** |
 
 ## 2026-12-16 路线 A `0.2.0 build 10` 验证状态
 

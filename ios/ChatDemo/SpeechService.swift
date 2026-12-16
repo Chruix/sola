@@ -2,6 +2,26 @@ import AVFoundation
 import Foundation
 import Speech
 
+struct SolaVoicePersona: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let subtitle: String
+    let pitchMultiplier: Float
+    let rateOffset: Float
+    let openAIVoice: String
+
+    static let all: [SolaVoicePersona] = [
+        SolaVoicePersona(id: "natural", name: "清润自然", subtitle: "清晰舒朗 · 通用对话音色", pitchMultiplier: 1.0, rateOffset: 0.0, openAIVoice: "nova"),
+        SolaVoicePersona(id: "warm", name: "温柔舒缓", subtitle: "柔和从容 · 陪伴交流音色", pitchMultiplier: 0.94, rateOffset: -0.04, openAIVoice: "shimmer"),
+        SolaVoicePersona(id: "crisp", name: "明快干练", subtitle: "干净利落 · 高效问答音色", pitchMultiplier: 1.04, rateOffset: 0.05, openAIVoice: "alloy"),
+        SolaVoicePersona(id: "deep", name: "沉稳低音", subtitle: "厚重平稳 · 深度思考音色", pitchMultiplier: 0.85, rateOffset: -0.02, openAIVoice: "onyx"),
+    ]
+
+    static func resolve(_ id: String) -> SolaVoicePersona {
+        all.first(where: { $0.id == id }) ?? all[0]
+    }
+}
+
 @MainActor
 final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     @Published var isRecording = false
@@ -16,6 +36,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     /// 当处于沉浸语音模式时保持 `.playAndRecord + .voiceChat`（硬件 AEC 回声消除），避免朗读切回 `.playback` 打断麦克风链路。
     var voiceModeActive = false
+    var activeVoicePersonaId = "natural"
 
     private let audioEngine = AVAudioEngine()
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -31,6 +52,20 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     private var stopping = false
     private var activeSessionToken = UUID()
+
+    // 流式分句语音队列（语音模式首句即播）
+    private var streamSpeechActive = false
+    private var streamSpeechInputEnded = false
+    private var streamSpeechBuffer = ""
+    private var streamInsideCodeFence = false
+    private var streamSpeechConfig: VoiceServiceConfig = .default
+    private var streamSpeechDuplex = true
+    private var queuedUtteranceCount = 0
+    private var openAITTSQueue: [Data] = []
+    private var openAITTSFetchingCount = 0
+    private var streamSpeechGenerationId = UUID()
+    private var speakingEnergyTimer: Timer?
+    private var speakingEnergyPhase: Double = 0
 
     // 免提连续语音 VAD 状态机
     private var handsFreeActive = false
@@ -176,15 +211,254 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         speakWithSystem(cleaned, messageId: messageId, duplexVoiceChat: useDuplex)
     }
 
-    private func speakWithSystem(_ cleaned: String, messageId: UUID?, duplexVoiceChat: Bool) {
-        configurePlaybackSession(duplexVoiceChat: duplexVoiceChat)
-        let utterance = AVSpeechUtterance(string: cleaned)
-        utterance.voice = AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
-        utterance.rate = mappedSpeechRate()
+    func beginStreamingSpeech(
+        messageId: UUID?,
+        voiceConfig: VoiceServiceConfig,
+        keepPlayAndRecord: Bool,
+        onAllFinished: @escaping () -> Void
+    ) {
+        stopSpeaking()
+        streamSpeechGenerationId = UUID()
+        streamSpeechActive = true
+        streamSpeechInputEnded = false
+        streamSpeechBuffer = ""
+        streamInsideCodeFence = false
+        streamSpeechConfig = voiceConfig
+        streamSpeechDuplex = keepPlayAndRecord || voiceModeActive
+        queuedUtteranceCount = 0
+        openAITTSQueue = []
+        openAITTSFetchingCount = 0
         speakingMessageId = messageId
         isPaused = false
+        onSpeechFinishedHandler = onAllFinished
+        configurePlaybackSession(duplexVoiceChat: streamSpeechDuplex)
+    }
+
+    func enqueueStreamingTextDelta(_ delta: String) {
+        guard streamSpeechActive, !delta.isEmpty else { return }
+        streamSpeechBuffer += delta
+        drainStreamingBuffer(flushRemainder: false)
+    }
+
+    func finishStreamingSpeechInput() {
+        guard streamSpeechActive else { return }
+        streamSpeechInputEnded = true
+        drainStreamingBuffer(flushRemainder: true)
+        checkStreamingCompletion()
+    }
+
+    private func drainStreamingBuffer(flushRemainder: Bool) {
+        // 过滤流式围栏代码块，避免朗读代码语法符号
+        while let fenceRange = streamSpeechBuffer.range(of: "```") {
+            let prefix = String(streamSpeechBuffer[..<fenceRange.lowerBound])
+            if !streamInsideCodeFence && !prefix.isEmpty {
+                emitCleanedSpeechSentences(prefix, flushRemainder: true)
+            }
+            streamSpeechBuffer = String(streamSpeechBuffer[fenceRange.upperBound...])
+            streamInsideCodeFence.toggle()
+        }
+        guard !streamInsideCodeFence else {
+            if flushRemainder {
+                streamSpeechBuffer = ""
+            }
+            return
+        }
+        emitCleanedSpeechSentences(streamSpeechBuffer, flushRemainder: flushRemainder)
+        if flushRemainder {
+            streamSpeechBuffer = ""
+        }
+    }
+
+    private func emitCleanedSpeechSentences(_ text: String, flushRemainder: Bool) {
+        var remaining = text
+        let strongStops: Set<Character> = ["。", "！", "？", "\n", ".", "!", "?"]
+        let softStops: Set<Character> = ["，", "；", "、", ",", ";"]
+
+        while !remaining.isEmpty {
+            var splitIdx: String.Index?
+            var count = 0
+            for idx in remaining.indices {
+                count += 1
+                let ch = remaining[idx]
+                if strongStops.contains(ch) {
+                    if ch == "." || ch == "!" || ch == "?" {
+                        let next = remaining.index(after: idx)
+                        if next == remaining.endIndex || remaining[next].isWhitespace || remaining[next] == "\n" {
+                            splitIdx = next
+                            break
+                        }
+                    } else {
+                        splitIdx = remaining.index(after: idx)
+                        break
+                    }
+                } else if queuedUtteranceCount == 0 && count >= 24 && softStops.contains(ch) {
+                    splitIdx = remaining.index(after: idx)
+                    break
+                }
+            }
+
+            if let cut = splitIdx {
+                let slice = String(remaining[..<cut])
+                remaining = String(remaining[cut...])
+                let cleaned = Self.sanitizeForSpeech(slice)
+                if !cleaned.isEmpty {
+                    enqueueSpokenChunk(cleaned)
+                }
+            } else if flushRemainder {
+                let cleaned = Self.sanitizeForSpeech(remaining)
+                remaining = ""
+                if !cleaned.isEmpty {
+                    enqueueSpokenChunk(cleaned)
+                }
+            } else {
+                break
+            }
+        }
+        if !flushRemainder {
+            streamSpeechBuffer = remaining
+        }
+    }
+
+    private func enqueueSpokenChunk(_ chunk: String) {
+        let useOpenAI = streamSpeechConfig.ttsProvider == .openai
+            && !streamSpeechConfig.origin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if useOpenAI {
+            let genId = streamSpeechGenerationId
+            let cfg = streamSpeechConfig
+            let personaVoice = SolaVoicePersona.resolve(activeVoicePersonaId).openAIVoice
+            var updatedCfg = cfg
+            if updatedCfg.ttsVoice == "alloy" || updatedCfg.ttsVoice.isEmpty {
+                updatedCfg.ttsVoice = personaVoice
+            }
+            openAITTSFetchingCount += 1
+            isSpeaking = true
+            startSpeakingEnergyTimer()
+            Task { @MainActor [weak self] in
+                guard let self, self.streamSpeechGenerationId == genId else { return }
+                do {
+                    let data = try await APIClient.synthesizeSpeech(config: updatedCfg, text: chunk)
+                    guard self.streamSpeechGenerationId == genId else { return }
+                    self.openAITTSFetchingCount = max(0, self.openAITTSFetchingCount - 1)
+                    self.openAITTSQueue.append(data)
+                    self.playNextQueuedOpenAIChunkIfIdle(genId: genId)
+                } catch {
+                    guard self.streamSpeechGenerationId == genId else { return }
+                    self.openAITTSFetchingCount = max(0, self.openAITTSFetchingCount - 1)
+                    self.speakUtteranceChunk(chunk)
+                }
+            }
+            return
+        }
+        speakUtteranceChunk(chunk)
+    }
+
+    private func playNextQueuedOpenAIChunkIfIdle(genId: UUID) {
+        guard streamSpeechGenerationId == genId, audioPlayer == nil else { return }
+        guard !openAITTSQueue.isEmpty else {
+            checkStreamingCompletion()
+            return
+        }
+        let nextData = openAITTSQueue.removeFirst()
+        do {
+            configurePlaybackSession(duplexVoiceChat: streamSpeechDuplex)
+            let player = try AVAudioPlayer(data: nextData)
+            player.delegate = self
+            player.enableRate = true
+            player.rate = playbackRate
+            audioPlayer = player
+            isSpeaking = true
+            isPaused = false
+            startSpeakingEnergyTimer()
+            player.play()
+        } catch {
+            audioPlayer = nil
+            playNextQueuedOpenAIChunkIfIdle(genId: genId)
+        }
+    }
+
+    private func speakUtteranceChunk(_ cleaned: String) {
+        configurePlaybackSession(duplexVoiceChat: streamSpeechDuplex)
+        let persona = SolaVoicePersona.resolve(activeVoicePersonaId)
+        let utterance = AVSpeechUtterance(string: cleaned)
+        utterance.voice = bestChineseOrLocaleVoice()
+        utterance.pitchMultiplier = persona.pitchMultiplier
+        utterance.rate = mappedSpeechRate(personaOffset: persona.rateOffset)
+        utterance.postUtteranceDelay = 0.05
+        queuedUtteranceCount += 1
+        isPaused = false
         isSpeaking = true
+        startSpeakingEnergyTimer()
         synthesizer.speak(utterance)
+    }
+
+    private func checkStreamingCompletion() {
+        guard streamSpeechActive else { return }
+        if streamSpeechInputEnded
+            && queuedUtteranceCount <= 0
+            && audioPlayer == nil
+            && openAITTSQueue.isEmpty
+            && openAITTSFetchingCount <= 0 {
+            let cb = onSpeechFinishedHandler
+            onSpeechFinishedHandler = nil
+            streamSpeechActive = false
+            isSpeaking = false
+            speakingMessageId = nil
+            stopSpeakingEnergyTimer()
+            cb?()
+        }
+    }
+
+    private func bestChineseOrLocaleVoice() -> AVSpeechSynthesisVoice? {
+        let voices = AVSpeechSynthesisVoice.speechVoices()
+        let zhVoices = voices.filter { $0.language.lowercased().hasPrefix("zh") }
+        if #available(iOS 16.0, *) {
+            if let premium = zhVoices.first(where: { $0.quality == .premium }) { return premium }
+        }
+        if let enhanced = zhVoices.first(where: { $0.quality == .enhanced }) { return enhanced }
+        return AVSpeechSynthesisVoice(language: "zh-CN") ?? AVSpeechSynthesisVoice(language: Locale.current.identifier)
+    }
+
+    private func speakWithSystem(_ cleaned: String, messageId: UUID?, duplexVoiceChat: Bool) {
+        configurePlaybackSession(duplexVoiceChat: duplexVoiceChat)
+        let persona = SolaVoicePersona.resolve(activeVoicePersonaId)
+        let utterance = AVSpeechUtterance(string: cleaned)
+        utterance.voice = bestChineseOrLocaleVoice()
+        utterance.pitchMultiplier = persona.pitchMultiplier
+        utterance.rate = mappedSpeechRate(personaOffset: persona.rateOffset)
+        speakingMessageId = messageId
+        queuedUtteranceCount = 1
+        isPaused = false
+        isSpeaking = true
+        startSpeakingEnergyTimer()
+        synthesizer.speak(utterance)
+    }
+
+    private func startSpeakingEnergyTimer() {
+        guard speakingEnergyTimer == nil else { return }
+        speakingEnergyTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if !self.isSpeaking || self.isPaused {
+                    self.stopSpeakingEnergyTimer()
+                    return
+                }
+                if !self.isRecording {
+                    self.speakingEnergyPhase += 0.21
+                    let wave = 0.40
+                        + 0.19 * sin(self.speakingEnergyPhase)
+                        + 0.11 * sin(self.speakingEnergyPhase * 2.3 + 0.7)
+                    self.voiceEnergy = CGFloat(min(1, max(0.16, wave)))
+                }
+            }
+        }
+    }
+
+    private func stopSpeakingEnergyTimer() {
+        speakingEnergyTimer?.invalidate()
+        speakingEnergyTimer = nil
+        if !isRecording {
+            voiceEnergy = 0
+        }
     }
 
     func togglePauseSpeaking() {
@@ -222,17 +496,24 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
     }
 
-    private func mappedSpeechRate() -> Float {
-        let base = AVSpeechUtteranceDefaultSpeechRate
+    private func mappedSpeechRate(personaOffset: Float = 0) -> Float {
+        let base = AVSpeechUtteranceDefaultSpeechRate + personaOffset
         if playbackRate >= 1.9 {
-            return min(AVSpeechUtteranceMaximumSpeechRate, base * 1.38)
+            return min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, base * 1.38))
         } else if playbackRate >= 1.4 {
-            return min(AVSpeechUtteranceMaximumSpeechRate, base * 1.20)
+            return min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, base * 1.20))
         }
-        return base
+        return min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, base))
     }
 
     func stopSpeaking() {
+        streamSpeechGenerationId = UUID()
+        streamSpeechActive = false
+        streamSpeechInputEnded = false
+        streamSpeechBuffer = ""
+        queuedUtteranceCount = 0
+        openAITTSQueue = []
+        openAITTSFetchingCount = 0
         onSpeechFinishedHandler = nil
         if synthesizer.isSpeaking || synthesizer.isPaused {
             synthesizer.stopSpeaking(at: .immediate)
@@ -242,34 +523,54 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         isPaused = false
         isSpeaking = false
         speakingMessageId = nil
+        stopSpeakingEnergyTimer()
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let cb = self.onSpeechFinishedHandler
-            self.onSpeechFinishedHandler = nil
-            self.isSpeaking = false
-            self.speakingMessageId = nil
-            cb?()
+            self.queuedUtteranceCount = max(0, self.queuedUtteranceCount - 1)
+            if self.streamSpeechActive {
+                self.checkStreamingCompletion()
+                return
+            }
+            if self.queuedUtteranceCount <= 0 {
+                let cb = self.onSpeechFinishedHandler
+                self.onSpeechFinishedHandler = nil
+                self.isSpeaking = false
+                self.speakingMessageId = nil
+                self.stopSpeakingEnergyTimer()
+                cb?()
+            }
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
-            self?.isSpeaking = false
-            self?.speakingMessageId = nil
+            guard let self else { return }
+            self.queuedUtteranceCount = max(0, self.queuedUtteranceCount - 1)
+            if !self.streamSpeechActive {
+                self.isSpeaking = false
+                self.speakingMessageId = nil
+                self.stopSpeakingEnergyTimer()
+            }
         }
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor [weak self] in
             guard let self else { return }
+            self.audioPlayer = nil
+            if self.streamSpeechActive {
+                let genId = self.streamSpeechGenerationId
+                self.playNextQueuedOpenAIChunkIfIdle(genId: genId)
+                return
+            }
             let cb = self.onSpeechFinishedHandler
             self.onSpeechFinishedHandler = nil
-            self.audioPlayer = nil
             self.isSpeaking = false
             self.speakingMessageId = nil
+            self.stopSpeakingEnergyTimer()
             cb?()
         }
     }
@@ -443,7 +744,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             lastSpeechActivityAt = Date()
         } else if speechDetectedInUtterance,
                   let last = lastSpeechActivityAt,
-                  Date().timeIntervalSince(last) >= 1.35,
+                  Date().timeIntervalSince(last) >= 1.15,
                   !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             stopRecording()
         }

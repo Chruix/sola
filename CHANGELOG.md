@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 0.2.0 (`build 12`) — UI 统一对齐 `chatgpt-ios-ui`、全模型思考深度与内置联网搜索（2026-12-16）
+
+### Added & Changed
+- **全模型/全协议思考深度与免配置内置联网搜索**：
+  - `ModelCapabilities.resolve` 与 `APIClient.swift` 为所有协议与模型开放思考强度调节：`effort == .off` 显式下发 OpenAI `reasoning_effort: "none"`、Anthropic `thinking: {"type": "disabled"}`、Gemini `thinkingBudget: 0`（并支持 HTTP 400 自动剥离重试）；`low / medium / high` 映射真实推理参数与预算。
+  - 新增零配置 `BuiltInWebSearchService`（`cn.bing.com` / `www.bing.com` RSS + Wikipedia）与多轮客户端 `web_search` / `read_url` 工具循环（保持 `tools` 定义并附加终轮引导消除 `<｜DSML｜>` 标签泄漏，不支持 tools 时自动降级前置搜索上下文注入），并在消息卡片展示检索状态与来源引用标签。
+- **`chatgpt-ios-ui` 视觉与交互深度统一**：
+  - `GlassHelpers.swift` 与 `SettingsViews.swift` 采用统一 `SolaGroupCard`、`SolaSettingsRow`、`SolaRowDivider` 与分组间距（修复设置分组头 `-18` 负边距裁切及 `+` 菜单行折行），`StreamingPulseDot` 替代无思考转圈动画，左对齐工具栏启用 `ChatCopySymbol`、`VoiceBarsIcon` 并把模型/用量/费用元信息移入 `···` 菜单，新增自由选字（`SelectTextSheet`）、朗读浮条（`ReadAloudMiniBar`）、全屏编辑框（`ExpandedComposerSheet`）与原位 `Edit message` 编辑态；
+  - `ChatStore.swift` 新增 40ms 流式节流合并、流式跳过正则高亮防抖、智能吸底与悬浮 `↓` 按钮；提示词预设支持设置页一键启用及 `+` 菜单快捷切换。
+
+### Verification & Open Boundary
+- 本地安全扫描 0 命中、`pnpm type` / `pnpm lint`（0/0，173 files）/ `pnpm test`（31/31）全通过；真实本地兼容网关验证 OpenAI/Anthropic 思考开关分档与两轮工具调用搜索生效。
+- `Chruix/sola` `main` (`512c092`) 5/5 CI 全绿：`Build iOS IPA` (`#49808391439` → `build/ios-build12-ipa/Sola.ipa` `3,543,034` 字节)、`iOS Native UI Tests` (`#49808391443`)、`iOS Simulator Matrix` (`#49808391461`)、`Web E2E Tests` (`#49808391325`)、`Build Android APK` (`#49808391515`)，并已核对修复后的浅/深模拟器截图。
+- 物理真机（iOS 侧载安装）实机体验待用户安装 `build 12` IPA 后复测。
+
 ## Unreleased — 路线 A · Sola `0.2.0 build 10` 纯原生 SwiftUI 重构与全功能对齐（2026-12-16，待编译验证）
 
 ### Added & Changed

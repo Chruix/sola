@@ -801,9 +801,12 @@ struct MessageRowView: View {
     }
 
     private func thinkingCard(text: String, durationSec: Int?, streaming: Bool, hasContent: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let isOpen = thinkingExpanded || (streaming && !hasContent)
+
+        return VStack(alignment: .leading, spacing: 8) {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.84)) {
+                Haptics.selection()
+                withAnimation(.easeInOut(duration: 0.22)) {
                     thinkingExpanded.toggle()
                 }
             } label: {
@@ -822,13 +825,14 @@ struct MessageRowView: View {
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(thinkingExpanded || (streaming && !hasContent) ? 90 : 0))
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
                 .padding(.vertical, 4)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
 
-            if thinkingExpanded || (streaming && !hasContent) {
+            if isOpen {
                 HStack(alignment: .top, spacing: 10) {
                     Capsule()
                         .fill(accentColor.opacity(0.45))
@@ -838,11 +842,14 @@ struct MessageRowView: View {
                         .lineSpacing(3)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
         }
+        .clipped()
+        .animation(.easeInOut(duration: 0.22), value: isOpen)
     }
 
     private func thinkingHeaderLabel(durationSec: Int?, streaming: Bool, hasContent: Bool) -> String {

@@ -51,19 +51,24 @@ final class ChatDemoUITests: XCTestCase {
         exitGhost.tap()
         XCTAssertTrue(app.buttons["无痕对话"].waitForExistence(timeout: 3), "无痕状态应可关闭")
 
-        // 输入框存在且默认处于单行极简胶囊态
-        let inputField = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5) || app.textFields.firstMatch.waitForExistence(timeout: 5), "底部输入胶囊应渲染完成")
-        _ = inputField
+        // 输入框默认处于单行极简紧凑胶囊态，点击后平滑展开为多行 TextView
+        let focusComposer = app.buttons["发消息或按住说话"]
+        XCTAssertTrue(focusComposer.waitForExistence(timeout: 5), "底部紧凑输入胶囊应渲染完成")
+        focusComposer.tap()
+        let composerTV = app.textViews["messageComposer"]
+        XCTAssertTrue(composerTV.waitForExistence(timeout: 5), "聚焦后应平滑切换为 UIKit SolaComposerTextView")
+        // 点击欢迎画布收起键盘回到紧凑态
+        app.staticTexts["欢迎回来，想从哪里开始？"].tap()
 
-        // 点击思考深度仪表盘弹出 ModelEffortSheet
+        // 点击思考深度仪表盘弹出 ModelEffortSheet（展示模型返回挡位 low/high/max 与自定义入口）
         let gauge = app.buttons["模型与思考"]
         XCTAssertTrue(gauge.waitForExistence(timeout: 5), "底部思考仪表盘按钮应可见")
         gauge.tap()
         XCTAssertTrue(app.staticTexts["模型与思考"].waitForExistence(timeout: 5), "应弹出模型与思考调节面板")
-        let highBtn = app.buttons["高"]
-        XCTAssertTrue(highBtn.waitForExistence(timeout: 3), "思考强度挡位按钮应可见")
-        highBtn.tap()
+        let maxBtn = app.buttons["极限"]
+        XCTAssertTrue(maxBtn.waitForExistence(timeout: 3), "应按模型实际返回展示“极限”挡位")
+        maxBtn.tap()
+        XCTAssertTrue(app.buttons["自定义挡位"].exists, "应提供自定义思考挡位入口")
         attachScreenshot("02-native-model-effort")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭面板后应回到主界面")
@@ -100,9 +105,10 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应进入原生 NavigationStack 设置页")
         attachScreenshot("04-native-settings-root")
 
-        tapSettingsRow("基础模型参数")
-        XCTAssertTrue(app.navigationBars["基础模型参数"].waitForExistence(timeout: 5), "应 Push 到基础模型参数页")
-        attachScreenshot("05-native-settings-params")
+        tapSettingsRow("对话与输入")
+        XCTAssertTrue(app.navigationBars["对话与输入"].waitForExistence(timeout: 5), "应 Push 到对话与输入页")
+        XCTAssertTrue(app.switches["键盘右下角回车直接发送消息"].waitForExistence(timeout: 3), "应包含回车发送开关")
+        attachScreenshot("05-native-settings-chat")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
@@ -126,13 +132,6 @@ final class ChatDemoUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        tapSettingsRow("联网搜索服务")
-        XCTAssertTrue(app.navigationBars["联网搜索服务"].waitForExistence(timeout: 5), "应 Push 到联网搜索服务页")
-        attachScreenshot("06b-native-settings-search")
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
-
         tapSettingsRow("个性化与提示词库")
         XCTAssertTrue(app.navigationBars["个性化与提示词库"].waitForExistence(timeout: 5), "应 Push 到个性化与提示词库页")
         attachScreenshot("06c-native-settings-prompts")
@@ -140,15 +139,19 @@ final class ChatDemoUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        tapSettingsRow("数据管理")
-        XCTAssertTrue(app.navigationBars["数据管理"].waitForExistence(timeout: 5), "应 Push 到数据管理页")
+        tapSettingsRow("数据与安全")
+        XCTAssertTrue(app.navigationBars["数据与安全"].waitForExistence(timeout: 5), "应 Push 到数据与安全页")
         attachScreenshot("06d-native-settings-data")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let closeSettings = app.buttons["关闭"]
         XCTAssertTrue(closeSettings.waitForExistence(timeout: 5))
         closeSettings.tap()
-        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭设置后应回到主界面")
+        // 从侧栏进入设置，关闭设置后应回到已打开的侧栏
+        let backToDrawer = app.buttons["关闭边栏"]
+        XCTAssertTrue(backToDrawer.waitForExistence(timeout: 5), "关闭设置后应回到打开的侧栏")
+        backToDrawer.tap()
+        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭边栏后应回到主界面")
     }
 
     /// 验证输入区右下角语音按钮进入原生语音界面并可切换回键盘。
@@ -157,9 +160,14 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(startVoice.waitForExistence(timeout: 15), "右下角开始语音按钮应可见")
         startVoice.tap()
 
-        XCTAssertTrue(app.buttons["语音设置"].waitForExistence(timeout: 5), "进入语音模式后右上应显示语音设置")
-        XCTAssertTrue(app.buttons["按住说话"].waitForExistence(timeout: 5), "语音界面应显示按住说话按钮")
+        let voiceSettingsBtn = app.buttons["语音设置"]
+        XCTAssertTrue(voiceSettingsBtn.waitForExistence(timeout: 5), "进入语音模式后右上应显示语音设置")
+        XCTAssertTrue(app.buttons["按住说话"].waitForExistence(timeout: 5), "语音界面应显示控制按钮")
         attachScreenshot("07-native-voice-mode")
+
+        voiceSettingsBtn.tap()
+        XCTAssertTrue(app.staticTexts["语音通话设置"].waitForExistence(timeout: 3), "应弹出语音模式内置设置卡")
+        app.buttons["完成"].tap()
 
         let backToKeyboard = app.buttons["切换至键盘"]
         XCTAssertTrue(backToKeyboard.waitForExistence(timeout: 5))

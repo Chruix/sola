@@ -101,7 +101,6 @@ struct SidebarView: View {
 
                 Button {
                     Haptics.light()
-                    store.sidebarOpen = false
                     store.showSettings = true
                 } label: {
                     Image(systemName: "gearshape")

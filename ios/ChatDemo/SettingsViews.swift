@@ -18,69 +18,41 @@ struct SettingsRootSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(spacing: 9) {
+                    VStack(spacing: 7) {
                         ZStack {
                             Circle()
                                 .fill(accent)
-                                .frame(width: 72, height: 72)
+                                .frame(width: 56, height: 56)
                             Text("S")
-                                .font(.system(size: 30, weight: .bold))
+                                .font(.system(size: 24, weight: .bold))
                                 .foregroundStyle(onAccent)
                         }
                         Text("Sola 素语")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.primary)
-                        Text("本地优先 · 纯原生多模型客户端")
+                        Text("本地优先 · 纯原生客户端")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
+                    .padding(.top, 2)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        settingsSectionHeader("模型与接口")
+                        settingsSectionHeader("模型与对话")
                         SolaGroupCard {
-                            NavigationLink {
-                                CurrentModelView(store: store)
-                            } label: {
-                                SolaSettingsRow(title: "当前模型", icon: "atom", detail: store.activeConfig.model)
-                            }
-                            SolaRowDivider()
                             NavigationLink {
                                 ApiSettingsView(store: store)
                             } label: {
-                                SolaSettingsRow(title: "模型与 API", icon: "cpu", detail: store.activeConfig.name)
+                                SolaSettingsRow(title: "模型与 API", icon: "cpu", detail: store.activeConfig.model)
                             }
                             SolaRowDivider()
                             NavigationLink {
-                                ModelParamsView(store: store)
-                            } label: {
-                                SolaSettingsRow(title: "基础模型参数", icon: "slider.horizontal.3")
-                            }
-                            SolaRowDivider()
-                            NavigationLink {
-                                SearchServiceSettingsView(store: store)
+                                ChatAndInputSettingsView(store: store)
                             } label: {
                                 SolaSettingsRow(
-                                    title: "联网搜索服务",
-                                    icon: "globe",
-                                    detail: store.settings.searchService.provider == .builtin ? "内置（免配置）" : store.settings.searchService.provider.label
-                                )
-                            }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        settingsSectionHeader("体验与个性化")
-                        SolaGroupCard {
-                            NavigationLink {
-                                AppearanceSettingsView(store: store)
-                            } label: {
-                                SolaSettingsRow(
-                                    title: "外观与字体",
-                                    icon: "paintpalette",
-                                    detail: "\(store.settings.themePreference.label) · \(store.settings.fontSize.label)",
-                                    detailDot: accent
+                                    title: "对话与输入",
+                                    icon: "bubble.left.and.text.bubble.right",
+                                    detail: store.settings.returnKeySends ? "回车发送" : "回车换行"
                                 )
                             }
                             SolaRowDivider()
@@ -100,49 +72,40 @@ struct SettingsRootSheet: View {
                                 SolaSettingsRow(
                                     title: "语音与朗读",
                                     icon: "waveform",
-                                    detail: store.settings.autoRead ? "自动朗读开启" : "手动朗读"
+                                    detail: SolaVoicePersona.resolve(store.settings.voicePersonaId).name
                                 )
                             }
                         }
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        settingsSectionHeader("隐私、同步与数据")
+                        settingsSectionHeader("外观、安全与关于")
                         SolaGroupCard {
                             NavigationLink {
-                                PrivacySettingsView(store: store)
+                                AppearanceSettingsView(store: store)
                             } label: {
                                 SolaSettingsRow(
-                                    title: "面容 ID 锁定",
-                                    icon: "faceid",
-                                    detail: store.settings.biometricLockEnabled ? "已开启" : "已关闭"
+                                    title: "外观与字体",
+                                    icon: "paintpalette",
+                                    detail: "\(store.settings.themePreference.label) · \(store.settings.fontSize.label)",
+                                    detailDot: accent
                                 )
                             }
                             SolaRowDivider()
                             NavigationLink {
-                                SyncSettingsView(store: store)
+                                DataAndSecuritySettingsView(store: store)
                             } label: {
                                 SolaSettingsRow(
-                                    title: "加密云同步 (WebDAV)",
-                                    icon: "icloud",
-                                    detail: store.settings.syncConfig.enabled ? "已启用" : "未启用"
-                                )
-                            }
-                            SolaRowDivider()
-                            NavigationLink {
-                                DataSettingsView(store: store)
-                            } label: {
-                                SolaSettingsRow(
-                                    title: "数据管理",
-                                    icon: "externaldrive",
-                                    detail: "\(store.sessions.count) 条对话"
+                                    title: "数据与安全",
+                                    icon: "lock.shield",
+                                    detail: store.settings.biometricLockEnabled ? "面容锁定开启" : "\(store.sessions.count) 条对话"
                                 )
                             }
                             SolaRowDivider()
                             NavigationLink {
                                 AboutSettingsView()
                             } label: {
-                                SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 12)")
+                                SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 13)")
                             }
                         }
                     }
@@ -208,6 +171,124 @@ struct CurrentModelView: View {
     }
 }
 
+struct ChatAndInputSettingsView: View {
+    @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showCustomLevels = false
+
+    var body: some View {
+        let accent = store.accentColor(for: colorScheme)
+
+        Form {
+            Section {
+                Toggle("键盘右下角回车直接发送消息", isOn: Binding(
+                    get: { store.settings.returnKeySends },
+                    set: {
+                        Haptics.selection()
+                        store.settings.returnKeySends = $0
+                        store.saveSettings()
+                    }
+                ))
+                .tint(accent)
+            } header: {
+                Text("输入交互")
+            } footer: {
+                Text("开启时按下键盘「发送」直接发出消息（可通过全屏编辑器多行输入）；关闭时回车插入换行。")
+            }
+
+            Section("模型能力与搜索") {
+                Button {
+                    showCustomLevels = true
+                } label: {
+                    LabeledContent("思考挡位配置（\(store.activeConfig.model)）") {
+                        Text("\(store.currentEffortOption.label) · \(store.activeConfig.thinkingLevelSource(for: store.activeConfig.model))")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .foregroundStyle(.primary)
+
+                NavigationLink {
+                    ModelParamsView(store: store)
+                } label: {
+                    Text("基础模型参数与上下文预算")
+                }
+
+                NavigationLink {
+                    SearchServiceSettingsView(store: store)
+                } label: {
+                    LabeledContent("联网搜索服务") {
+                        Text(store.settings.searchService.provider == .builtin ? "内置（免配置）" : store.settings.searchService.provider.label)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                NavigationLink {
+                    McpSettingsView(store: store)
+                } label: {
+                    LabeledContent("远程工具（HTTP MCP）") {
+                        Text(store.settings.mcpConfig.enabled ? "已开启" : "已关闭")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("对话与输入")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showCustomLevels) {
+            CustomThinkingLevelsSheet(store: store)
+        }
+    }
+}
+
+struct DataAndSecuritySettingsView: View {
+    @ObservedObject var store: SolaStore
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let accent = store.accentColor(for: colorScheme)
+
+        Form {
+            Section {
+                Toggle("面容 ID / 密码锁定 Sola", isOn: Binding(
+                    get: { store.settings.biometricLockEnabled },
+                    set: {
+                        Haptics.selection()
+                        store.settings.biometricLockEnabled = $0
+                        store.saveSettings()
+                    }
+                ))
+                .tint(accent)
+            } header: {
+                Text("访问保护")
+            } footer: {
+                Text("开启后，冷启动或从后台切回前台时需验证面容 ID 或设备密码解锁。")
+            }
+
+            Section("同步与备份") {
+                NavigationLink {
+                    SyncSettingsView(store: store)
+                } label: {
+                    LabeledContent("加密云同步 (WebDAV)") {
+                        Text(store.settings.syncConfig.enabled ? "已启用" : "未启用")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                NavigationLink {
+                    DataSettingsView(store: store)
+                } label: {
+                    LabeledContent("数据导出、导入与清理") {
+                        Text("\(store.sessions.count) 条对话")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .navigationTitle("数据与安全")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 // MARK: - 模型与 API 管理 + 本机发现
 
 struct ApiSettingsView: View {
@@ -215,11 +296,32 @@ struct ApiSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var editingConfig: ApiConfig?
     @State private var showAddSheet = false
+    @State private var showCustomLevels = false
     @State private var discovering = false
     @State private var discoveryStatus: String?
 
     var body: some View {
         List {
+            Section("当前对话模型") {
+                NavigationLink {
+                    CurrentModelView(store: store)
+                } label: {
+                    LabeledContent("切换模型") {
+                        Text(store.activeConfig.model)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Button {
+                    showCustomLevels = true
+                } label: {
+                    LabeledContent("当前模型思考挡位") {
+                        Text("\(store.activeThinkingLevels.count) 档（\(store.activeConfig.thinkingLevelSource(for: store.activeConfig.model))）")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .foregroundStyle(.primary)
+            }
+
             Section {
                 ForEach(store.settings.apiConfigs) { config in
                     let isActive = config.id == store.activeConfig.id
@@ -321,6 +423,9 @@ struct ApiSettingsView: View {
             ApiConfigEditorSheet(store: store, initialConfig: fresh, isNew: true)
                 .tint(.primary)
         }
+        .sheet(isPresented: $showCustomLevels) {
+            CustomThinkingLevelsSheet(store: store)
+        }
     }
 
     @MainActor
@@ -354,19 +459,25 @@ struct ApiConfigEditorSheet: View {
     @State private var statusMessage: String?
     @State private var statusIsError = false
     @State private var fetchedCandidates: [String] = []
+    @State private var fetchedMetadata: [String: ModelMetadata] = [:]
     @State private var showModelPicker = false
 
     private let isNew: Bool
+    private let existingMetadata: [String: ModelMetadata]
+    private let existingCustomLevels: [String: [ThinkingLevelOption]]
 
     init(store: SolaStore, initialConfig: ApiConfig, isNew: Bool) {
         self.store = store
         self.isNew = isNew
+        self.existingMetadata = initialConfig.modelMetadata
+        self.existingCustomLevels = initialConfig.customThinkingLevels
         _configId = State(initialValue: initialConfig.id)
         _protocolType = State(initialValue: initialConfig.protocolType)
         _name = State(initialValue: initialConfig.name)
         _origin = State(initialValue: initialConfig.origin)
         _apiKey = State(initialValue: initialConfig.apiKey)
         _modelsText = State(initialValue: initialConfig.models.joined(separator: ", "))
+        _fetchedMetadata = State(initialValue: initialConfig.modelMetadata)
     }
 
     private func buildCandidateConfig() -> ApiConfig {
@@ -375,6 +486,7 @@ struct ApiConfigEditorSheet: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         let finalModels = parsedModels.isEmpty ? protocolType.defaultModels : parsedModels
+        let mergedMeta = existingMetadata.merging(fetchedMetadata) { _, newest in newest }
         return ApiConfig(
             id: configId,
             name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? protocolType.shortLabel : name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -382,7 +494,9 @@ struct ApiConfigEditorSheet: View {
             origin: origin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? protocolType.defaultOrigin : origin.trimmingCharacters(in: .whitespacesAndNewlines),
             apiKey: apiKey.trimmingCharacters(in: .whitespacesAndNewlines),
             models: finalModels,
-            model: finalModels[0]
+            model: finalModels[0],
+            modelMetadata: mergedMeta,
+            customThinkingLevels: existingCustomLevels
         )
     }
 
@@ -527,10 +641,12 @@ struct ApiConfigEditorSheet: View {
         statusMessage = nil
         defer { fetchingModels = false }
         do {
-            let models = try await APIClient.fetchModels(config: buildCandidateConfig())
-            fetchedCandidates = models
+            let fetched = try await APIClient.fetchModelsWithMetadata(config: buildCandidateConfig())
+            fetchedCandidates = fetched.models
+            fetchedMetadata = fetched.metadata
+            store.applyFetchedMetadata(fetched.metadata, forApiId: configId)
             statusIsError = false
-            statusMessage = "已获取 \(models.count) 个模型。"
+            statusMessage = "已获取 \(fetched.models.count) 个模型并同步思考挡位参数。"
             showModelPicker = true
         } catch {
             statusIsError = true
@@ -1249,15 +1365,31 @@ struct VoiceSettingsView: View {
 
     var body: some View {
         Form {
+            Section("声音与音色") {
+                Picker("语音音色", selection: Binding(
+                    get: { store.settings.voicePersonaId },
+                    set: {
+                        Haptics.selection()
+                        store.settings.voicePersonaId = $0
+                        speech.activeVoicePersonaId = $0
+                        store.saveSettings()
+                    }
+                )) {
+                    ForEach(SolaVoicePersona.all) { p in
+                        Text("\(p.name)（\(p.subtitle)）").tag(p.id)
+                    }
+                }
+            }
+
             Section("基础行为") {
-                Toggle("回复完成后自动朗读", isOn: Binding(
-                    get: { store.settings.autoRead },
-                    set: { Haptics.selection(); store.settings.autoRead = $0; store.saveSettings() }
-                ))
-                .tint(store.accentColor(for: colorScheme))
-                Toggle("免提连续语音模式（VAD 自动发送）", isOn: Binding(
+                Toggle("免提连续语音（说完自动流式接听与回复）", isOn: Binding(
                     get: { store.settings.voiceService.handsFreeVoice },
                     set: { Haptics.selection(); store.settings.voiceService.handsFreeVoice = $0; store.saveSettings() }
+                ))
+                .tint(store.accentColor(for: colorScheme))
+                Toggle("文字聊天回复完成后自动朗读", isOn: Binding(
+                    get: { store.settings.autoRead },
+                    set: { Haptics.selection(); store.settings.autoRead = $0; store.saveSettings() }
                 ))
                 .tint(store.accentColor(for: colorScheme))
             }
@@ -1525,8 +1657,8 @@ struct AboutSettingsView: View {
         Form {
             Section {
                 LabeledContent("应用名称") { Text("Sola（素语）") }
-                LabeledContent("版本") { Text("0.2.0 (build 12)") }
-                LabeledContent("技术架构") { Text("100% 原生 SwiftUI + Metal + Liquid Glass") }
+                LabeledContent("版本") { Text("0.2.0 (build 13)") }
+                LabeledContent("技术架构") { Text("100% 原生 SwiftUI + Metal + WidgetKit + Liquid Glass") }
                 LabeledContent("数据策略") { Text("纯本地存储，不设账号系统与云端中继") }
             }
         }

@@ -2,6 +2,27 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（Sola 0.2.0 `build 12` · UI 统一移植 `chatgpt-ios-ui`、全模型思考强度/内置联网搜索与 5/5 CI 绿灯）
+
+- **架构与交互统一（直接采用 `chatgpt-ios-ui` 原生 SwiftUI 原语）**：
+  - `GlassHelpers.swift`：直接移植并统一 `SolaGroupCard`（26pt 圆角卡片）、`SolaSettingsRow`（52pt 统一设置行）、`SolaRowDivider`（52pt 缩进分割线）、`StreamingPulseDot`（11pt 呼吸圆点，替代生硬转圈菊花）、`ChatCopySymbol`（水平镜像 `square.on.square`）、`VoiceBarsIcon`（4 根垂直波形柱）及 `SolaTheme.settingsCanvas`/`settingsCardSurface`；
+  - `RootView.swift` & `MarkdownView.swift`：移植 `chatgpt-ios-ui` 原位 `Edit message` 顶栏 + 底部编辑发送栏（移除旧 `.alert` 弹窗）；移除助手消息右下角突兀的 `model ↑in ↓out ~$cost` 尾注并收入 `···` 菜单头部与「自由选字」（`SelectTextSheet`）；新增浮动「朗读控制条」（`ReadAloudMiniBar`：暂停/继续、倍速切换、停止）与「展开全屏编辑器」（`ExpandedComposerSheet`）；
+  - **流式性能与滚动修复（`ChatStore.swift` + `MarkdownView.swift`）**：新增 40ms 流式增量节流合并（`flushBufferedDeltas`）减少高频重排，流式传输中跳过代码块正则高亮以消除抖动；增加 `isNearBottom` 智能自动吸底与底部悬浮 `↓` 回到底部按钮；
+  - **提示词预设、视觉精修与 CI**：`PersistedSettings` 支持全局+会话级 `activePromptPresetId` 预设，`PersonalizationView` 支持点击即启用，并在 `+` 气泡中增加「提示词预设」快捷切换与输入框活跃预设胶囊；修复设置分组头残留 `-18` 底边距裁切与 `+` 菜单「切换模型」单行不折行。
+- **全模型真实思考强度与内置免配置联网搜索（`Models.swift` + `APIClient.swift` + `AdvancedServices.swift`）**：
+  - `ModelCapabilities.resolve` 开放全部四协议与模型思考深度/搜索/附件/多模态入口；
+  - `APIClient.swift` 在 `effort == .off` 时按协议发送真实关闭信号（OpenAI `reasoning_effort: "none"`、Anthropic `thinking: {"type": "disabled"}`、Gemini `thinkingBudget: 0`；开启时分别映射 `low / medium / high` 与对应 `budget_tokens`），并在老模型返回 HTTP `400` 时自动剥离推理参数重试一次；
+  - `BuiltInWebSearchService` & `WebSearchRouter` 实现零配置内置搜索（`cn.bing.com` / `www.bing.com` RSS + Wikipedia 回退，免 API Key），在 OpenAI/Anthropic 通过 `web_search` / `read_url` 客户端工具多轮调用（全程保留 `tools` 定义并附加终轮引导后缀避免模型泄漏 `<｜DSML｜>` 标记），在 Gemini / `deepseek-v4-pro` / 不支持 tools 网关走前置搜索上下文注入，并在消息卡片展示实时状态与可点击来源引用徽章。
+- **本地、真实协议与 CI 验证（2026-12-16）**：
+  - 公开仓库安全扫描（密钥/内网地址 0 命中）、`project.pbxproj` 17/17 Swift 文件注册完整、`pnpm type`（0 errors）、`pnpm lint`（0 warnings / 0 errors，173 files）、`pnpm test`（**31/31 通过**）；
+  - **真实多模型网关 API 实测**：通过本地兼容网关实际请求验证：OpenAI `reasoning_effort` 实测 `none`（0 reasoning tokens）与 `low/medium/high` 分档真实推理输出；Anthropic `/v1/messages` 实测 `disabled`（9 tokens，无 thinking 块）与 `enabled`（`1024`/`10240` budget_tokens）；`cn.bing.com` UTF-8 中英文 RSS 检索 HTTP 200 直出；OpenAI/Anthropic 客户端 `web_search` Round 1 → Round 2 回传实测返回完整中文回答且零 `<｜DSML｜>` 泄漏；
+  - **GitHub Actions CI（`Chruix/sola` `main` commit `512c092a6f135c4fc4551044a1b254e3c2fb93b5`，本地 `bf8fbf6`）5/5 全绿**：
+    - `Build iOS IPA` (`#49808391439`) **success** → `build/ios-build12-ipa/Sola.ipa`（`3,543,034` 字节，SHA256 `32AFA4D6DD3F45A6A6EC9306EE66C8BDDDB531AA5964921BC0A90527F33EE34A`）；
+    - `iOS Native UI Tests` (`#49808391443`) **success**（已下载并目视核对 `build/build12-ci-final/ios-native-ui-tests/` 浅/深色 `04-native-settings-root` 与 `02b-native-plus-popover` 截图，分组头无裁切、单行菜单清晰、无强调色误染）；
+    - `iOS Simulator Matrix` (`#49808391461`) **success**（已下载并目视核对 `build/build12-ci-final/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
+    - `Web E2E Tests` (`#49808391325`) **success**；`Build Android APK` (`#49808391515`) **success**。
+  - **未验证边界**：`0.2.0 (build 12)` 物理真机端到端体验（真实语音听写/免提连续对话、真机流畅度与全模型实机联网/思考效果）**待用户通过 Sideloadly 安装最新 `build/ios-build12-ipa/Sola.ipa` 后实机验证**。
+
 ## 2026-12-16（路线 A · 纯原生 SwiftUI 功能与富文本全量对齐源码完成，待 CI 配额恢复后编译）
 
 - **全量功能与富文本对齐（`ios/ChatDemo/`，Sola `0.2.0 build 10`，本地提交 `b049baa`，推送 `Chruix/chat-demo-ios` `baebfce4`）**：

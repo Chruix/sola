@@ -180,6 +180,74 @@ enum ReasoningEffort: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct ThinkingLevelOption: Identifiable, Codable, Equatable, Hashable {
+    var id: String
+    var label: String
+    var budgetTokens: Int?
+
+    var isOff: Bool {
+        let lower = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower == "off" || lower == "none"
+    }
+
+    var resolvedBudgetTokens: Int {
+        if isOff { return 0 }
+        if let budgetTokens, budgetTokens > 0 { return budgetTokens }
+        switch id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "minimal": return 1024
+        case "low": return 2048
+        case "medium": return 6144
+        case "high": return 16384
+        case "xhigh": return 24576
+        case "max": return 32768
+        default: return 8192
+        }
+    }
+
+    static let offOption = ThinkingLevelOption(id: "off", label: "关闭", budgetTokens: 0)
+
+    static let commonPresets: [ThinkingLevelOption] = [
+        fromWireValue("minimal"),
+        fromWireValue("low"),
+        fromWireValue("medium"),
+        fromWireValue("high"),
+        fromWireValue("xhigh"),
+        fromWireValue("max"),
+    ]
+
+    static func fromWireValue(_ raw: String) -> ThinkingLevelOption {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch cleaned {
+        case "", "off", "none", "disabled":
+            return .offOption
+        case "minimal":
+            return ThinkingLevelOption(id: "minimal", label: "极低", budgetTokens: 1024)
+        case "low":
+            return ThinkingLevelOption(id: "low", label: "低", budgetTokens: 2048)
+        case "medium":
+            return ThinkingLevelOption(id: "medium", label: "中", budgetTokens: 6144)
+        case "high":
+            return ThinkingLevelOption(id: "high", label: "高", budgetTokens: 16384)
+        case "xhigh":
+            return ThinkingLevelOption(id: "xhigh", label: "超高", budgetTokens: 24576)
+        case "max":
+            return ThinkingLevelOption(id: "max", label: "极限", budgetTokens: 32768)
+        default:
+            return ThinkingLevelOption(id: cleaned, label: cleaned.uppercased(), budgetTokens: nil)
+        }
+    }
+}
+
+struct ModelMetadata: Codable, Equatable {
+    var id: String
+    var displayName: String?
+    var supportsReasoning: Bool?
+    var reasoningLevels: [String]?
+    var supportsVision: Bool?
+    var supportsTools: Bool?
+    var contextLength: Int?
+}
+
 enum ThemePreference: String, Codable, CaseIterable, Identifiable {
     case system
     case light
@@ -264,6 +332,103 @@ struct ApiConfig: Identifiable, Codable, Equatable {
     var apiKey: String
     var models: [String]
     var model: String
+    var modelMetadata: [String: ModelMetadata]
+    var customThinkingLevels: [String: [ThinkingLevelOption]]
+
+    init(
+        id: String,
+        name: String,
+        protocolType: ApiProtocol,
+        origin: String,
+        apiKey: String,
+        models: [String],
+        model: String,
+        modelMetadata: [String: ModelMetadata] = [:],
+        customThinkingLevels: [String: [ThinkingLevelOption]] = [:]
+    ) {
+        self.id = id
+        self.name = name
+        self.protocolType = protocolType
+        self.origin = origin
+        self.apiKey = apiKey
+        self.models = models
+        self.model = model
+        self.modelMetadata = modelMetadata
+        self.customThinkingLevels = customThinkingLevels
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        protocolType = try c.decode(ApiProtocol.self, forKey: .protocolType)
+        origin = try c.decode(String.self, forKey: .origin)
+        apiKey = try c.decodeIfPresent(String.self, forKey: .apiKey) ?? ""
+        models = try c.decodeIfPresent([String].self, forKey: .models) ?? []
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
+        modelMetadata = try c.decodeIfPresent([String: ModelMetadata].self, forKey: .modelMetadata) ?? [:]
+        customThinkingLevels = try c.decodeIfPresent([String: [ThinkingLevelOption]].self, forKey: .customThinkingLevels) ?? [:]
+    }
+
+    func thinkingLevelSource(for modelId: String) -> String {
+        if let custom = customThinkingLevels[modelId], !custom.isEmpty {
+            return "自定义挡位"
+        }
+        if let meta = modelMetadata[modelId] {
+            if let levels = meta.reasoningLevels, !levels.isEmpty {
+                return "来自模型接口"
+            }
+            if meta.supportsReasoning == false {
+                return "模型不支持深度思考"
+            }
+        }
+        return "协议默认"
+    }
+
+    func resolvedThinkingLevels(for modelId: String) -> [ThinkingLevelOption] {
+        func normalizedList(_ raw: [ThinkingLevelOption]) -> [ThinkingLevelOption] {
+            var seen = Set<String>()
+            var result: [ThinkingLevelOption] = []
+            if !raw.contains(where: \.isOff) {
+                seen.insert(ThinkingLevelOption.offOption.id)
+                result.append(.offOption)
+            }
+            for item in raw {
+                let key = item.isOff ? ThinkingLevelOption.offOption.id : item.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard !key.isEmpty, !seen.contains(key) else { continue }
+                seen.insert(key)
+                if item.isOff {
+                    result.insert(.offOption, at: 0)
+                } else {
+                    result.append(ThinkingLevelOption(id: key, label: item.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? key.uppercased() : item.label, budgetTokens: item.budgetTokens))
+                }
+            }
+            return result
+        }
+
+        if let custom = customThinkingLevels[modelId], !custom.isEmpty {
+            return normalizedList(custom)
+        }
+        if let meta = modelMetadata[modelId] {
+            if let levels = meta.reasoningLevels, !levels.isEmpty {
+                return normalizedList(levels.map(ThinkingLevelOption.fromWireValue))
+            }
+            if meta.supportsReasoning == false {
+                return [.offOption]
+            }
+        }
+        switch protocolType {
+        case .deepseek:
+            return [.offOption, ThinkingLevelOption.fromWireValue("high")]
+        case .openai, .anthropic, .google:
+            return [
+                .offOption,
+                ThinkingLevelOption.fromWireValue("low"),
+                ThinkingLevelOption.fromWireValue("medium"),
+                ThinkingLevelOption.fromWireValue("high"),
+            ]
+        }
+    }
 
     static func defaultDeepSeek() -> ApiConfig {
         ApiConfig(
@@ -285,7 +450,15 @@ struct ApiConfig: Identifiable, Codable, Equatable {
             origin: ApiProtocol.deepseek.defaultOrigin,
             apiKey: "sk-uitest",
             models: ApiProtocol.deepseek.defaultModels,
-            model: "deepseek-flash"
+            model: "deepseek-flash",
+            modelMetadata: [
+                "deepseek-flash": ModelMetadata(
+                    id: "deepseek-flash",
+                    displayName: "DeepSeek Flash",
+                    supportsReasoning: true,
+                    reasoningLevels: ["low", "high", "max"]
+                )
+            ]
         )
     }
 }
@@ -689,7 +862,7 @@ struct VoiceServiceConfig: Codable, Equatable {
         asrModel: "whisper-1",
         ttsModel: "tts-1",
         ttsVoice: "alloy",
-        handsFreeVoice: false
+        handsFreeVoice: true
     )
 }
 
@@ -775,8 +948,12 @@ struct PersistedSettings: Codable, Equatable {
     var activeApiId: String
     var thinkingEnabled: Bool
     var reasoningEffort: ReasoningEffort
+    var selectedEffortId: String
+    var modelEffortSelections: [String: String]
     var searchEnabled: Bool
     var autoRead: Bool
+    var returnKeySends: Bool
+    var voicePersonaId: String
     var themePreference: ThemePreference
     var accentPalette: AccentPalette
     var fontSize: FontSizePreference
@@ -795,8 +972,12 @@ struct PersistedSettings: Codable, Equatable {
         activeApiId: ApiConfig.defaultDeepSeek().id,
         thinkingEnabled: false,
         reasoningEffort: .medium,
+        selectedEffortId: "medium",
+        modelEffortSelections: [:],
         searchEnabled: false,
         autoRead: false,
+        returnKeySends: true,
+        voicePersonaId: "natural",
         themePreference: .system,
         accentPalette: .monochrome,
         fontSize: .standard,
@@ -816,8 +997,12 @@ struct PersistedSettings: Codable, Equatable {
         activeApiId: String,
         thinkingEnabled: Bool,
         reasoningEffort: ReasoningEffort,
+        selectedEffortId: String = "medium",
+        modelEffortSelections: [String: String] = [:],
         searchEnabled: Bool,
         autoRead: Bool,
+        returnKeySends: Bool = true,
+        voicePersonaId: String = "natural",
         themePreference: ThemePreference,
         accentPalette: AccentPalette,
         fontSize: FontSizePreference,
@@ -835,8 +1020,12 @@ struct PersistedSettings: Codable, Equatable {
         self.activeApiId = activeApiId
         self.thinkingEnabled = thinkingEnabled
         self.reasoningEffort = reasoningEffort
+        self.selectedEffortId = selectedEffortId
+        self.modelEffortSelections = modelEffortSelections
         self.searchEnabled = searchEnabled
         self.autoRead = autoRead
+        self.returnKeySends = returnKeySends
+        self.voicePersonaId = voicePersonaId
         self.themePreference = themePreference
         self.accentPalette = accentPalette
         self.fontSize = fontSize
@@ -856,9 +1045,14 @@ struct PersistedSettings: Codable, Equatable {
         apiConfigs = try c.decodeIfPresent([ApiConfig].self, forKey: .apiConfigs) ?? [.defaultDeepSeek()]
         activeApiId = try c.decodeIfPresent(String.self, forKey: .activeApiId) ?? ApiConfig.defaultDeepSeek().id
         thinkingEnabled = try c.decodeIfPresent(Bool.self, forKey: .thinkingEnabled) ?? false
-        reasoningEffort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoningEffort) ?? .medium
+        let decodedEffort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .reasoningEffort) ?? .medium
+        reasoningEffort = decodedEffort
+        selectedEffortId = try c.decodeIfPresent(String.self, forKey: .selectedEffortId) ?? decodedEffort.rawValue
+        modelEffortSelections = try c.decodeIfPresent([String: String].self, forKey: .modelEffortSelections) ?? [:]
         searchEnabled = try c.decodeIfPresent(Bool.self, forKey: .searchEnabled) ?? false
         autoRead = try c.decodeIfPresent(Bool.self, forKey: .autoRead) ?? false
+        returnKeySends = try c.decodeIfPresent(Bool.self, forKey: .returnKeySends) ?? true
+        voicePersonaId = try c.decodeIfPresent(String.self, forKey: .voicePersonaId) ?? "natural"
         themePreference = try c.decodeIfPresent(ThemePreference.self, forKey: .themePreference) ?? .system
         accentPalette = try c.decodeIfPresent(AccentPalette.self, forKey: .accentPalette) ?? .monochrome
         fontSize = try c.decodeIfPresent(FontSizePreference.self, forKey: .fontSize) ?? .standard

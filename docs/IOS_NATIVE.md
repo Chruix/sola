@@ -1,5 +1,19 @@
 # iOS 原生实现与路线 A 纯 SwiftUI 架构
 
+## 2026-12-16 Sola `0.2.0 (build 12)` · 公开仓库 `Chruix/sola` 纯原生 SwiftUI 5/5 CI 绿灯
+
+- **仓库与构建基准**：GitHub 仓库由 `Chruix/chat-demo-ios` 更名为公开仓库 `Chruix/sola`，版本号 `0.2.0 (CFBundleVersion = 12)`；`ios/ChatDemo/` 共 17 个纯原生 `.swift` 文件全部通过 Xcode 26.6 编译（零 `WKWebView` 主聊天壳依赖）。
+- **`build 11` → `build 12` 关键原生升级**：
+  - **统一 `chatgpt-ios-ui` 原生组件体系**：新增 `SolaGroupCard`、`SolaSettingsRow`、`SolaRowDivider`、`StreamingPulseDot`、`ChatCopySymbol`、`VoiceBarsIcon`、`ReadAloudMiniBar`、`ExpandedComposerSheet`、`SelectTextSheet` 与原位 `Edit message` 顶栏编辑态；统一 17pt Markdown 正文与 `SettingsRootSheet` / `AppearanceSettingsView` / `PersonalizationView` 视觉（修复设置分组头 `-18` 负边距裁切与 `+` 菜单换行，消除强调色误染，打开侧栏自动隐藏左上菜单钮，右上无痕按钮切换为虚线气泡图标，无思考流式等待改用 `11pt` 呼吸圆点，隐藏消息右下角元信息尾注并归入 `···` 菜单）。
+  - **全模型/全协议真实能力**：开放全部四协议思考深度（OpenAI 显式下发 `none / low / medium / high`、Anthropic 显式下发 `disabled` / `budget_tokens`、Gemini 下发 `thinkingBudget`，HTTP 400 自动剥离兜底）；新增 `BuiltInWebSearchService`（`cn.bing.com` / `www.bing.com` RSS + Wikipedia）与多轮客户端 `web_search` / `read_url` 工具调用（全程保留 `tools` 与终轮引导防 DSML 泄漏，Gemini/部分网关自动前置检索注入）；40ms 流式节流合并与智能吸底/回底按钮；提示词预设全局/会话双层生效及 `+` 菜单一键切换。
+  - **语音与连贯性（`build 11` 继承）**：完善单轮语音识别停顿防截断与免提连续语音会话状态机、蓝牙 HFP 自动降级与音频打断恢复。
+- **CI 验证（`Chruix/sola` `main` `512c092a6f135c4fc4551044a1b254e3c2fb93b5`，本地 `bf8fbf6`）**：
+  - `Build iOS IPA` (`#49808391439`) **success** → `build/ios-build12-ipa/Sola.ipa`（`3,543,034` 字节，SHA256 `32AFA4D6DD3F45A6A6EC9306EE66C8BDDDB531AA5964921BC0A90527F33EE34A`）；
+  - `iOS Native UI Tests` (`#49808391443`) **success**（已下载 `build/build12-ci-final/ios-native-ui-tests/` 并目视核对浅/深色 `04-native-settings-root`、`02b-native-plus-popover` 等截图）；
+  - `iOS Simulator Matrix` (`#49808391461`) **success**（已下载 `build/build12-ci-final/ios-simulator-matrix/` 并核对 `iPhone 17 Pro` 浅/深截图）；
+  - `Web E2E Tests` (`#49808391325`) **success**；`Build Android APK` (`#49808391515`) **success**。
+- **尚未在物理真机验证**：`build 12` 尚未通过 Sideloadly 安装至物理 iPhone，真机麦克风语音、Face ID 与流式手势实机体验待用户安装验证。
+
 ## 2026-12-16 路线 A · 纯原生 SwiftUI（0.2.0 build 10，未编译）
 
 - **架构切换**：按路线 A 彻底移除 `WKWebView`、`WebView.swift`、`LocalSchemeHandler.swift` 与 `www/` 依赖，全量重写 `ios/ChatDemo/`（共 17 个原生 `.swift` 文件，已全部注册至 `ios/ChatDemo.xcodeproj/project.pbxproj`，缺失 0、旧 WebView 引用 0）。`Info.plist` 升至 `0.2.0 (CFBundleVersion = 10)` 并补齐 `NSLocalNetworkUsageDescription`。

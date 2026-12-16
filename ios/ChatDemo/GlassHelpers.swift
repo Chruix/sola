@@ -121,27 +121,43 @@ struct DrawerGlyphIcon: View {
     }
 }
 
-/// 思考深度仪表盘图标：根据 off / low / medium / high 动态旋转指针并填充弧线。
+/// 思考深度仪表盘图标：根据当前挡位进度（0...1）动态旋转指针并填充弧线（支持任意数量模型/自定义挡位）。
 struct ThinkingGaugeView: View {
-    let effort: ReasoningEffort
+    let progress: CGFloat
+    let isActive: Bool
     let accentColor: Color
 
-    private var activeFraction: CGFloat {
+    init(progress: CGFloat, isActive: Bool, accentColor: Color) {
+        self.progress = min(1, max(0, progress))
+        self.isActive = isActive
+        self.accentColor = accentColor
+    }
+
+    init(effort: ReasoningEffort, accentColor: Color) {
         switch effort {
-        case .off: return 0.0
-        case .low: return 0.25
-        case .medium: return 0.50
-        case .high: return 0.75
+        case .off:
+            self.progress = 0
+            self.isActive = false
+        case .low:
+            self.progress = 0.33
+            self.isActive = true
+        case .medium:
+            self.progress = 0.67
+            self.isActive = true
+        case .high:
+            self.progress = 1.0
+            self.isActive = true
         }
+        self.accentColor = accentColor
+    }
+
+    private var activeFraction: CGFloat {
+        isActive ? max(0.18, progress * 0.75) : 0
     }
 
     private var needleDegrees: Double {
-        switch effort {
-        case .off: return -110
-        case .low: return -45
-        case .medium: return 18
-        case .high: return 88
-        }
+        guard isActive else { return -110 }
+        return -110 + Double(progress) * 200
     }
 
     var body: some View {
@@ -149,7 +165,7 @@ struct ThinkingGaugeView: View {
             Circle()
                 .trim(from: 0, to: 0.75)
                 .stroke(
-                    Color.secondary.opacity(effort == .off ? 0.35 : 0.48),
+                    Color.secondary.opacity(isActive ? 0.48 : 0.35),
                     style: StrokeStyle(lineWidth: 2, lineCap: .round)
                 )
                 .rotationEffect(.degrees(135))
@@ -161,20 +177,20 @@ struct ThinkingGaugeView: View {
                     style: StrokeStyle(lineWidth: 2.1, lineCap: .round)
                 )
                 .rotationEffect(.degrees(135))
-                .opacity(effort == .off ? 0 : 1)
+                .opacity(isActive ? 1 : 0)
 
             Circle()
-                .fill(effort == .off ? Color.secondary.opacity(0.7) : accentColor)
+                .fill(isActive ? accentColor : Color.secondary.opacity(0.7))
                 .frame(width: 4.5, height: 4.5)
 
             RoundedRectangle(cornerRadius: 1)
-                .fill(effort == .off ? Color.secondary.opacity(0.7) : accentColor)
+                .fill(isActive ? accentColor : Color.secondary.opacity(0.7))
                 .frame(width: 2, height: 6.5)
                 .offset(y: -3.2)
                 .rotationEffect(.degrees(needleDegrees))
         }
         .frame(width: 22, height: 22)
-        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: effort)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: needleDegrees)
     }
 }
 

@@ -96,6 +96,14 @@ private struct AppRootContainer: View {
             SolaLaunchInbox.shared.enqueue(.voice)
             return
         }
+        if host == "camera" {
+            SolaLaunchInbox.shared.enqueue(.camera)
+            return
+        }
+        if host == "search" {
+            SolaLaunchInbox.shared.enqueue(.search)
+            return
+        }
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let prompt =
             components?.queryItems?.first(where: { $0.name == "q" || $0.name == "prompt" })?.value ?? ""

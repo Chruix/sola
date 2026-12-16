@@ -38,6 +38,10 @@ enum APIClient {
     // MARK: - Fetch Models & Test Connection
 
     static func fetchModels(config: ApiConfig) async throws -> [String] {
+        try await fetchModelsWithMetadata(config: config).models
+    }
+
+    static func fetchModelsWithMetadata(config: ApiConfig) async throws -> (models: [String], metadata: [String: ModelMetadata]) {
         guard let url = config.protocolType.modelsURL(origin: config.origin) else {
             throw APIClientError(message: "API 地址格式无效，请检查地址。")
         }
@@ -66,11 +70,11 @@ enum APIClient {
             throw APIClientError(message: formatHTTPError(statusCode: finalResponse.statusCode, data: finalData))
         }
 
-        let models = parseModelIds(from: finalData, protocolType: config.protocolType)
-        if models.isEmpty {
+        let parsed = parseModelsAndMetadata(from: finalData, protocolType: config.protocolType)
+        if parsed.models.isEmpty {
             throw APIClientError(message: "服务商未返回可用模型列表，可手动填写模型名。")
         }
-        return models
+        return parsed
     }
 
     static func testConnection(config: ApiConfig) async throws -> Int {
@@ -117,9 +121,9 @@ enum APIClient {
         }
     }
 
-    private static func parseModelIds(from data: Data, protocolType: ApiProtocol) -> [String] {
+    private static func parseModelsAndMetadata(from data: Data, protocolType: ApiProtocol) -> (models: [String], metadata: [String: ModelMetadata]) {
         guard let json = try? JSONSerialization.jsonObject(with: data) else {
-            return []
+            return ([], [:])
         }
         let rawList: [Any]
         if let arr = json as? [Any] {
@@ -134,23 +138,61 @@ enum APIClient {
 
         var seen = Set<String>()
         var result: [String] = []
+        var metadataMap: [String: ModelMetadata] = [:]
+
         for item in rawList {
             var candidate = ""
+            var meta: ModelMetadata?
             if let str = item as? String {
                 candidate = str
             } else if let dict = item as? [String: Any] {
                 candidate = (dict["id"] as? String) ?? (dict["name"] as? String) ?? ""
+                var trimmedId = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+                if protocolType == .google && trimmedId.hasPrefix("models/") {
+                    trimmedId = String(trimmedId.dropFirst("models/".count))
+                }
+                if !trimmedId.isEmpty {
+                    let displayName = (dict["display_name"] as? String) ?? (dict["displayName"] as? String)
+                    var levels: [String] = []
+                    if let arr = (dict["reasoning_levels"] as? [String]) ?? (dict["thinking_levels"] as? [String]) {
+                        levels = arr.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+                    } else if let sup = dict["supported_reasoning_levels"] as? [[String: Any]] {
+                        levels = sup.compactMap { ($0["effort"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+                    }
+                    let supportedParams = (dict["supported_parameters"] as? [String]) ?? []
+                    let rawReasoning = dict["reasoning"] as? Bool
+                    let supportsReasoning: Bool? = rawReasoning ?? (!levels.isEmpty || supportedParams.contains("reasoning") ? true : nil)
+                    let modalities = dict["modalities"] as? [String: Any]
+                    let inputMods = modalities?["input"] as? [String]
+                    let supportsVision: Bool? = inputMods?.contains("image")
+                    let supportsTools: Bool? = (dict["tool_call"] as? Bool) ?? (supportedParams.contains("tools") ? true : nil)
+                    let ctxLen = (dict["context_length"] as? Int) ?? (dict["context_window"] as? Int)
+                    meta = ModelMetadata(
+                        id: trimmedId,
+                        displayName: displayName,
+                        supportsReasoning: supportsReasoning,
+                        reasoningLevels: levels.isEmpty ? nil : levels,
+                        supportsVision: supportsVision,
+                        supportsTools: supportsTools,
+                        contextLength: ctxLen
+                    )
+                }
             }
             var trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
             if protocolType == .google && trimmed.hasPrefix("models/") {
                 trimmed = String(trimmed.dropFirst("models/".count))
             }
-            if !trimmed.isEmpty && !seen.contains(trimmed) {
-                seen.insert(trimmed)
-                result.append(trimmed)
+            if !trimmed.isEmpty {
+                if let meta {
+                    metadataMap[trimmed] = meta
+                }
+                if !seen.contains(trimmed) {
+                    seen.insert(trimmed)
+                    result.append(trimmed)
+                }
             }
         }
-        return result
+        return (result, metadataMap)
     }
 
     // MARK: - Streaming Chat Across 4 Protocols (With Thinking & Client Tool-Search Loop)
@@ -159,7 +201,7 @@ enum APIClient {
         config: ApiConfig,
         history: [ChatMessage],
         thinking: Bool,
-        effort: ReasoningEffort,
+        effortOption: ThinkingLevelOption,
         search: Bool,
         searchConfig: SearchServiceConfig = .default,
         params: ModelParameters,
@@ -177,7 +219,7 @@ enum APIClient {
                         && searchConfig.provider == .deepseek
                         && !config.model.lowercased().contains("deepseek-v4-pro")
 
-                    var thinkingEnabled = thinking && effort != .off
+                    var thinkingEnabled = thinking && !effortOption.isOff
                     var sendReasoningParam = true
                     var clientToolsEnabled = search && !useDeepSeekNativeSearch && (config.protocolType == .openai || config.protocolType == .anthropic)
                     var resolvedSystem = (systemOverride ?? params.systemPrompt).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -224,7 +266,7 @@ enum APIClient {
                                 history: history,
                                 extraMessages: extraMessages,
                                 thinking: thinkingEnabled,
-                                effort: effort,
+                                effortOption: effortOption,
                                 sendReasoningParam: sendReasoningParam,
                                 deepSeekNativeSearch: useDeepSeekNativeSearch,
                                 includeClientTools: clientToolsEnabled,
@@ -422,7 +464,7 @@ enum APIClient {
         history: [ChatMessage],
         extraMessages: [[String: Any]],
         thinking: Bool,
-        effort: ReasoningEffort,
+        effortOption: ThinkingLevelOption,
         sendReasoningParam: Bool,
         deepSeekNativeSearch: Bool,
         includeClientTools: Bool,
@@ -544,7 +586,7 @@ enum APIClient {
                 "stream_options": ["include_usage": true],
             ]
             if sendReasoningParam {
-                body["reasoning_effort"] = thinking ? effort.rawValue : "none"
+                body["reasoning_effort"] = (thinking && !effortOption.isOff) ? effortOption.id : "none"
             }
             if includeClientTools {
                 body["tools"] = [
@@ -606,9 +648,9 @@ enum APIClient {
             }
             msgs.append(contentsOf: extraMessages)
 
-            let budget = effort.anthropicBudgetTokens
+            let budget = effortOption.resolvedBudgetTokens
             let baseMax = params.maxTokens ?? 8192
-            let maxTokens = thinking ? max(baseMax, budget + 2048) : baseMax
+            let maxTokens = (thinking && !effortOption.isOff) ? max(baseMax, budget + 2048) : baseMax
             var body: [String: Any] = [
                 "model": config.model,
                 "max_tokens": maxTokens,
@@ -619,7 +661,7 @@ enum APIClient {
                 body["system"] = systemText
             }
             if sendReasoningParam {
-                if thinking {
+                if thinking && !effortOption.isOff {
                     body["thinking"] = ["type": "enabled", "budget_tokens": budget]
                 } else {
                     body["thinking"] = ["type": "disabled"]
@@ -694,10 +736,10 @@ enum APIClient {
             }
             var genConfig: [String: Any] = [:]
             if sendReasoningParam {
-                if thinking {
+                if thinking && !effortOption.isOff {
                     genConfig["thinkingConfig"] = [
                         "includeThoughts": true,
-                        "thinkingBudget": effort.geminiThinkingBudget,
+                        "thinkingBudget": effortOption.resolvedBudgetTokens,
                     ]
                 } else {
                     genConfig["thinkingConfig"] = [
@@ -968,7 +1010,7 @@ enum APIClient {
             config: config,
             history: [promptMsg],
             thinking: false,
-            effort: .off,
+            effortOption: .offOption,
             search: false,
             params: params
         )

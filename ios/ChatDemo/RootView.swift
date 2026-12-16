@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @ObservedObject var store: SolaStore
     @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var composerFocused: Bool
+    @State private var composerFocused = false
 
     @State private var dragTranslation: CGFloat = 0
     @State private var dragActive = false
@@ -14,6 +14,8 @@ struct RootView: View {
 
     @State private var showFileImporter = false
     @State private var showCameraPicker = false
+    @State private var showRecentPhotosPanel = false
+    @State private var showSystemPhotoPicker = false
     @State private var plusPhotoItems: [PhotosPickerItem] = []
     @State private var isDictatingInComposer = false
     @State private var dictationBaseDraft = ""
@@ -146,6 +148,7 @@ struct RootView: View {
             }
             .ignoresSafeArea()
         }
+        .photosPicker(isPresented: $showSystemPhotoPicker, selection: $plusPhotoItems, maxSelectionCount: 4, matching: .images)
         .onChange(of: plusPhotoItems) { newItems in
             guard !newItems.isEmpty else { return }
             Task { @MainActor in
@@ -158,8 +161,16 @@ struct RootView: View {
                 plusPhotoItems = []
                 withAnimation(.snappy(duration: 0.2)) {
                     store.showPlusSheet = false
+                    showRecentPhotosPanel = false
                 }
             }
+        }
+        .onAppear {
+            store.refreshActiveModelMetadataIfNeeded()
+            consumePendingWidgetActionIfAny()
+        }
+        .onChange(of: store.pendingWidgetAction) { _ in
+            consumePendingWidgetActionIfAny()
         }
         .sheet(item: $previewCodeItem) { item in
             HtmlSvgPreviewSheet(code: item.code, isSvg: item.isSvg)
@@ -264,7 +275,6 @@ struct RootView: View {
 
                     ComposerPlusPopover(
                         store: store,
-                        photoItems: $plusPhotoItems,
                         onPickCamera: {
                             withAnimation(.snappy(duration: 0.2)) {
                                 store.showPlusSheet = false
@@ -274,6 +284,16 @@ struct RootView: View {
                                     showCameraPicker = true
                                 } else {
                                     store.showToast("当前设备暂不支持相机拍照")
+                                }
+                            }
+                        },
+                        onPickRecentPhotos: {
+                            withAnimation(.snappy(duration: 0.2)) {
+                                store.showPlusSheet = false
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                                    showRecentPhotosPanel = true
                                 }
                             }
                         },
@@ -296,6 +316,62 @@ struct RootView: View {
                     .transition(.scale(scale: 0.88, anchor: .bottomLeading).combined(with: .opacity))
                 }
             }
+        }
+        .overlay(alignment: .bottom) {
+            if showRecentPhotosPanel {
+                ZStack(alignment: .bottom) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) {
+                            showRecentPhotosPanel = false
+                        }
+                    } label: {
+                        Color.black.opacity(colorScheme == .dark ? 0.35 : 0.12)
+                            .ignoresSafeArea()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("关闭最近照片面板")
+
+                    RecentPhotosPanelView(
+                        accentColor: accent,
+                        onAccentColor: store.onAccentColor(for: colorScheme),
+                        onAttachAssets: { items in
+                            for att in items {
+                                store.addDraftAttachment(att)
+                            }
+                        },
+                        onOpenSystemPicker: {
+                            showSystemPhotoPicker = true
+                        },
+                        onDismiss: {
+                            withAnimation(.snappy(duration: 0.22)) {
+                                showRecentPhotosPanel = false
+                            }
+                        }
+                    )
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 6)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        }
+    }
+
+    private func consumePendingWidgetActionIfAny() {
+        guard let action = store.pendingWidgetAction else { return }
+        store.pendingWidgetAction = nil
+        switch action {
+        case .camera:
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                showCameraPicker = true
+            } else {
+                store.showToast("当前设备暂不支持相机拍照")
+            }
+        case .search:
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                composerFocused = true
+            }
+        case .voice, .prompt:
+            break
         }
     }
 
@@ -608,78 +684,102 @@ struct RootView: View {
                     Spacer(minLength: 0)
 
                 if store.voiceMode {
+                    Spacer(minLength: 0)
                     Button {
                         Haptics.light()
-                        store.voiceMode = false
-                        store.showSettings = true
+                        withAnimation(.snappy(duration: 0.24)) {
+                            store.showVoiceSettingsInOverlay.toggle()
+                        }
                     } label: {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(.white)
                             .frame(width: 44, height: 44)
-                            .contentShape(Circle())
+                            .background(Color.white.opacity(0.14), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .solaGlassCircle(interactive: true)
                     .accessibilityLabel("语音设置")
-                } else if store.isWelcome {
-                    Button {
-                        Haptics.light()
-                        store.toggleEphemeral()
-                    } label: {
-                        TemporaryChatGlyph()
-                            .stroke(style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
-                            .frame(width: 21, height: 21)
-                            .overlay {
-                                if store.ephemeralMode {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 10, weight: .bold))
-                                }
-                            }
-                            .frame(width: 44, height: 44)
-                            .foregroundStyle(store.ephemeralMode ? store.accentColor(for: colorScheme) : .primary)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .solaGlassCircle(interactive: true)
-                    .accessibilityLabel(store.ephemeralMode ? "退出无痕对话" : "无痕对话")
                 } else {
-                    HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+
+                    topModelPickerPill
+
+                    Spacer(minLength: 0)
+
+                    if store.isWelcome {
                         Button {
                             Haptics.light()
-                            store.settings.autoRead.toggle()
-                            store.saveSettings()
-                            store.showToast(store.settings.autoRead ? "已开启自动朗读" : "已关闭自动朗读")
+                            store.toggleEphemeral()
                         } label: {
-                            Image(systemName: store.settings.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                                .font(.system(size: 17, weight: .semibold))
-                                .solaSymbolMorph()
-                                .foregroundStyle(.primary)
-                                .frame(width: 36, height: 44)
-                                .contentShape(Rectangle())
+                            TemporaryChatGlyph()
+                                .stroke(style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                                .frame(width: 21, height: 21)
+                                .overlay {
+                                    if store.ephemeralMode {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 10, weight: .bold))
+                                    }
+                                }
+                                .frame(width: 44, height: 44)
+                                .foregroundStyle(store.ephemeralMode ? store.accentColor(for: colorScheme) : .primary)
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.settings.autoRead ? "关闭自动朗读" : "开启自动朗读")
-
+                        .solaGlassCircle(interactive: true)
+                        .accessibilityLabel(store.ephemeralMode ? "退出无痕对话" : "无痕对话")
+                    } else {
                         Button {
                             Haptics.light()
                             store.newChat()
                         } label: {
                             Image(systemName: "square.and.pencil")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.system(size: 18, weight: .semibold))
                                 .foregroundStyle(.primary)
-                                .frame(width: 36, height: 44)
-                                .contentShape(Rectangle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        .solaGlassCircle(interactive: true)
                         .accessibilityLabel("开启新对话")
                     }
-                    .padding(.horizontal, 6)
-                    .solaGlassCapsule(interactive: true)
                 }
                 }
             }
             .padding(.horizontal, 16)
+        }
+    }
+
+    private var topModelPickerPill: some View {
+        HStack(spacing: 4) {
+            Text(store.activeConfig.model)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .frame(maxWidth: 196)
+        .solaGlassCapsule(interactive: true)
+        .overlay {
+            NativeModelPicker(
+                configs: store.settings.apiConfigs,
+                activeApiId: store.activeConfig.id,
+                activeModel: store.activeConfig.model,
+                thinkingLevels: store.activeThinkingLevels,
+                currentEffort: store.currentEffortOption,
+                onSelectModel: { apiId, model in
+                    Haptics.selection()
+                    store.selectModel(apiId: apiId, model: model)
+                },
+                onSelectEffort: { option in
+                    Haptics.selection()
+                    store.selectThinkingLevel(option)
+                }
+            )
         }
     }
 
@@ -690,6 +790,13 @@ struct RootView: View {
         let hasText = !store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.draftAttachments.isEmpty
         let canvas = SolaTheme.canvasBackground(for: colorScheme)
         let slashOpen = store.draftText.hasPrefix("/") && !store.draftText.contains(" ") && !store.draftText.contains("\n")
+        let isCompact = !composerFocused
+            && !hasText
+            && store.activePreset == nil
+            && store.compareTarget == nil
+            && store.editingMessageId == nil
+            && !isDictatingInComposer
+            && !store.isStreaming
 
         return VStack(spacing: 8) {
             if slashOpen {
@@ -761,135 +868,16 @@ struct RootView: View {
             SolaGlassContainer(spacing: 8) {
                 if isDictatingInComposer {
                     composerDictationBar(accent: accent, onAccent: onAccent)
+                } else if isCompact {
+                    compactComposerBar(accent: accent, onAccent: onAccent)
                 } else {
-                    HStack(alignment: .bottom, spacing: 6) {
-                        Button {
-                            Haptics.light()
-                            composerFocused = false
-                            withAnimation(.snappy(duration: 0.22)) {
-                                store.showPlusSheet.toggle()
-                            }
-                        } label: {
-                            Image(systemName: store.showPlusSheet ? "xmark" : "plus")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundStyle(.primary)
-                                .frame(width: 34, height: 36)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("更多选项")
-
-                        TextField(
-                            store.editingMessageId != nil ? "修改问题内容…" : (store.ephemeralMode ? "发起无痕对话" : "发消息或按住说话"),
-                            text: $store.draftText,
-                            axis: .vertical
-                        )
-                        .font(.body)
-                        .lineLimit(1...5)
-                        .focused($composerFocused)
-                        .submitLabel(.send)
-                        .onSubmit {
-                            if hasText && !store.isStreaming {
-                                store.sendCurrentDraft()
-                            }
-                        }
-                        .padding(.vertical, 7)
-
-                        if store.draftText.count > 100 || store.draftText.contains("\n") {
-                            Button {
-                                Haptics.light()
-                                composerFocused = false
-                                expandedComposer = true
-                            } label: {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 28, height: 36)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("全屏编辑")
-                        }
-
-                        Button {
-                            Haptics.light()
-                            composerFocused = false
-                            store.showModelSheet = true
-                        } label: {
-                            ThinkingGaugeView(effort: store.currentEffort, accentColor: accent)
-                                .frame(width: 32, height: 36)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("模型与思考")
-
-                        if !hasText && !store.isStreaming {
-                            Button {
-                                Haptics.light()
-                                composerFocused = false
-                                startComposerDictation()
-                            } label: {
-                                Image(systemName: "mic")
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundStyle(.primary)
-                                    .frame(width: 32, height: 36)
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("语音输入")
-                        }
-
-                        if store.isStreaming {
-                            Button {
-                                Haptics.light()
-                                store.stopStreaming()
-                            } label: {
-                                Image(systemName: "stop.fill")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(onAccent)
-                                    .frame(width: 34, height: 34)
-                                    .background(accent, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("停止生成")
-                        } else if hasText {
-                            Button {
-                                Haptics.light()
-                                store.sendCurrentDraft()
-                            } label: {
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundStyle(onAccent)
-                                    .frame(width: 34, height: 34)
-                                    .background(accent, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("发送")
-                        } else {
-                            Button {
-                                Haptics.light()
-                                composerFocused = false
-                                if store.ensureApiKeyForSending() {
-                                    store.voiceMode = true
-                                }
-                            } label: {
-                                VoiceBarsIcon()
-                                    .foregroundStyle(onAccent)
-                                    .frame(width: 34, height: 34)
-                                    .background(accent, in: Circle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("开始语音")
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 50)
-                    .solaGlassRounded(26, interactive: true)
+                    expandedComposerCard(accent: accent, onAccent: onAccent, hasText: hasText)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, isCompact ? 16 : 12)
             .padding(.top, 4)
             .padding(.bottom, 10)
+            .animation(.spring(response: 0.30, dampingFraction: 0.86), value: isCompact)
         }
         .background(
             LinearGradient(
@@ -899,6 +887,236 @@ struct RootView: View {
             )
             .ignoresSafeArea(edges: .bottom)
         )
+    }
+
+    @ViewBuilder
+    private func compactComposerBar(accent: Color, onAccent: Color) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                Haptics.light()
+                composerFocused = false
+                withAnimation(.snappy(duration: 0.22)) {
+                    store.showPlusSheet.toggle()
+                }
+            } label: {
+                Image(systemName: store.showPlusSheet ? "xmark" : "plus")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("更多选项")
+
+            Button {
+                composerFocused = true
+            } label: {
+                Text(store.ephemeralMode ? "发起无痕对话" : "发消息或按住说话")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("发消息或按住说话")
+            .accessibilityIdentifier("focusComposer")
+
+            Button {
+                Haptics.light()
+                composerFocused = false
+                store.showModelSheet = true
+            } label: {
+                ThinkingGaugeView(
+                    progress: store.currentEffortProgress,
+                    isActive: !store.currentEffortOption.isOff,
+                    accentColor: accent
+                )
+                    .frame(width: 32, height: 34)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("模型与思考")
+
+            Button {
+                Haptics.light()
+                composerFocused = false
+                startComposerDictation()
+            } label: {
+                Image(systemName: "mic")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .frame(width: 32, height: 34)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("语音输入")
+
+            Button {
+                Haptics.light()
+                composerFocused = false
+                if store.ensureApiKeyForSending() {
+                    store.voiceMode = true
+                }
+            } label: {
+                VoiceBarsIcon()
+                    .foregroundStyle(onAccent)
+                    .frame(width: 34, height: 34)
+                    .background(accent, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("开始语音")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 50)
+        .solaGlassCapsule(interactive: true)
+    }
+
+    @ViewBuilder
+    private func expandedComposerCard(accent: Color, onAccent: Color, hasText: Bool) -> some View {
+        let placeholder = store.editingMessageId != nil ? "修改问题内容…" : (store.ephemeralMode ? "发起无痕对话" : "发消息或按住说话")
+
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .topLeading) {
+                if store.draftText.isEmpty {
+                    Text(placeholder)
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 5)
+                        .allowsHitTesting(false)
+                }
+
+                SolaComposerTextView(
+                    text: $store.draftText,
+                    focused: $composerFocused,
+                    placeholder: placeholder,
+                    returnKeySends: store.settings.returnKeySends,
+                    accentTint: accent
+                ) {
+                    if hasText && !store.isStreaming {
+                        composerFocused = false
+                        store.sendCurrentDraft()
+                    }
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.trailing, store.draftText.count > 100 || store.draftText.contains("\n") ? 30 : 0)
+            .overlay(alignment: .topTrailing) {
+                if store.draftText.count > 100 || store.draftText.contains("\n") {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        expandedComposer = true
+                    } label: {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("全屏编辑")
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    Haptics.light()
+                    composerFocused = false
+                    withAnimation(.snappy(duration: 0.22)) {
+                        store.showPlusSheet.toggle()
+                    }
+                } label: {
+                    Image(systemName: store.showPlusSheet ? "xmark" : "plus")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("更多选项")
+
+                Button {
+                    Haptics.light()
+                    composerFocused = false
+                    store.showModelSheet = true
+                } label: {
+                    ThinkingGaugeView(
+                        progress: store.currentEffortProgress,
+                        isActive: !store.currentEffortOption.isOff,
+                        accentColor: accent
+                    )
+                        .frame(width: 32, height: 34)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("模型与思考")
+
+                Spacer(minLength: 0)
+
+                if !hasText && !store.isStreaming {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        startComposerDictation()
+                    } label: {
+                        Image(systemName: "mic")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 32, height: 34)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("语音输入")
+                }
+
+                if store.isStreaming {
+                    Button {
+                        Haptics.light()
+                        store.stopStreaming()
+                    } label: {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(onAccent)
+                            .frame(width: 34, height: 34)
+                            .background(accent, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("停止生成")
+                } else if hasText {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        store.sendCurrentDraft()
+                    } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(onAccent)
+                            .frame(width: 34, height: 34)
+                            .background(accent, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("发送")
+                } else {
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        if store.ensureApiKeyForSending() {
+                            store.voiceMode = true
+                        }
+                    } label: {
+                        VoiceBarsIcon()
+                            .foregroundStyle(onAccent)
+                            .frame(width: 34, height: 34)
+                            .background(accent, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("开始语音")
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .solaGlassRounded(26, interactive: true)
     }
 
     @ViewBuilder

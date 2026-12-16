@@ -4,6 +4,8 @@ import Foundation
 enum SolaLaunchAction: Equatable {
     case prompt(String)
     case voice
+    case camera
+    case search
 }
 
 @MainActor
