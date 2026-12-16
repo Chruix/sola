@@ -2,6 +2,29 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（build 9 · 真机对标 ChatGPT iOS 交互重构、高清 WebGL 球体、极简输入胶囊与全屏 1:1 滑动抽屉）
+
+- **真机实测（YukiPhone `build 8` + 原版 ChatGPT iOS 实机对照）与反馈问题收敛**：
+  - 在物理 iPhone（YukiPhone，`com.chruix.chatdemo.73CW6GKFA3` + `com.openai.chat` 实机对照）通过 Pinky 实测确认：`build 8` 已解决启动弹窗、键盘底部留白/`^ v ✓` 工具条、抽屉与 `添加 API` 左侧裁切、会话/助手 `...` 菜单溢出、「新建提示词」挤压、Settings 顶栏让位与无障碍隔离；
+  - 同时定位到 6 项核心交互/视觉差距并全部纳入 `build 9` 修复：
+    1. **仪表盘控制思考强度**：`ThinkingGauge.tsx` 支持 `off / low / medium / high` 四档动态指针旋转与弧长反馈，点击移动端仪表盘图标直接打开 `ModelEffortSheet`（不再单独挂 `.mobileModelPill` 文本胶囊）；
+    2. **移动端极简玻璃输入胶囊**：重构 `ChatInput.tsx` + `ChatInput.module.css`，移除冗杂 `.mobileModelPill` 与常驻地球按钮，改为统一单行起手玻璃胶囊 `[ + | 发消息或按住说话 | 仪表盘 | 麦克风 | 语音/发送 ]`（输入后平滑向上扩展，聚焦/失焦不再跳行），`+` 面板取消无 API Key 阻断（仅选择附件与发送时校验 Key），开启联网搜索后在输入框内显示可点击关闭的 `智能搜索 ×` Chip；
+    3. **欢迎页顶栏去重**：`MobileHeader.tsx` 与 `ios/ChatDemo/App.swift` 欢迎态右上角仅保留单颗圆形无痕对话按钮（移除与底栏重复的右上语音图标）；
+    4. **高清动态 `VoiceOrb`**：`VoiceOrb.tsx` + `VoiceOrb.module.css` 移除 `0.6px` 模糊滤镜与 64×64 低分绘制，改为视网膜 DPI（`size * min(dpr, 3)`，最高 `504×504`）60fps **WebGL1 GLSL 液态丝绸/云场着色器**（`preserveDrawingBuffer: true` 保证截图帧完整，含 HD Canvas2D 回退与 `prefers-reduced-motion` 静态高精度帧）；
+    5. **全屏 1:1 跟手滑动抽屉与顶栏排版对齐**：`App.tsx` + `App.module.css` + `Sider.module.css` + `mobileSiderState.ts` 移除旧 `App.swift` 18pt 窄左缘手势，实现主区域全屏中段右滑/左滑 1:1 实时跟手拖拽（同步圆角 `0→54px` 与抽屉视差 `-22px→0px`、松手按位移/速度回弹或吸合、打开即 `blur()` 收起键盘、`=` 关闭按钮落在右侧推开卡片顶部），抽屉 `Sola` 与搜索按钮上移对齐状态栏基准线；
+    6. **`ModelEffortSheet` 顶栏/无障碍修复**：`nativeBridge.ts` 将 `modelSheetOpen` / `attachmentSheetOpen` / `sidebarOpen` 纳入 `topBarVisible`（同步 `drawerDragging` 消息实时隐藏原生顶栏），`ModelEffortSheet.module.css` 将左上关闭钮固定至 `env(safe-area-inset-top) + 6px`，`App.tsx` 补齐两类浮层开启时的 `aria-hidden` 隔离。
+- **实际验证（2026-12-16）**：
+  - `pnpm type`（0 errors）/ `pnpm lint`（0 warnings / 0 errors，173 files）/ `pnpm test`（**31/31 通过**）/ `pnpm build` + `pnpm ios:sync` + `pnpm android:sync` 全通过；
+  - Edge Chromium E2E（`$env:PW_CHANNEL='msedge'`）：`app` + `features` + `s4-features` + `interaction-regression` 共 **96/96 通过**；`ui-audit.spec.ts`（`UI_CAPTURE_STAGE=build9-audit`）**30/30 通过**并已目视核对 6 张核心截图；
+  - WebKit E2E（`pnpm test:e2e:webkit`）：**54/54 通过**；
+  - **build 9 CI 验证（`Chruix/chat-demo-ios` commit `7e32ab0be560a2ad86ff4bbd5a4dc67f8bb92419`）**：**5/5 核心工作流全绿**：
+    - `Build iOS IPA` (`#49763646282`) **success**（Sola `0.1.5 build 9`，下载至 `build/ios-build9-ipa/ChatDemo.ipa`，`4,855,402` 字节，SHA256 `8DD3C8E676BC59CDF6176248255A6832D47254778568E3E515D98C13C299E80C`）；
+    - `Build Android APK` (`#49763646503`) **success**；
+    - `iOS Native UI Tests` (`#49763646410`) **success**；
+    - `iOS Simulator Matrix` (`#49763646497`) **success**（已下载并目视核对 `build/build9-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`，确认高清 WebGL 球体、单行输入胶囊与单颗无痕顶栏按钮）；
+    - `Web E2E Tests` (`#49763646654`) **success**。
+  - **未验证/受限边界**：`Android Emulator Test` (`#49763646379`) 因 CI Runner 启动超时（`Timeout waiting for emulator to boot`）失败；`build 9` **待用户通过 Sideloadly 安装后用 Pinky 在物理 YukiPhone 上实机复测**（全屏滑动抽屉手感、WebGL 球体帧率与单行输入胶囊实机键盘联动）。
+
 ## 2026-12-16（build 8 · 真机体验对齐、弹簧动效重做、密钥可靠持久化与全站浮层边界修复）
 
 - **真机反馈与主动审计修复**：

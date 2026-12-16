@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## Unreleased — build 9 对标 ChatGPT iOS 交互重构、高清 WebGL 动态球体与全屏跟手抽屉（2026-12-16）
+
+### Changed & Fixed
+- **高清动态 `VoiceOrb`**：`VoiceOrb.tsx` + `VoiceOrb.module.css` 升级为视网膜分辨率（`size * min(dpr, 3)`）60fps WebGL1 GLSL 液态丝绸/云场着色器（含 HD Canvas2D 回退与 `prefers-reduced-motion` 支持），去掉旧 `0.6px` 模糊滤镜，保持各强调色纯正视觉气质。
+- **极简输入胶囊与仪表盘驱动思考深度**：`ThinkingGauge.tsx` 支持 `off / low / medium / high` 四档动态指针旋转与弧长展示；移动端删除 `.mobileModelPill` 与常驻地球按钮，点击仪表盘直接唤起 `ModelEffortSheet`，输入框统一为单行起手玻璃胶囊 `[ + | 发消息或按住说话 | 仪表盘 | 麦克风 | 语音/发送 ]`（多行/芯片/附件时平滑扩展，聚焦/失焦不再跳行），开启搜索后呈现可关闭 `智能搜索 ×` Chip；解除无 API Key 时对 `+` 面板的跳转拦截（仅上传/发送校验 Key）。
+- **欢迎态顶栏去重与浮层协同**：`MobileHeader.tsx` 与 `App.swift` 欢迎态右上角仅保留单颗圆形无痕切换按钮；`nativeBridge.ts` 同步在 `modelSheetOpen`、`attachmentSheetOpen`、`sidebarOpen`、`drawerDragging` 时隐藏 `NativeTopBar`，并对齐 `ModelEffortSheet` 关闭按钮与 Background `aria-hidden` 隔离。
+- **全屏 1:1 实时跟手滑动抽屉**：`App.tsx` + `Sider.module.css` + `mobileSiderState.ts` 移除窄左缘手势，支持主页面中段任意位置左右拖拽 1:1 实时推动画面（圆角 `0→54px` 与抽屉视差 `-22px→0px`，速度/阈值吸合，拉出即收起键盘，`Sola` + 搜索对齐状态栏顶线，右侧推开卡片顶角保留圆形 `=` 关闭按钮）。
+
+### Verification
+- `pnpm type` / `pnpm lint`（173 files, 0/0） / `pnpm test`（31/31） / `pnpm build` / `ios:sync` / `android:sync` 全通过。
+- Edge E2E **96/96**、Edge UI Audit（`build9-audit`）**30/30**、WebKit E2E **54/54** 全通过。
+- GitHub Actions `Chruix/chat-demo-ios` `7e32ab0` **5/5 核心工作流绿灯**：`Build iOS IPA` (`#49763646282` → `build/ios-build9-ipa/ChatDemo.ipa`，`4,855,402` 字节，SHA256 `8DD3C8E676BC59CDF6176248255A6832D47254778568E3E515D98C13C299E80C`)、`Build Android APK` (`#49763646503`)、`iOS Native UI Tests` (`#49763646410`)、`iOS Simulator Matrix` (`#49763646497`，已核对 `iPhone 17 Pro` 浅/深截图)、`Web E2E Tests` (`#49763646654`)。
+
+### Not verified
+- `build 9` 物理 iPhone（YukiPhone）实机交互手感与真机渲染待用户通过 Sideloadly 安装后用 Pinky 复测；CI `Android Emulator Test` (`#49763646379`) 因模拟器启动超时未取得安卓运行时结果。
+
 ## Unreleased — build 8 真机交互打磨、弹簧物理动效、密钥可靠持久化与全站浮层防裁切（2026-12-16）
 
 ### Fixed

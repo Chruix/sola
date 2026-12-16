@@ -17,61 +17,89 @@ final class ChatDemoUITests: XCTestCase {
         add(shot)
     }
 
-    /// 验证对齐 ChatGPT iOS 后的原生顶栏（菜单圆钮 + 欢迎态单颗无痕圆钮）及与 Web 双向联动。
-    func testNativeTopBarControlsAndBridge() throws {
+    /// 验证纯原生 Liquid Glass 顶栏、无痕切换与思考强度仪表盘面板。
+    func testNativeWelcomeTopBarAndEffortSheet() throws {
         let menu = app.buttons["打开边栏"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 20), "原生菜单按钮应出现")
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "WebView 应加载完成")
+        XCTAssertTrue(menu.waitForExistence(timeout: 15), "原生菜单按钮应出现")
 
         let ghostToggle = app.buttons["无痕对话"]
-        XCTAssertTrue(ghostToggle.waitForExistence(timeout: 5), "右侧无痕对话圆钮应可见")
-        XCTAssertGreaterThan(ghostToggle.frame.minX, menu.frame.maxX - 1, "右侧圆钮不应与左侧菜单重叠")
-        attachScreenshot("01-native-topbar-welcome")
+        XCTAssertTrue(ghostToggle.waitForExistence(timeout: 5), "右侧无痕对话按钮应可见")
+        XCTAssertGreaterThan(ghostToggle.frame.minX, menu.frame.maxX - 1, "右侧按钮不应与左侧菜单重叠")
+        attachScreenshot("01-native-welcome")
 
-        // 无痕开关切换
+        // 无痕切换
         ghostToggle.tap()
         let exitGhost = app.buttons["退出无痕对话"]
-        XCTAssertTrue(exitGhost.waitForExistence(timeout: 3), "开启无痕后标签应切为退出无痕对话")
+        XCTAssertTrue(exitGhost.waitForExistence(timeout: 3), "开启无痕后应切换为退出无痕对话")
         exitGhost.tap()
         XCTAssertTrue(app.buttons["无痕对话"].waitForExistence(timeout: 3), "无痕状态应可关闭")
 
-        // 菜单按钮 → HTML 侧边栏打开 → 推开右侧卡片顶部显示关闭边栏按钮
-        menu.tap()
-        let close = app.buttons["关闭边栏"]
-        XCTAssertTrue(close.waitForExistence(timeout: 3), "打开侧边栏后右侧卡片应显示关闭边栏按钮")
-        attachScreenshot("04-native-topbar-sidebar-open")
-        close.tap()
-        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 3), "关闭侧边栏后应恢复菜单按钮")
+        // 输入框存在且默认处于单行极简胶囊态
+        let inputField = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5) || app.textFields.firstMatch.waitForExistence(timeout: 5), "底部输入胶囊应渲染完成")
+        _ = inputField
 
-        // 打开设置（从 Web 侧边栏进入）时原生顶栏应隐藏，关闭后恢复
-        app.buttons["打开边栏"].tap()
-        let settings = app.buttons["设置"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5), "Web 侧边栏应包含设置按钮")
-        settings.tap()
-        let gone = NSPredicate(format: "exists == false")
-        expectation(for: gone, evaluatedWith: app.buttons["关闭边栏"], handler: nil)
-        waitForExpectations(timeout: 5)
-        attachScreenshot("05-settings-overlay-native-bar-hidden")
-        let closeSettings = app.buttons["关闭"].firstMatch
-        XCTAssertTrue(closeSettings.waitForExistence(timeout: 5))
-        closeSettings.tap()
-        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭设置后原生顶栏应恢复")
+        // 点击思考深度仪表盘弹出 ModelEffortSheet
+        let gauge = app.buttons["模型与思考"]
+        XCTAssertTrue(gauge.waitForExistence(timeout: 5), "底部思考仪表盘按钮应可见")
+        gauge.tap()
+        XCTAssertTrue(app.staticTexts["模型与思考"].waitForExistence(timeout: 5), "应弹出模型与思考调节面板")
+        let highBtn = app.buttons["高"]
+        XCTAssertTrue(highBtn.waitForExistence(timeout: 3), "思考强度挡位按钮应可见")
+        highBtn.tap()
+        attachScreenshot("02-native-model-effort")
+        app.buttons["完成"].tap()
+        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭面板后应回到主界面")
     }
 
-    /// 输入区右下角语音按钮进入沉浸语音模式（顶栏切为语音设置，底栏按住说话），点击退出可返回文字输入。
-    func testDirectPortWelcomeVoiceAndComposer() throws {
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 20), "WebView 应加载完成")
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 15) || app.textViews.firstMatch.waitForExistence(timeout: 15), "欢迎页输入区应渲染完成")
+    /// 验证原生抽屉、NavigationStack 设置与基础参数 / API 页面。
+    func testNativeDrawerAndSettingsStack() throws {
+        let menu = app.buttons["打开边栏"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        menu.tap()
+
+        let closeDrawer = app.buttons["关闭边栏"]
+        XCTAssertTrue(closeDrawer.waitForExistence(timeout: 5), "打开抽屉后推开卡片左上应显示关闭边栏")
+        attachScreenshot("03-native-drawer-open")
+
+        let settingsBtn = app.buttons["设置"]
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 5), "抽屉底部应包含设置按钮")
+        settingsBtn.tap()
+
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应进入原生 NavigationStack 设置页")
+        attachScreenshot("04-native-settings-root")
+
+        app.staticTexts["基础模型参数"].tap()
+        XCTAssertTrue(app.navigationBars["基础模型参数"].waitForExistence(timeout: 5), "应 Push 到基础模型参数页")
+        attachScreenshot("05-native-settings-params")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
+
+        app.staticTexts["模型与 API"].tap()
+        XCTAssertTrue(app.navigationBars["模型与 API"].waitForExistence(timeout: 5), "应 Push 到模型与 API 页")
+        attachScreenshot("06-native-settings-api")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let closeSettings = app.buttons["关闭"]
+        XCTAssertTrue(closeSettings.waitForExistence(timeout: 5))
+        closeSettings.tap()
+        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭设置后应回到主界面")
+    }
+
+    /// 验证输入区右下角语音按钮进入原生语音界面并可切换回键盘。
+    func testNativeVoiceMode() throws {
         let startVoice = app.buttons["开始语音"]
-        XCTAssertTrue(startVoice.waitForExistence(timeout: 15), "输入区右下角应有开始语音按钮")
-        attachScreenshot("10-direct-port-welcome")
+        XCTAssertTrue(startVoice.waitForExistence(timeout: 15), "右下角开始语音按钮应可见")
         startVoice.tap()
-        XCTAssertTrue(app.buttons["语音设置"].waitForExistence(timeout: 8), "进入语音模式后右侧应显示语音设置")
-        XCTAssertTrue(app.buttons["按住说话"].waitForExistence(timeout: 8), "沉浸语音底栏应显示按住说话麦克风按钮")
-        attachScreenshot("11-direct-port-voice-mode")
-        let keyboard = app.buttons["切换至键盘"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "语音模式应能点击退出回到键盘")
-        keyboard.tap()
-        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5) || app.textViews.firstMatch.waitForExistence(timeout: 5), "应回到文字输入")
+
+        XCTAssertTrue(app.buttons["语音设置"].waitForExistence(timeout: 5), "进入语音模式后右上应显示语音设置")
+        XCTAssertTrue(app.buttons["按住说话"].waitForExistence(timeout: 5), "语音界面应显示按住说话按钮")
+        attachScreenshot("07-native-voice-mode")
+
+        let backToKeyboard = app.buttons["切换至键盘"]
+        XCTAssertTrue(backToKeyboard.waitForExistence(timeout: 5))
+        backToKeyboard.tap()
+        XCTAssertTrue(app.buttons["无痕对话"].waitForExistence(timeout: 5), "退出语音模式后应恢复欢迎态顶栏")
     }
 }

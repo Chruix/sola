@@ -76,7 +76,21 @@
   - `Build iOS IPA` (`#49628010021`) **success**（`macos-26` / Xcode 26.6，Sola `0.1.5 build 6`，产物下载至 `build/ios-s5-build6-ipa/ChatDemo.ipa`，`4,862,308` 字节，SHA256 `9662019500BEC3CAC49832724215534DF689FB853737FAE47E622BB99C7DA883`）；
   - `iOS Native UI Tests` (`#49628010210`) **success**（浅色 2/2 54.6s、深色 2/2 49.6s）；
   - `iOS Simulator Matrix` (`#49628010098`) **success**（已下载并目视核对 `build/s5-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`，浅/深双主题下 `VoiceOrb` 圆形边缘清晰锐利、Liquid Glass 顶栏与极简画布无回归）。
-- **未验证边界**：真实 Face ID 传感器锁定、Siri 语音/捷径App 真机唤起、真实麦克风免提 VAD 与导出演示仍需物理 iPhone 侧载安装 `build 6` IPA 后实测。
+- **未验证边界**：真实 Face ID 传感器锁定、Siri 语音/捷径App 真机唤起、真实麦克风免提 VAD 与导出演示仍需物理 iPhone 侧载安装 IPA 后实测。
+
+## 2026-12-16（build 9 · 全屏 1:1 滑动抽屉同步隐藏、单颗欢迎态无痕顶栏、XCUITest 同步与 5/5 CI 绿灯）
+
+- **原生侧改动（`ios/ChatDemo/App.swift`、`WebView.swift`、`Info.plist`、`project.pbxproj`、`ChatDemoUITests.swift`）**：
+  - 版本号升至 `build 9`。
+  - **移除旧 18pt 极窄左缘 `DragGesture`**：抽屉右滑/左滑交由 WebView 全屏 1:1 跟手物理追踪，通过 `WebView.swift` 新增 `drawerDrag` bridge 消息同步 `NativeBridgeModel.drawerDragging`；抽屉打开、`drawerDragging`、或 `ModelEffortSheet` / `AttachmentSheet` 展开时隐藏 SwiftUI `NativeTopBar`，推开右侧卡片顶部由 Web `.drawerCloseCircle`（`关闭边栏`）精准接管。
+  - **欢迎态顶栏精简**：`LiquidGlassTopBar` 与 `LegacyTopBar` 欢迎态右上角由双按钮胶囊收敛为单颗圆形无痕切换按钮（`eye.slash` / `eye.slash.fill` + 活跃态淡底反馈），避免与输入区右下角「开始语音」按钮重复。
+  - **XCUITest 同步更新**：`ChatDemoUITests.swift` 改由欢迎页输入区右下角「开始语音」验证沉浸语音模式，由右侧卡片「关闭边栏」验证抽屉收合。
+- **CI 验证（`Chruix/chat-demo-ios` commit `7e32ab0be560a2ad86ff4bbd5a4dc67f8bb92419`）**：
+  - `Build iOS IPA` (`#49763646282`) **success** → `build/ios-build9-ipa/ChatDemo.ipa`（`4,855,402` 字节，SHA256 `8DD3C8E676BC59CDF6176248255A6832D47254778568E3E515D98C13C299E80C`）；
+  - `iOS Native UI Tests` (`#49763646410`) **success**；
+  - `iOS Simulator Matrix` (`#49763646497`) **success**（已核对 `build/build9-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`）；
+  - `Web E2E Tests` (`#49763646654`) **success**；`Build Android APK` (`#49763646503`) **success**。
+- **未验证边界**：`build 9` 物理真机体验待用户通过 Sideloadly 安装后用 Pinky 在 YukiPhone 上实机确认。
 
 ## 2026-12-15 当前工作区 IPA 编译验证
 

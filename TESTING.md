@@ -1,6 +1,26 @@
 # TESTING
 
-> 最近更新：2026-12-16（`build 8` 完成全量本地、WebKit 与 GitHub Actions 5/5 核心工作流验证；物理真机待 Sideloadly 安装后复测）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（`build 9` 完成 Edge 96/96、UI Audit 30/30、WebKit 54/54 与 GitHub Actions 5/5 核心工作流验证；物理真机待 Sideloadly 安装后复测）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+
+## 2026-12-16 build 9 本地与 CI 验证（及 YukiPhone `build 8` 实测汇总）
+
+| 检查 | 命令 / CI Run | 结果 |
+| --- | --- | --- |
+| YukiPhone `build 8` 实机检查 | Pinky 真机观察 `com.chruix.chatdemo.73CW6GKFA3` + `com.openai.chat` 对标 | 确认修复启动弹窗/键盘白条/`^ v ✓`/抽屉及菜单裁切/API 弹窗溢出/设置隔绝；定位出 6 项 UX 差距转 `build 9` 修复 |
+| TypeScript | `pnpm type` | 0 errors |
+| Lint | `pnpm lint` | 0 warnings / 0 errors（173 files） |
+| 单元测试 | `pnpm test` | **31/31 通过** |
+| 构建与同步 | `pnpm build && pnpm ios:sync && pnpm android:sync` | 通过（双端 `www` 同步） |
+| Edge 功能 E2E | `$env:PW_CHANNEL='msedge'; npx playwright test --ignore-snapshots tests/e2e/app.spec.ts tests/e2e/features.spec.ts tests/e2e/s4-features.spec.ts tests/e2e/interaction-regression.spec.ts` | **96/96 通过**（覆盖单行输入胶囊、可移除搜索 Chip、仪表盘调节 `ModelEffortSheet`、无 Key `+` 可用、全屏中段滑动抽屉、Retina `VoiceOrb` 等） |
+| Edge UI 审计 | `$env:PW_CHANNEL='msedge'; $env:UI_CAPTURE_STAGE='build9-audit'; npx playwright test tests/e2e/ui-audit.spec.ts` | **30/30 通过**（3 项目 × 10 用例，已目视核对 `build9-audit` 关键浅/深截图） |
+| WebKit E2E | `pnpm test:e2e:webkit` | **54/54 通过**（mobile-light / mobile-dark） |
+| CI Build iOS IPA | `Chruix/chat-demo-ios` `7e32ab0` `#49763646282` | **success**（Sola `0.1.5 build 9`，`build/ios-build9-ipa/ChatDemo.ipa` `4,855,402` 字节，SHA256 `8DD3C8E676BC59CDF6176248255A6832D47254778568E3E515D98C13C299E80C`） |
+| CI iOS Native UI Tests | `Chruix/chat-demo-ios` `7e32ab0` `#49763646410` | **success** |
+| CI iOS Simulator Matrix | `Chruix/chat-demo-ios` `7e32ab0` `#49763646497` | **success**（已下载并目视核对 `build/build9-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`） |
+| CI Web E2E Tests | `Chruix/chat-demo-ios` `7e32ab0` `#49763646654` | **success** |
+| CI Build Android APK | `Chruix/chat-demo-ios` `7e32ab0` `#49763646503` | **success** |
+| CI Android Emulator Test | `Chruix/chat-demo-ios` `7e32ab0` `#49763646379` | **失败**（Runner 启动超时 `Timeout waiting for emulator to boot`） |
+| `build 9` 物理真机 | YukiPhone（待 Sideloadly 安装 `build 9` IPA） | **待侧载安装后使用 Pinky 实机复测** |
 
 ## 2026-12-16 build 8 全量本地与 CI 验证
 

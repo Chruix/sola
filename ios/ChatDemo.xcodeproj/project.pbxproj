@@ -8,23 +8,41 @@
 
 /* Begin PBXBuildFile section */
 		C0DE00010000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000001 /* App.swift */; };
-		C0DE00010000000000000002 /* WebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000002 /* WebView.swift */; };
-		C0DE00010000000000000003 /* LocalSchemeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000003 /* LocalSchemeHandler.swift */; };
 		C0DE00010000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000005 /* Assets.xcassets */; };
-		C0DE00010000000000000005 /* www in Resources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000007 /* www */; };
 		C0DE00010000000000000006 /* SolaShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000008 /* SolaShortcuts.swift */; };
+		C0DE00010000000000000010 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000010 /* Models.swift */; };
+		C0DE00010000000000000011 /* Persistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000011 /* Persistence.swift */; };
+		C0DE00010000000000000012 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000012 /* APIClient.swift */; };
+		C0DE00010000000000000013 /* SpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000013 /* SpeechService.swift */; };
+		C0DE00010000000000000014 /* ChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000014 /* ChatStore.swift */; };
+		C0DE00010000000000000015 /* GlassHelpers.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000015 /* GlassHelpers.swift */; };
+		C0DE00010000000000000016 /* MetalVoiceOrb.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000016 /* MetalVoiceOrb.swift */; };
+		C0DE00010000000000000017 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000017 /* MarkdownView.swift */; };
+		C0DE00010000000000000018 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000018 /* SidebarView.swift */; };
+		C0DE00010000000000000019 /* SheetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000019 /* SheetsView.swift */; };
+		C0DE0001000000000000001A /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001A /* SettingsViews.swift */; };
+		C0DE0001000000000000001B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001B /* RootView.swift */; };
 		C0DE10010000000000000001 /* ChatDemoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE10020000000000000001 /* ChatDemoUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		C0DE00020000000000000001 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
-		C0DE00020000000000000002 /* WebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebView.swift; sourceTree = "<group>"; };
-		C0DE00020000000000000003 /* LocalSchemeHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSchemeHandler.swift; sourceTree = "<group>"; };
 		C0DE00020000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C0DE00020000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C0DE00020000000000000006 /* ChatDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		C0DE00020000000000000007 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
 		C0DE00020000000000000008 /* SolaShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolaShortcuts.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000010 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000011 /* Persistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Persistence.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000012 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000013 /* SpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechService.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000014 /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000015 /* GlassHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassHelpers.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000016 /* MetalVoiceOrb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalVoiceOrb.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000017 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000018 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		C0DE00020000000000000019 /* SheetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetsView.swift; sourceTree = "<group>"; };
+		C0DE0002000000000000001A /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+		C0DE0002000000000000001B /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000001 /* ChatDemoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDemoUITests.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000002 /* ChatDemoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ChatDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -43,12 +61,21 @@
 			isa = PBXGroup;
 			children = (
 				C0DE00020000000000000001 /* App.swift */,
-				C0DE00020000000000000002 /* WebView.swift */,
-				C0DE00020000000000000003 /* LocalSchemeHandler.swift */,
 				C0DE00020000000000000008 /* SolaShortcuts.swift */,
+				C0DE00020000000000000010 /* Models.swift */,
+				C0DE00020000000000000011 /* Persistence.swift */,
+				C0DE00020000000000000012 /* APIClient.swift */,
+				C0DE00020000000000000013 /* SpeechService.swift */,
+				C0DE00020000000000000014 /* ChatStore.swift */,
+				C0DE00020000000000000015 /* GlassHelpers.swift */,
+				C0DE00020000000000000016 /* MetalVoiceOrb.swift */,
+				C0DE00020000000000000017 /* MarkdownView.swift */,
+				C0DE00020000000000000018 /* SidebarView.swift */,
+				C0DE00020000000000000019 /* SheetsView.swift */,
+				C0DE0002000000000000001A /* SettingsViews.swift */,
+				C0DE0002000000000000001B /* RootView.swift */,
 				C0DE00020000000000000004 /* Info.plist */,
 				C0DE00020000000000000005 /* Assets.xcassets */,
-				C0DE00020000000000000007 /* www */,
 			);
 			path = ChatDemo;
 			sourceTree = "<group>";
@@ -150,7 +177,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0DE00010000000000000004 /* Assets.xcassets in Resources */,
-				C0DE00010000000000000005 /* www in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -162,9 +188,19 @@
 			buildActionMask = 2147483647;
 			files = (
 				C0DE00010000000000000001 /* App.swift in Sources */,
-				C0DE00010000000000000002 /* WebView.swift in Sources */,
-				C0DE00010000000000000003 /* LocalSchemeHandler.swift in Sources */,
 				C0DE00010000000000000006 /* SolaShortcuts.swift in Sources */,
+				C0DE00010000000000000010 /* Models.swift in Sources */,
+				C0DE00010000000000000011 /* Persistence.swift in Sources */,
+				C0DE00010000000000000012 /* APIClient.swift in Sources */,
+				C0DE00010000000000000013 /* SpeechService.swift in Sources */,
+				C0DE00010000000000000014 /* ChatStore.swift in Sources */,
+				C0DE00010000000000000015 /* GlassHelpers.swift in Sources */,
+				C0DE00010000000000000016 /* MetalVoiceOrb.swift in Sources */,
+				C0DE00010000000000000017 /* MarkdownView.swift in Sources */,
+				C0DE00010000000000000018 /* SidebarView.swift in Sources */,
+				C0DE00010000000000000019 /* SheetsView.swift in Sources */,
+				C0DE0001000000000000001A /* SettingsViews.swift in Sources */,
+				C0DE0001000000000000001B /* RootView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -229,7 +265,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -243,7 +279,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.chruix.chatdemo";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -259,7 +295,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -273,7 +309,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.chruix.chatdemo";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

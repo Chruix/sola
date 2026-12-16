@@ -1,20 +1,20 @@
 import LocalAuthentication
 import SwiftUI
 import UIKit
-import WebKit
 
 @main
 struct ChatDemoApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppRootContainer()
         }
     }
 }
 
-struct ContentView: View {
-    @StateObject private var bridge = NativeBridgeModel()
+private struct AppRootContainer: View {
+    @StateObject private var store = SolaStore()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var systemScheme
     @State private var didCheckInitialLock = false
     @State private var authenticating = false
 
@@ -22,21 +22,21 @@ struct ContentView: View {
         ProcessInfo.processInfo.arguments.contains("--uitest-seed")
     }
 
+    private var resolvedScheme: ColorScheme {
+        switch store.settings.themePreference {
+        case .light: return .light
+        case .dark: return .dark
+        case .system: return systemScheme
+        }
+    }
+
     var body: some View {
-        ZStack(alignment: .top) {
-            Color(uiColor: .systemBackground)
-                .ignoresSafeArea()
-            WebView(model: bridge)
-                .ignoresSafeArea()
+        ZStack {
+            RootView(store: store)
+                .preferredColorScheme(store.preferredColorScheme)
+                .tint(store.accentColor(for: resolvedScheme))
 
-            // 原生顶栏从启动即存在，不等 React 首帧上报，避免布局跳变；抽屉/弹窗/全屏页打开时让位隐藏。
-            if bridge.topBarVisible && !bridge.sidebarOpen && !bridge.drawerDragging && !bridge.isLocked {
-                NativeTopBar(model: bridge)
-                    .padding(.top, 2)
-                    .transition(.opacity)
-            }
-
-            if bridge.isLocked {
+            if store.isLocked {
                 BiometricLockOverlay(authenticating: authenticating) {
                     authenticateIfNeeded()
                 }
@@ -44,22 +44,27 @@ struct ContentView: View {
                 .zIndex(50)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: bridge.topBarVisible)
-        .animation(.easeInOut(duration: 0.16), value: bridge.drawerDragging)
-        .animation(.easeInOut(duration: 0.2), value: bridge.isLocked)
+        .animation(.easeInOut(duration: 0.2), value: store.isLocked)
         .onAppear {
+            applyWindowStyle()
             guard !didCheckInitialLock else { return }
             didCheckInitialLock = true
-            if bridge.biometricLockEnabled && !isUITest {
-                bridge.isLocked = true
+            if store.settings.biometricLockEnabled && !isUITest {
+                store.isLocked = true
                 authenticateIfNeeded()
             }
+            if let pending = SolaLaunchInbox.shared.consume() {
+                store.handleLaunchAction(pending)
+            }
+        }
+        .onChange(of: store.settings.themePreference) { _ in
+            applyWindowStyle()
         }
         .onChange(of: scenePhase) { phase in
             guard !isUITest else { return }
-            if phase == .background && bridge.biometricLockEnabled {
-                bridge.isLocked = true
-            } else if phase == .active && bridge.isLocked && !authenticating {
+            if phase == .background && store.settings.biometricLockEnabled {
+                store.isLocked = true
+            } else if phase == .active && store.isLocked && !authenticating {
                 authenticateIfNeeded()
             }
         }
@@ -67,11 +72,19 @@ struct ContentView: View {
             handleIncomingURL(url)
         }
         .onReceive(NotificationCenter.default.publisher(for: SolaLaunchInbox.notification)) { _ in
-            bridge.consumePendingLaunchAction()
+            if let action = SolaLaunchInbox.shared.consume() {
+                store.handleLaunchAction(action)
+            }
         }
-        .onChange(of: bridge.nativeReady) { ready in
-            if ready {
-                bridge.consumePendingLaunchAction()
+    }
+
+    private func applyWindowStyle() {
+        let style = store.settings.themePreference.uiUserInterfaceStyle
+        for scene in UIApplication.shared.connectedScenes {
+            if let windowScene = scene as? UIWindowScene {
+                for window in windowScene.windows {
+                    window.overrideUserInterfaceStyle = style
+                }
             }
         }
     }
@@ -90,11 +103,11 @@ struct ContentView: View {
     }
 
     private func authenticateIfNeeded() {
-        guard bridge.isLocked && !authenticating else { return }
+        guard store.isLocked && !authenticating else { return }
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            bridge.isLocked = false
+            store.isLocked = false
             return
         }
         authenticating = true
@@ -102,8 +115,8 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 authenticating = false
                 if success {
-                    UINotificationFeedbackGenerator().notificationOccurred(.success)
-                    bridge.isLocked = false
+                    Haptics.success()
+                    store.isLocked = false
                 }
             }
         }
@@ -140,379 +153,6 @@ private struct BiometricLockOverlay: View {
                 .disabled(authenticating)
             }
             .padding(24)
-        }
-    }
-}
-
-/// Web 端通过 appBridge 上送的页面状态及向 Web 下发动作的模型。
-final class NativeBridgeModel: ObservableObject {
-    @Published var nativeReady = false
-    @Published var autoRead = false
-    @Published var sidebarOpen = false
-    @Published var title = ""
-    @Published var topBarVisible = true
-    @Published var isEmpty = true
-    @Published var voiceMode = false
-    @Published var ephemeralMode = false
-    @Published var biometricLockEnabled = UserDefaults.standard.bool(forKey: "sola.biometricLock")
-    @Published var isLocked = false
-    @Published var drawerDragging = false
-
-    weak var webView: WKWebView?
-    private var pendingCalls: [String] = []
-
-    private func call(_ js: String) {
-        if !nativeReady {
-            pendingCalls.append(js)
-            return
-        }
-        webView?.evaluateJavaScript("window.__chatDemoNativeBridge && \(js)", completionHandler: nil)
-    }
-
-    @MainActor
-    func flushPendingCalls() {
-        guard !pendingCalls.isEmpty else { return }
-        let queued = pendingCalls
-        pendingCalls.removeAll()
-        for js in queued {
-            webView?.evaluateJavaScript("window.__chatDemoNativeBridge && \(js)", completionHandler: nil)
-        }
-    }
-
-    func toggleSidebar() { call("window.__chatDemoNativeBridge.toggleSidebar()") }
-    func openSidebar() { call("window.__chatDemoNativeBridge.openSidebar()") }
-    func closeSidebar() { call("window.__chatDemoNativeBridge.closeSidebar()") }
-    func toggleAutoRead() { call("window.__chatDemoNativeBridge.toggleAutoRead()") }
-    func newChat() { call("window.__chatDemoNativeBridge.newChat()") }
-    func setVoiceMode(_ enabled: Bool) {
-        call("window.__chatDemoNativeBridge.setVoiceMode(\(enabled ? "true" : "false"))")
-    }
-    func toggleEphemeral() { call("window.__chatDemoNativeBridge.toggleEphemeral()") }
-    func openVoiceSettings() { call("window.__chatDemoNativeBridge.openVoiceSettings()") }
-    func openPrompt(_ text: String) {
-        guard let data = try? JSONSerialization.data(withJSONObject: [text]),
-              let encoded = String(data: data, encoding: .utf8) else {
-            return
-        }
-        let literal = String(encoded.dropFirst().dropLast())
-        call("window.__chatDemoNativeBridge.openPrompt(\(literal))")
-    }
-    @MainActor
-    func consumePendingLaunchAction() {
-        guard nativeReady, let action = SolaLaunchInbox.shared.consume() else {
-            return
-        }
-        switch action {
-        case .voice:
-            newChat()
-            setVoiceMode(true)
-        case .prompt(let text):
-            openPrompt(text)
-        }
-    }
-}
-
-/// iOS 26 的 Liquid Glass 顶栏；iOS < 26 走独立实现的系统材质降级顶栏。
-struct NativeTopBar: View {
-    @ObservedObject var model: NativeBridgeModel
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            LiquidGlassTopBar(model: model)
-        } else {
-            LegacyTopBar(model: model)
-        }
-    }
-}
-
-/// 对齐 chatgpt-ios-ui 的非对称双线抽屉图标（展开后切换为 xmark）。
-private struct DrawerGlyphIcon: View {
-    let sidebarOpen: Bool
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
-
-    var body: some View {
-        if sidebarOpen {
-            Image(systemName: "xmark")
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .symbolMorph()
-        } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Capsule().frame(width: 20, height: 2)
-                Capsule().frame(width: 13, height: 2)
-            }
-        }
-    }
-}
-
-@available(iOS 26.0, *)
-private struct LiquidGlassTopBar: View {
-    @ObservedObject var model: NativeBridgeModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                GlassDrawerButton(sidebarOpen: model.sidebarOpen) {
-                    model.toggleSidebar()
-                }
-                Spacer(minLength: 0)
-                if model.sidebarOpen {
-                    EmptyView()
-                } else if model.voiceMode {
-                    GlassTopBarButton(
-                        systemName: "slider.horizontal.3",
-                        label: "语音设置"
-                    ) { model.openVoiceSettings() }
-                } else if model.isEmpty {
-                    GlassTopBarButton(
-                        systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
-                        active: model.ephemeralMode
-                    ) { model.toggleEphemeral() }
-                } else {
-                    HStack(spacing: 0) {
-                        GlassTopBarIcon(
-                            systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                            label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                        ) { model.toggleAutoRead() }
-                        GlassTopBarIcon(systemName: "square.and.pencil", label: "开启新对话") {
-                            model.newChat()
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .frame(height: 44)
-                    .glassEffect(.regular.interactive(), in: Capsule())
-                }
-            }
-            .padding(.horizontal, 16)
-            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
-            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
-            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
-            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.ephemeralMode)
-        }
-    }
-}
-
-@available(iOS 26.0, *)
-private struct GlassDrawerButton: View {
-    let sidebarOpen: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            DrawerGlyphIcon(sidebarOpen: sidebarOpen)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: sidebarOpen)
-        .accessibilityLabel(Text(sidebarOpen ? "关闭边栏" : "打开边栏"))
-    }
-}
-
-@available(iOS 26.0, *)
-private struct GlassTopBarButton: View {
-    let systemName: String
-    let label: String
-    var active: Bool = false
-    let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .symbolMorph()
-                .frame(width: 44, height: 44)
-                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
-        .accessibilityLabel(Text(label))
-    }
-}
-
-@available(iOS 26.0, *)
-private struct GlassTopBarIcon: View {
-    let systemName: String
-    let label: String
-    var active: Bool = false
-    let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .symbolMorph()
-                .frame(width: 32, height: 32)
-                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
-        .accessibilityLabel(Text(label))
-    }
-}
-
-/// iOS 16–25 的降级：系统 Material 圆形与胶囊按钮，不冒充 Liquid Glass。
-private struct LegacyTopBar: View {
-    @ObservedObject var model: NativeBridgeModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 10) {
-            LegacyDrawerButton(sidebarOpen: model.sidebarOpen) {
-                model.toggleSidebar()
-            }
-            Spacer(minLength: 0)
-            if model.sidebarOpen {
-                EmptyView()
-            } else if model.voiceMode {
-                LegacyTopBarButton(
-                    systemName: "slider.horizontal.3",
-                    label: "语音设置"
-                ) { model.openVoiceSettings() }
-            } else if model.isEmpty {
-                LegacyTopBarButton(
-                    systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
-                    label: model.ephemeralMode ? "退出无痕对话" : "无痕对话",
-                    active: model.ephemeralMode
-                ) { model.toggleEphemeral() }
-            } else {
-                HStack(spacing: 0) {
-                    LegacyTopBarIcon(
-                        systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                        label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                    ) { model.toggleAutoRead() }
-                    LegacyTopBarIcon(systemName: "square.and.pencil", label: "开启新对话") {
-                        model.newChat()
-                    }
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 44)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
-            }
-        }
-        .padding(.horizontal, 16)
-        .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
-        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
-        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
-        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.ephemeralMode)
-    }
-}
-
-private struct LegacyDrawerButton: View {
-    let sidebarOpen: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            DrawerGlyphIcon(sidebarOpen: sidebarOpen)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: sidebarOpen)
-        .accessibilityLabel(Text(sidebarOpen ? "关闭边栏" : "打开边栏"))
-    }
-}
-
-private struct LegacyTopBarButton: View {
-    let systemName: String
-    let label: String
-    var active: Bool = false
-    let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .symbolMorph()
-                .frame(width: 44, height: 44)
-                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
-                .contentShape(Circle())
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
-        .accessibilityLabel(Text(label))
-    }
-}
-
-private struct LegacyTopBarIcon: View {
-    let systemName: String
-    let label: String
-    var active: Bool = false
-    let action: () -> Void
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 19
-
-    var body: some View {
-        Button {
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            action()
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .symbolMorph()
-                .frame(width: 32, height: 32)
-                .background(active ? Color.primary.opacity(0.12) : Color.clear, in: Circle())
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.primary)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: systemName)
-        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: active)
-        .accessibilityLabel(Text(label))
-    }
-}
-
-private extension View {
-    /// iOS 17+ 使用 SF Symbols 替换过渡；旧系统保持普通交叉更新。
-    @ViewBuilder
-    func symbolMorph() -> some View {
-        if #available(iOS 17.0, *) {
-            self.contentTransition(.symbolEffect(.replace))
-        } else {
-            self
         }
     }
 }
