@@ -178,6 +178,7 @@ enum APIClient {
                         && !config.model.lowercased().contains("deepseek-v4-pro")
 
                     var thinkingEnabled = thinking && effort != .off
+                    var sendReasoningParam = true
                     var clientToolsEnabled = search && !useDeepSeekNativeSearch && (config.protocolType == .openai || config.protocolType == .anthropic)
                     var resolvedSystem = (systemOverride ?? params.systemPrompt).trimmingCharacters(in: .whitespacesAndNewlines)
                     var accumulatedSources: [WebSearchResult] = []
@@ -224,8 +225,9 @@ enum APIClient {
                                 extraMessages: extraMessages,
                                 thinking: thinkingEnabled,
                                 effort: effort,
+                                sendReasoningParam: sendReasoningParam,
                                 deepSeekNativeSearch: useDeepSeekNativeSearch,
-                                includeClientTools: clientToolsEnabled && round < maxRounds - 1,
+                                includeClientTools: clientToolsEnabled,
                                 params: params,
                                 systemOverride: systemForRound,
                                 anthropicBearerFallback: bearerRetry
@@ -246,20 +248,27 @@ enum APIClient {
                                 throw APIClientHTTPError(statusCode: http.statusCode, formattedMessage: msg)
                             }
 
-                            let toolCalls = try await consumeSSE(
+                            let sseOutcome = try await consumeSSE(
                                 bytes: bytes,
                                 protocolType: config.protocolType,
                                 continuation: continuation
                             )
 
-                            if toolCalls.isEmpty {
+                            if sseOutcome.toolCalls.isEmpty {
+                                if !sseOutcome.emittedText && clientToolsEnabled && !preSearched {
+                                    clientToolsEnabled = false
+                                    extraMessages.removeAll()
+                                    await runPreSearchIfNeeded()
+                                    continue
+                                }
                                 break
                             }
 
                             // 执行模型请求的本地工具并追加回传轮次
                             let toolOutcome = await executeClientToolCalls(
                                 protocolType: config.protocolType,
-                                calls: toolCalls,
+                                calls: sseOutcome.toolCalls,
+                                isFinalToolRound: round >= maxRounds - 2,
                                 searchConfig: searchConfig,
                                 continuation: continuation
                             )
@@ -276,8 +285,9 @@ enum APIClient {
                                 bearerRetry = true
                                 continue
                             }
-                            if httpErr.statusCode == 400 && thinkingEnabled {
-                                // 若具体模型不支持 reasoning_effort/thinking 参数，自动剥离重试一次
+                            if httpErr.statusCode == 400 && sendReasoningParam {
+                                // 若具体模型不支持 reasoning_effort/thinking 参数（含显式关闭），自动剥离重试一次
+                                sendReasoningParam = false
                                 thinkingEnabled = false
                                 continue
                             }
@@ -316,6 +326,7 @@ enum APIClient {
     private static func executeClientToolCalls(
         protocolType: ApiProtocol,
         calls: [PendingToolCall],
+        isFinalToolRound: Bool,
         searchConfig: SearchServiceConfig,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) async -> (appendedMessages: [[String: Any]], sources: [WebSearchResult]) {
@@ -381,17 +392,18 @@ enum APIClient {
                 resultText = "未知工具 \(call.name)。"
             }
 
+            let finalSuffix = isFinalToolRound ? "\n\n[检索已完成，请直接基于以上搜索结果用中文完整回答用户问题并附来源链接，不要再调用工具]" : ""
             if protocolType == .openai {
                 appended.append([
                     "role": "tool",
                     "tool_call_id": call.id,
-                    "content": resultText,
+                    "content": resultText + finalSuffix,
                 ])
             } else if protocolType == .anthropic {
                 anthropicResults.append([
                     "type": "tool_result",
                     "tool_use_id": call.id,
-                    "content": resultText,
+                    "content": resultText + finalSuffix,
                 ])
             }
         }
@@ -411,6 +423,7 @@ enum APIClient {
         extraMessages: [[String: Any]],
         thinking: Bool,
         effort: ReasoningEffort,
+        sendReasoningParam: Bool,
         deepSeekNativeSearch: Bool,
         includeClientTools: Bool,
         params: ModelParameters,
@@ -530,8 +543,8 @@ enum APIClient {
                 "stream": true,
                 "stream_options": ["include_usage": true],
             ]
-            if thinking {
-                body["reasoning_effort"] = effort.rawValue
+            if sendReasoningParam {
+                body["reasoning_effort"] = thinking ? effort.rawValue : "none"
             }
             if includeClientTools {
                 body["tools"] = [
@@ -605,8 +618,15 @@ enum APIClient {
             if !systemText.isEmpty {
                 body["system"] = systemText
             }
-            if thinking {
-                body["thinking"] = ["type": "enabled", "budget_tokens": budget]
+            if sendReasoningParam {
+                if thinking {
+                    body["thinking"] = ["type": "enabled", "budget_tokens": budget]
+                } else {
+                    body["thinking"] = ["type": "disabled"]
+                    if let temp = params.temperature {
+                        body["temperature"] = temp
+                    }
+                }
             } else if let temp = params.temperature {
                 body["temperature"] = temp
             }
@@ -673,11 +693,17 @@ enum APIClient {
                 }
             }
             var genConfig: [String: Any] = [:]
-            if thinking {
-                genConfig["thinkingConfig"] = [
-                    "includeThoughts": true,
-                    "thinkingBudget": effort.geminiThinkingBudget,
-                ]
+            if sendReasoningParam {
+                if thinking {
+                    genConfig["thinkingConfig"] = [
+                        "includeThoughts": true,
+                        "thinkingBudget": effort.geminiThinkingBudget,
+                    ]
+                } else {
+                    genConfig["thinkingConfig"] = [
+                        "thinkingBudget": 0,
+                    ]
+                }
             }
             if let temp = params.temperature {
                 genConfig["temperature"] = temp
@@ -705,12 +731,13 @@ enum APIClient {
         bytes: URLSession.AsyncBytes,
         protocolType: ApiProtocol,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
-    ) async throws -> [PendingToolCall] {
+    ) async throws -> (toolCalls: [PendingToolCall], emittedText: Bool) {
         var lineBuffer = Data()
         var currentEvent = ""
         var dataLines: [String] = []
         var openAIToolCalls: [Int: PendingToolCall] = [:]
         var anthropicToolBlocks: [Int: PendingToolCall] = [:]
+        var emittedText = false
 
         func dispatchEvent() throws {
             guard !dataLines.isEmpty else {
@@ -731,6 +758,7 @@ enum APIClient {
                 protocolType: protocolType,
                 openAIToolCalls: &openAIToolCalls,
                 anthropicToolBlocks: &anthropicToolBlocks,
+                emittedText: &emittedText,
                 continuation: continuation
             )
         }
@@ -770,11 +798,11 @@ enum APIClient {
 
         switch protocolType {
         case .openai:
-            return openAIToolCalls.keys.sorted().compactMap { openAIToolCalls[$0] }.filter { !$0.name.isEmpty }
+            return (openAIToolCalls.keys.sorted().compactMap { openAIToolCalls[$0] }.filter { !$0.name.isEmpty }, emittedText)
         case .anthropic:
-            return anthropicToolBlocks.keys.sorted().compactMap { anthropicToolBlocks[$0] }.filter { !$0.name.isEmpty }
+            return (anthropicToolBlocks.keys.sorted().compactMap { anthropicToolBlocks[$0] }.filter { !$0.name.isEmpty }, emittedText)
         case .deepseek, .google:
-            return []
+            return ([], emittedText)
         }
     }
 
@@ -784,6 +812,7 @@ enum APIClient {
         protocolType: ApiProtocol,
         openAIToolCalls: inout [Int: PendingToolCall],
         anthropicToolBlocks: inout [Int: PendingToolCall],
+        emittedText: inout Bool,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) throws {
         guard let data = dataString.data(using: .utf8),
@@ -819,6 +848,7 @@ enum APIClient {
                 if deltaType == "thinking_delta", let text = delta["thinking"] as? String, !text.isEmpty {
                     continuation.yield(.thinkingDelta(text))
                 } else if deltaType == "text_delta", let text = delta["text"] as? String, !text.isEmpty {
+                    emittedText = true
                     continuation.yield(.textDelta(text))
                 } else if deltaType == "input_json_delta",
                           let index = json["index"] as? Int,
@@ -849,6 +879,7 @@ enum APIClient {
                     continuation.yield(.thinkingDelta(reasoning))
                 }
                 if let content = delta["content"] as? String, !content.isEmpty {
+                    emittedText = true
                     continuation.yield(.textDelta(content))
                 }
                 if let toolCalls = delta["tool_calls"] as? [[String: Any]] {
@@ -888,6 +919,7 @@ enum APIClient {
                     if (part["thought"] as? Bool) == true {
                         continuation.yield(.thinkingDelta(text))
                     } else {
+                        emittedText = true
                         continuation.yield(.textDelta(text))
                     }
                 }

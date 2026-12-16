@@ -17,7 +17,7 @@ struct SettingsRootSheet: View {
 
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 22) {
                     VStack(spacing: 9) {
                         ZStack {
                             Circle()
@@ -37,103 +37,109 @@ struct SettingsRootSheet: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
 
-                    settingsSectionHeader("模型与接口")
-                    SolaGroupCard {
-                        NavigationLink {
-                            CurrentModelView(store: store)
-                        } label: {
-                            SolaSettingsRow(title: "当前模型", icon: "atom", detail: store.activeConfig.model)
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            ApiSettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(title: "模型与 API", icon: "cpu", detail: store.activeConfig.name)
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            ModelParamsView(store: store)
-                        } label: {
-                            SolaSettingsRow(title: "基础模型参数", icon: "slider.horizontal.3")
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            SearchServiceSettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(title: "联网搜索服务", icon: "globe", detail: store.settings.searchService.provider.label)
-                        }
-                    }
-
-                    settingsSectionHeader("体验与个性化")
-                    SolaGroupCard {
-                        NavigationLink {
-                            AppearanceSettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "外观与字体",
-                                icon: "paintpalette",
-                                detail: "\(store.settings.themePreference.label) · \(store.settings.fontSize.label)",
-                                detailDot: accent
-                            )
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            PersonalizationView(store: store)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "个性化与提示词库",
-                                icon: "sparkles",
-                                detail: store.activePreset?.name ?? "\(store.settings.promptPresets.count) 条预设"
-                            )
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            VoiceSettingsView(store: store, speech: speech)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "语音与朗读",
-                                icon: "waveform",
-                                detail: store.settings.autoRead ? "自动朗读开启" : "手动朗读"
-                            )
+                    VStack(alignment: .leading, spacing: 8) {
+                        settingsSectionHeader("模型与接口")
+                        SolaGroupCard {
+                            NavigationLink {
+                                CurrentModelView(store: store)
+                            } label: {
+                                SolaSettingsRow(title: "当前模型", icon: "atom", detail: store.activeConfig.model)
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                ApiSettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(title: "模型与 API", icon: "cpu", detail: store.activeConfig.name)
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                ModelParamsView(store: store)
+                            } label: {
+                                SolaSettingsRow(title: "基础模型参数", icon: "slider.horizontal.3")
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                SearchServiceSettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(title: "联网搜索服务", icon: "globe", detail: store.settings.searchService.provider.label)
+                            }
                         }
                     }
 
-                    settingsSectionHeader("隐私、同步与数据")
-                    SolaGroupCard {
-                        NavigationLink {
-                            PrivacySettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "面容 ID 锁定",
-                                icon: "faceid",
-                                detail: store.settings.biometricLockEnabled ? "已开启" : "已关闭"
-                            )
+                    VStack(alignment: .leading, spacing: 8) {
+                        settingsSectionHeader("体验与个性化")
+                        SolaGroupCard {
+                            NavigationLink {
+                                AppearanceSettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "外观与字体",
+                                    icon: "paintpalette",
+                                    detail: "\(store.settings.themePreference.label) · \(store.settings.fontSize.label)",
+                                    detailDot: accent
+                                )
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                PersonalizationView(store: store)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "个性化与提示词库",
+                                    icon: "sparkles",
+                                    detail: store.activePreset?.name ?? "\(store.settings.promptPresets.count) 条预设"
+                                )
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                VoiceSettingsView(store: store, speech: speech)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "语音与朗读",
+                                    icon: "waveform",
+                                    detail: store.settings.autoRead ? "自动朗读开启" : "手动朗读"
+                                )
+                            }
                         }
-                        SolaRowDivider()
-                        NavigationLink {
-                            SyncSettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "加密云同步 (WebDAV)",
-                                icon: "icloud",
-                                detail: store.settings.syncConfig.enabled ? "已启用" : "未启用"
-                            )
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            DataSettingsView(store: store)
-                        } label: {
-                            SolaSettingsRow(
-                                title: "数据管理",
-                                icon: "externaldrive",
-                                detail: "\(store.sessions.count) 条对话"
-                            )
-                        }
-                        SolaRowDivider()
-                        NavigationLink {
-                            AboutSettingsView()
-                        } label: {
-                            SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 12)")
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        settingsSectionHeader("隐私、同步与数据")
+                        SolaGroupCard {
+                            NavigationLink {
+                                PrivacySettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "面容 ID 锁定",
+                                    icon: "faceid",
+                                    detail: store.settings.biometricLockEnabled ? "已开启" : "已关闭"
+                                )
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                SyncSettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "加密云同步 (WebDAV)",
+                                    icon: "icloud",
+                                    detail: store.settings.syncConfig.enabled ? "已启用" : "未启用"
+                                )
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                DataSettingsView(store: store)
+                            } label: {
+                                SolaSettingsRow(
+                                    title: "数据管理",
+                                    icon: "externaldrive",
+                                    detail: "\(store.sessions.count) 条对话"
+                                )
+                            }
+                            SolaRowDivider()
+                            NavigationLink {
+                                AboutSettingsView()
+                            } label: {
+                                SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 12)")
+                            }
                         }
                     }
                 }

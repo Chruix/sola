@@ -746,7 +746,7 @@ final class SolaStore: ObservableObject {
             var pendingText = ""
             var lastFlushTime = CACurrentMediaTime()
 
-            func flushBufferedDeltas() {
+            @MainActor func flushBufferedDeltas() {
                 guard !pendingThinking.isEmpty || !pendingText.isEmpty else { return }
                 let thinkChunk = pendingThinking
                 let textChunk = pendingText

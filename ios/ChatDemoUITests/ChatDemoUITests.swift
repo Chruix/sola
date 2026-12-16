@@ -17,6 +17,23 @@ final class ChatDemoUITests: XCTestCase {
         add(shot)
     }
 
+    private func tapSettingsRow(_ title: String) {
+        let btn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        let label = app.staticTexts[title]
+        for _ in 0..<2 {
+            if (btn.exists && btn.isHittable) || (label.exists && label.isHittable) {
+                break
+            }
+            app.swipeUp()
+        }
+        if btn.exists {
+            btn.tap()
+        } else {
+            XCTAssertTrue(label.waitForExistence(timeout: 5), "设置项「\(title)」应存在")
+            label.tap()
+        }
+    }
+
     /// 验证纯原生 Liquid Glass 顶栏、无痕切换与思考强度仪表盘面板。
     func testNativeWelcomeTopBarAndEffortSheet() throws {
         let menu = app.buttons["打开边栏"]
@@ -57,6 +74,7 @@ final class ChatDemoUITests: XCTestCase {
         plusBtn.tap()
         XCTAssertTrue(app.buttons["相机"].waitForExistence(timeout: 5), "应弹出 ChatGPT 风格更多选项气泡")
         XCTAssertTrue(app.buttons["文件"].exists)
+        XCTAssertTrue(app.buttons["提示词预设"].exists || app.staticTexts["提示词预设"].exists)
         attachScreenshot("02b-native-plus-popover")
         let dismissPlus = app.buttons["关闭更多选项"]
         XCTAssertTrue(dismissPlus.waitForExistence(timeout: 3))
@@ -82,14 +100,14 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应进入原生 NavigationStack 设置页")
         attachScreenshot("04-native-settings-root")
 
-        app.staticTexts["基础模型参数"].tap()
+        tapSettingsRow("基础模型参数")
         XCTAssertTrue(app.navigationBars["基础模型参数"].waitForExistence(timeout: 5), "应 Push 到基础模型参数页")
         attachScreenshot("05-native-settings-params")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        app.staticTexts["外观与字体"].tap()
+        tapSettingsRow("外观与字体")
         XCTAssertTrue(app.navigationBars["外观与字体"].waitForExistence(timeout: 5), "应 Push 到外观与字体页")
         let amberBtn = app.buttons["暖琥珀"]
         XCTAssertTrue(amberBtn.waitForExistence(timeout: 5))
@@ -101,34 +119,28 @@ final class ChatDemoUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        app.staticTexts["模型与 API"].tap()
+        tapSettingsRow("模型与 API")
         XCTAssertTrue(app.navigationBars["模型与 API"].waitForExistence(timeout: 5), "应 Push 到模型与 API 页")
         attachScreenshot("06-native-settings-api")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        let searchRow = app.staticTexts["联网搜索服务"]
-        if !searchRow.isHittable { app.swipeUp() }
-        searchRow.tap()
+        tapSettingsRow("联网搜索服务")
         XCTAssertTrue(app.navigationBars["联网搜索服务"].waitForExistence(timeout: 5), "应 Push 到联网搜索服务页")
         attachScreenshot("06b-native-settings-search")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        let promptRow = app.staticTexts["个性化与提示词库"]
-        if !promptRow.isHittable { app.swipeUp() }
-        promptRow.tap()
+        tapSettingsRow("个性化与提示词库")
         XCTAssertTrue(app.navigationBars["个性化与提示词库"].waitForExistence(timeout: 5), "应 Push 到个性化与提示词库页")
         attachScreenshot("06c-native-settings-prompts")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
-        let dataRow = app.staticTexts["数据管理"]
-        if !dataRow.isHittable { app.swipeUp() }
-        dataRow.tap()
+        tapSettingsRow("数据管理")
         XCTAssertTrue(app.navigationBars["数据管理"].waitForExistence(timeout: 5), "应 Push 到数据管理页")
         attachScreenshot("06d-native-settings-data")
 
