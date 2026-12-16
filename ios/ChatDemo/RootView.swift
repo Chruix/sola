@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct RootView: View {
     @ObservedObject var store: SolaStore
@@ -9,6 +10,17 @@ struct RootView: View {
     @State private var dragTranslation: CGFloat = 0
     @State private var dragActive = false
     @State private var dragRejected = false
+
+    @State private var showFileImporter = false
+    @State private var previewCodeItem: PreviewCodeItem?
+    @State private var lightboxItem: LightboxImageItem?
+    @State private var shareCardItem: ShareCardItem?
+
+    private struct PreviewCodeItem: Identifiable {
+        let id = UUID()
+        let code: String
+        let isSvg: Bool
+    }
 
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
@@ -22,7 +34,6 @@ struct RootView: View {
             let cornerRadius = progress * 52
 
             ZStack(alignment: .leading) {
-                // 下层：原生侧边栏抽屉，随进度平滑视差进入
                 SidebarView(store: store)
                     .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
@@ -31,7 +42,6 @@ struct RootView: View {
                     .allowsHitTesting(store.sidebarOpen && !dragActive)
                     .accessibilityHidden(!store.sidebarOpen)
 
-                // 上层：主对话视图
                 ZStack {
                     if store.voiceMode {
                         VoiceOverlayView(store: store, speech: store.speech)
@@ -40,7 +50,6 @@ struct RootView: View {
                         mainChatArea(accent: accent)
                     }
 
-                    // 抽屉打开时覆盖推开的主卡：点击任意区域或左上角 = 按钮收起抽屉
                     if store.sidebarOpen {
                         Color.white.opacity(colorScheme == .dark ? 0.06 : 0.08)
                             .ignoresSafeArea()
@@ -71,7 +80,6 @@ struct RootView: View {
                             }
                     }
 
-                    // 顶部浮层顶栏（抽屉打开时由推开卡接管，不再重复显示）
                     if !store.sidebarOpen {
                         VStack {
                             topBarView
@@ -123,8 +131,38 @@ struct RootView: View {
                 .tint(store.accentColor(for: colorScheme))
         }
         .sheet(isPresented: $store.showPlusSheet) {
-            ComposerPlusSheet(store: store)
-                .tint(store.accentColor(for: colorScheme))
+            ComposerPlusSheet(store: store) {
+                showFileImporter = true
+            }
+            .tint(store.accentColor(for: colorScheme))
+        }
+        .sheet(item: $previewCodeItem) { item in
+            HtmlSvgPreviewSheet(code: item.code, isSvg: item.isSvg)
+        }
+        .sheet(item: $lightboxItem) { item in
+            ImageLightboxSheet(image: item.image, title: item.title)
+        }
+        .sheet(item: $shareCardItem) { item in
+            ShareCardSheet(item: item)
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                for url in urls {
+                    do {
+                        let att = try AttachmentsService.prepareFileAttachment(url: url)
+                        store.addDraftAttachment(att)
+                    } catch {
+                        store.showToast(error.localizedDescription)
+                    }
+                }
+            case .failure(let error):
+                store.showToast(error.localizedDescription)
+            }
         }
         .alert("请先配置 API Key", isPresented: $store.showApiConfigAlert) {
             Button("去配置") {
@@ -140,15 +178,29 @@ struct RootView: View {
 
     @ViewBuilder
     private func mainChatArea(accent: Color) -> some View {
-        Group {
-            if store.isWelcome {
-                welcomeCanvas
-            } else {
-                messagesScrollView(accent: accent)
+        ZStack {
+            SolaTheme.canvasBackground(for: colorScheme)
+                .ignoresSafeArea()
+
+            if let tint = store.settings.chatBackground.tintColor(for: colorScheme) {
+                RadialGradient(
+                    colors: [tint, .clear],
+                    center: .top,
+                    startRadius: 20,
+                    endRadius: 560
+                )
+                .ignoresSafeArea()
+            }
+
+            Group {
+                if store.isWelcome {
+                    welcomeCanvas
+                } else {
+                    messagesScrollView(accent: accent)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(SolaTheme.canvasBackground(for: colorScheme))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             composerInsetBar(accent: accent)
         }
@@ -202,31 +254,85 @@ struct RootView: View {
     }
 
     private func messagesScrollView(accent: Color) -> some View {
-        ScrollViewReader { proxy in
+        let fontScale = store.settings.fontSize.scaleFactor
+        let onAccent = store.onAccentColor(for: colorScheme)
+        let options = store.allModelOptions
+
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    // 为顶部悬浮玻璃顶栏预留安全顶部空间
                     Color.clear.frame(height: 58)
+
+                    if let session = store.activeSession, let summary = session.compactedSummary, !summary.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "sparkles.rectangle.stack")
+                                .font(.caption)
+                            Text("已浓缩早期 \(session.compactedBeforeCount) 条消息到上下文摘要")
+                                .font(.caption)
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(SolaTheme.cardSurface(for: colorScheme), in: Capsule())
+                    }
 
                     let messages = store.currentMessages
                     let lastAssistantId = messages.last(where: { $0.role == .assistant })?.id
 
-                    ForEach(messages) { message in
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                        let precedingUser = index > 0 && messages[index - 1].role == .user ? messages[index - 1].content : ""
                         MessageRowView(
                             message: message,
                             isLastAssistant: message.id == lastAssistantId,
                             isSpeakingThis: store.speech.isSpeaking && store.speech.speakingMessageId == message.id,
+                            fontScale: fontScale,
                             accentColor: accent,
+                            onAccentColor: onAccent,
+                            allModelOptions: options,
                             onCopy: {
                                 UIPasteboard.general.string = message.content
                                 Haptics.light()
                                 store.showToast("已复制")
                             },
                             onSpeak: {
-                                store.speech.speak(message.content, messageId: message.id)
+                                store.speech.speak(message.content, messageId: message.id, voiceConfig: store.settings.voiceService)
                             },
                             onRegenerate: {
                                 store.regenerateLastAssistant()
+                            },
+                            onRetryWithModel: { apiId, model in
+                                store.regenerateWithModel(messageId: message.id, apiId: apiId, model: model)
+                            },
+                            onSwitchVersion: { delta in
+                                store.switchVersion(messageId: message.id, delta: delta)
+                            },
+                            onAdoptCompareWinner: { usePeer in
+                                store.adoptCompareWinner(messageId: message.id, usePeer: usePeer)
+                            },
+                            onBranchNewSession: {
+                                store.branchToNewSession(upToMessageId: message.id)
+                            },
+                            onToggleBookmark: {
+                                store.toggleBookmark(messageId: message.id)
+                            },
+                            onShareCard: {
+                                shareCardItem = ShareCardItem(
+                                    prompt: precedingUser,
+                                    reply: message.content,
+                                    model: message.model ?? store.activeConfig.model
+                                )
+                            },
+                            onQuickFollowUp: { followUp in
+                                store.sendQuickFollowUp(followUp)
+                            },
+                            onEditUserMessage: { newText in
+                                store.editUserMessage(id: message.id, newText: newText)
+                            },
+                            onOpenImage: { uiImg, title in
+                                lightboxItem = LightboxImageItem(image: uiImg, title: title)
+                            },
+                            onPreviewCode: { code, isSvg in
+                                previewCodeItem = PreviewCodeItem(code: code, isSvg: isSvg)
                             }
                         )
                         .id(message.id)
@@ -346,131 +452,173 @@ struct RootView: View {
 
     private func composerInsetBar(accent: Color) -> some View {
         let onAccent = store.onAccentColor(for: colorScheme)
-        let hasText = !store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasText = !store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.draftAttachments.isEmpty
         let canvas = SolaTheme.canvasBackground(for: colorScheme)
+        let slashOpen = store.draftText.hasPrefix("/") && !store.draftText.contains(" ") && !store.draftText.contains("\n")
 
-        return SolaGlassContainer(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 6) {
-                // 左侧 + 选项钮（不依赖 API Key 阻断）
-                Button {
-                    Haptics.light()
-                    composerFocused = false
-                    store.showPlusSheet = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .frame(width: 34, height: 36)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("更多选项")
+        return VStack(spacing: 8) {
+            if slashOpen {
+                slashPaletteView
+            }
 
-                // 文本框：无割裂选中描边，搜索开关开启时不改变输入框形态
-                TextField("发消息或按住说话", text: $store.draftText, axis: .vertical)
-                    .font(.body)
-                    .lineLimit(1...5)
-                    .focused($composerFocused)
-                    .submitLabel(.send)
-                    .onSubmit {
-                        if hasText && !store.isStreaming {
-                            store.sendCurrentDraft()
+            // 附件缩略图 / 对比 / 预设提示词条（注意：绝不因开启联网搜索改变输入框外观）
+            if !store.draftAttachments.isEmpty || store.compareTarget != nil || store.activePreset != nil {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.draftAttachments) { att in
+                            draftAttachmentChip(att)
+                        }
+                        if let preset = store.activePreset {
+                            HStack(spacing: 5) {
+                                Image(systemName: "sparkles").font(.caption2)
+                                Text(preset.name).font(.caption)
+                                Button {
+                                    store.setPreset(nil)
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill").font(.caption)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .solaGlassCapsule(interactive: true)
+                        }
+                        if let target = store.compareTarget {
+                            HStack(spacing: 5) {
+                                Image(systemName: "rectangle.split.2x1").font(.caption2)
+                                Text("对比: \(target.model)").font(.caption)
+                                Button {
+                                    store.compareTarget = nil
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill").font(.caption)
+                                }
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .solaGlassCapsule(interactive: true)
                         }
                     }
-                    .padding(.vertical, 7)
-
-                // 思考深度仪表盘钮：动态指针 + 点击弹出 ModelEffortSheet
-                Button {
-                    Haptics.light()
-                    composerFocused = false
-                    store.showModelSheet = true
-                } label: {
-                    ThinkingGaugeView(effort: store.currentEffort, accentColor: accent)
-                        .frame(width: 32, height: 36)
-                        .contentShape(Circle())
+                    .padding(.horizontal, 16)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("模型与思考")
+            }
 
-                // 语音听写麦克风（输入文字或回复流式期间隐藏，保持极简）
-                if store.speech.isRecording || (!hasText && !store.isStreaming) {
+            SolaGlassContainer(spacing: 8) {
+                HStack(alignment: .bottom, spacing: 6) {
                     Button {
                         Haptics.light()
-                        if store.speech.isRecording {
-                            store.speech.stopRecording()
-                        } else if store.ensureApiKeyForSending() {
-                            store.speech.startRecording(
-                                onPartial: { partial in
-                                    store.draftText = partial
-                                },
-                                onFinal: { finalText in
-                                    store.draftText = finalText
-                                }
-                            )
-                        }
+                        composerFocused = false
+                        store.showPlusSheet = true
                     } label: {
-                        Image(systemName: store.speech.isRecording ? "stop.circle.fill" : "mic")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(store.speech.isRecording ? .red : .primary)
+                        Image(systemName: "plus")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 36)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("更多选项")
+
+                    TextField("发消息或按住说话", text: $store.draftText, axis: .vertical)
+                        .font(.body)
+                        .lineLimit(1...5)
+                        .focused($composerFocused)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            if hasText && !store.isStreaming {
+                                store.sendCurrentDraft()
+                            }
+                        }
+                        .padding(.vertical, 7)
+
+                    Button {
+                        Haptics.light()
+                        composerFocused = false
+                        store.showModelSheet = true
+                    } label: {
+                        ThinkingGaugeView(effort: store.currentEffort, accentColor: accent)
                             .frame(width: 32, height: 36)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(store.speech.isRecording ? "停止听写" : "语音输入")
-                }
+                    .accessibilityLabel("模型与思考")
 
-                // 主圆按钮：停止 / 发送 / 沉浸语音
-                if store.isStreaming {
-                    Button {
-                        Haptics.light()
-                        store.stopStreaming()
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(onAccent)
-                            .frame(width: 34, height: 34)
-                            .background(accent, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("停止生成")
-                } else if hasText {
-                    Button {
-                        Haptics.light()
-                        store.sendCurrentDraft()
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(onAccent)
-                            .frame(width: 34, height: 34)
-                            .background(accent, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("发送")
-                } else {
-                    Button {
-                        Haptics.light()
-                        composerFocused = false
-                        if store.ensureApiKeyForSending() {
-                            store.voiceMode = true
+                    if store.speech.isRecording || (!hasText && !store.isStreaming) {
+                        Button {
+                            Haptics.light()
+                            if store.speech.isRecording {
+                                store.speech.stopRecording()
+                            } else if store.ensureApiKeyForSending() {
+                                store.speech.startRecording(
+                                    onPartial: { partial in
+                                        store.draftText = partial
+                                    },
+                                    onFinal: { finalText in
+                                        store.draftText = finalText
+                                    }
+                                )
+                            }
+                        } label: {
+                            Image(systemName: store.speech.isRecording ? "stop.circle.fill" : "mic")
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(store.speech.isRecording ? .red : .primary)
+                                .frame(width: 32, height: 36)
+                                .contentShape(Circle())
                         }
-                    } label: {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(onAccent)
-                            .frame(width: 34, height: 34)
-                            .background(accent, in: Circle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(store.speech.isRecording ? "停止听写" : "语音输入")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("开始语音")
+
+                    if store.isStreaming {
+                        Button {
+                            Haptics.light()
+                            store.stopStreaming()
+                        } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(onAccent)
+                                .frame(width: 34, height: 34)
+                                .background(accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("停止生成")
+                    } else if hasText {
+                        Button {
+                            Haptics.light()
+                            store.sendCurrentDraft()
+                        } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(onAccent)
+                                .frame(width: 34, height: 34)
+                                .background(accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("发送")
+                    } else {
+                        Button {
+                            Haptics.light()
+                            composerFocused = false
+                            if store.ensureApiKeyForSending() {
+                                store.voiceMode = true
+                            }
+                        } label: {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(onAccent)
+                                .frame(width: 34, height: 34)
+                                .background(accent, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("开始语音")
+                    }
                 }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: 50)
+                .solaGlassRounded(26, interactive: true)
+                .padding(.horizontal, 12)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(minHeight: 50)
-            .solaGlassRounded(26, interactive: true)
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 10)
         }
         .background(
             LinearGradient(
@@ -480,6 +628,93 @@ struct RootView: View {
             )
             .ignoresSafeArea(edges: .bottom)
         )
+    }
+
+    private func draftAttachmentChip(_ att: ChatAttachment) -> some View {
+        ZStack(alignment: .topTrailing) {
+            if att.kind == .image, let b64 = att.base64Data,
+               let data = Data(base64Encoded: b64),
+               let img = UIImage(data: data) {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 56, height: 56)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                HStack(spacing: 5) {
+                    Image(systemName: "doc.text.fill").font(.caption)
+                    Text(att.filename).font(.caption).lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(SolaTheme.cardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 12))
+            }
+
+            Button {
+                store.removeDraftAttachment(att.id)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.white, Color.black.opacity(0.65))
+            }
+            .offset(x: 4, y: -4)
+        }
+        .padding(.top, 4)
+    }
+
+    private var slashPaletteView: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            slashRow(title: "/ghost", subtitle: "切换无痕临时对话") {
+                store.draftText = ""
+                store.toggleEphemeral()
+            }
+            if !store.compareOptions.isEmpty {
+                slashRow(title: "/compare", subtitle: "从 + 菜单选择双模型并排对比") {
+                    store.draftText = ""
+                    store.showPlusSheet = true
+                }
+            }
+            if store.activeSessionId != nil {
+                slashRow(title: "/compact", subtitle: "浓缩当前对话早期轮次") {
+                    store.draftText = ""
+                    store.compactCurrentSession()
+                }
+            }
+            slashRow(title: "/clear", subtitle: "清空当前输入并开启新对话") {
+                store.newChat()
+            }
+            if store.settings.mcpConfig.enabled {
+                slashRow(title: "/tool 名称 {\"arg\":1}", subtitle: "调用远程 MCP 工具") {
+                    store.draftText = "/tool "
+                }
+            }
+            ForEach(store.settings.promptPresets) { preset in
+                slashRow(title: "/\(preset.name)", subtitle: "套用系统提示词预设") {
+                    store.draftText = ""
+                    store.setPreset(preset.id)
+                }
+            }
+        }
+        .padding(8)
+        .solaGlassRounded(18, interactive: true)
+        .padding(.horizontal, 12)
+    }
+
+    private func slashRow(title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.light()
+            action()
+        } label: {
+            HStack {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Spacer()
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Full-Screen 1:1 Interactive Swipe Drawer Logic

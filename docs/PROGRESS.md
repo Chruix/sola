@@ -2,6 +2,20 @@
 
 > 原则：只记录实际发生过的改动和实际跑过的验证。日期为本地日期（Asia/Hong_Kong）。
 
+## 2026-12-16（路线 A · 阶段一纯原生 SwiftUI 重构源码完成，待云端 macOS Runner 配额恢复后编译）
+
+- **架构切换与源码完成情况（`ios/ChatDemo/`，Sola `0.2.0 build 10`，本地提交 `2bb2bc1`）**：
+  - 按路线 A 彻底移除 `WKWebView`、`WebView.swift` 与 `LocalSchemeHandler.swift`（Web `src/` 与 `android/` 完整保留未改）；`Info.plist` 补齐 `NSLocalNetworkUsageDescription` 并升至 `0.2.0 (build 10)`，`project.pbxproj` 已清理旧 `www`/WebView 引用并接入 14 个原生 Swift 源文件。
+  - **真原生核心能力（未经 Xcode 编译验证）**：
+    - `GlassHelpers.swift`：iOS 26+ 真 `GlassEffectContainer` + `.glassEffect(.regular.interactive())`（iOS 16–25 回退 `.ultraThinMaterial`），完全移除 CSS 假玻璃；实现 `ThinkingGaugeView` 四档动态指针与 `DrawerGlyphIcon`。
+    - `MetalVoiceOrb.swift`：GPU Metal MSL 2.0 液态丝绸球体（含 `TimelineView` + `Canvas` 自动回退），响应 `SpeechService.voiceEnergy` 与 `prefers-reduced-motion`。
+    - `APIClient.swift`：纯 `URLSession` 四协议流式客户端（DeepSeek / OpenAI / Anthropic / Gemini，含 Anthropic `/v1/models` 401/403 Bearer 重试与无 CORS 局域网网关直连）。
+    - `RootView.swift`、`SidebarView.swift`、`SheetsView.swift`、`SettingsViews.swift`、`MarkdownView.swift`、`ChatStore.swift`、`Persistence.swift`、`SpeechService.swift`、`App.swift`、`ChatDemoUITests.swift`：全屏 1:1 跟手抽屉、`.safeAreaInset(edge: .bottom)` 极简胶囊输入栏、`NavigationStack` 设置栈、Keychain/私有文件密钥持久化、原生 Speech/TTS 及 XCUITest 用例。
+- **验证与阻塞状态（2026-12-16）**：
+  - Web 侧：`pnpm type` / `pnpm lint`（173 files, 0/0） / `pnpm test`（**31/31 通过**）确认未被改动破坏；`project.pbxproj` 已校验 14 个 Swift 文件引用完整。
+  - **GitHub Actions CI 阻塞（`cf61a948cc3b2c12badbf4c539ff536f54b3ad5e`）**：`Build iOS IPA`（`#49772941127`）等全部 7 个工作流在预检阶段即失败（2s 退出，`steps: []`），GitHub 返回注释：`"The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"`（私有仓库 `Chruix/chat-demo-ios` Actions 额度/计费限制，尤其 macOS runner 按 10x 计费）。
+  - **未验证/未编译**：Windows 本机无 Xcode，当前 `0.2.0 build 10` 原生 SwiftUI 代码**尚未通过 Xcode 编译，尚未运行 XCUITest/模拟器截图，未产出 IPA**。待恢复 GitHub Actions 配额（提高限额/处理账单，或由仓库所有者改为公开仓库 / 本地 Mac Xcode 构建）后立刻重跑 CI 5/5 编译与测试。
+
 ## 2026-12-16（build 9 · 真机对标 ChatGPT iOS 交互重构、高清 WebGL 球体、极简输入胶囊与全屏 1:1 滑动抽屉）
 
 - **真机实测（YukiPhone `build 8` + 原版 ChatGPT iOS 实机对照）与反馈问题收敛**：

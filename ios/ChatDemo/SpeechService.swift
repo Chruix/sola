@@ -3,7 +3,7 @@ import Foundation
 import Speech
 
 @MainActor
-final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     @Published var isRecording = false
     @Published var transcript = ""
     @Published var voiceEnergy: CGFloat = 0
@@ -15,28 +15,49 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private let synthesizer = AVSpeechSynthesizer()
+    private var audioPlayer: AVAudioPlayer?
     private var onFinalHandler: ((String) -> Void)?
     private var onPartialHandler: ((String) -> Void)?
     private var stopping = false
+
+    // 免提连续语音 VAD 状态机
+    private var handsFreeActive = false
+    private var speechDetectedInUtterance = false
+    private var lastSpeechTime: Date?
+    private var onBargeInHandler: (() -> Void)?
 
     override init() {
         super.init()
         synthesizer.delegate = self
     }
 
-    func toggleRecording(onPartial: @escaping (String) -> Void = { _ in }, onFinal: @escaping (String) -> Void) {
+    func toggleRecording(
+        handsFree: Bool = false,
+        onBargeIn: (() -> Void)? = nil,
+        onPartial: @escaping (String) -> Void = { _ in },
+        onFinal: @escaping (String) -> Void
+    ) {
         if isRecording {
             stopRecording()
         } else {
-            startRecording(onPartial: onPartial, onFinal: onFinal)
+            startRecording(handsFree: handsFree, onBargeIn: onBargeIn, onPartial: onPartial, onFinal: onFinal)
         }
     }
 
-    func startRecording(onPartial: @escaping (String) -> Void = { _ in }, onFinal: @escaping (String) -> Void) {
+    func startRecording(
+        handsFree: Bool = false,
+        onBargeIn: (() -> Void)? = nil,
+        onPartial: @escaping (String) -> Void = { _ in },
+        onFinal: @escaping (String) -> Void
+    ) {
         cancelRecording()
         errorMessage = nil
         transcript = ""
         stopping = false
+        handsFreeActive = handsFree
+        speechDetectedInUtterance = false
+        lastSpeechTime = nil
+        onBargeInHandler = onBargeIn
         onPartialHandler = onPartial
         onFinalHandler = onFinal
 
@@ -71,19 +92,48 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     func cancelRecording() {
         stopping = false
+        handsFreeActive = false
+        onBargeInHandler = nil
         onFinalHandler = nil
         onPartialHandler = nil
         cleanupCapture()
     }
 
-    func speak(_ text: String, messageId: UUID?) {
+    func speak(_ text: String, messageId: UUID?, voiceConfig: VoiceServiceConfig = .default) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         if isSpeaking && speakingMessageId == messageId {
             stopSpeaking()
             return
         }
-        synthesizer.stopSpeaking(at: .immediate)
+        stopSpeaking()
+
+        if voiceConfig.ttsProvider == .openai && !voiceConfig.origin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            speakingMessageId = messageId
+            isSpeaking = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    let data = try await APIClient.synthesizeSpeech(config: voiceConfig, text: String(trimmed.prefix(3500)))
+                    guard self.speakingMessageId == messageId else { return }
+                    let session = AVAudioSession.sharedInstance()
+                    try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
+                    try? session.setActive(true)
+                    let player = try AVAudioPlayer(data: data)
+                    player.delegate = self
+                    self.audioPlayer = player
+                    player.play()
+                } catch {
+                    self.speakWithSystem(trimmed, messageId: messageId)
+                }
+            }
+            return
+        }
+
+        speakWithSystem(trimmed, messageId: messageId)
+    }
+
+    private func speakWithSystem(_ trimmed: String, messageId: UUID?) {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, options: .duckOthers)
         try? session.setActive(true)
@@ -100,6 +150,8 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
+        audioPlayer?.stop()
+        audioPlayer = nil
         isSpeaking = false
         speakingMessageId = nil
     }
@@ -113,6 +165,14 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
+            self?.isSpeaking = false
+            self?.speakingMessageId = nil
+        }
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            self?.audioPlayer = nil
             self?.isSpeaking = false
             self?.speakingMessageId = nil
         }
@@ -144,7 +204,7 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
 
             let request = SFSpeechAudioBufferRecognitionRequest()
@@ -159,7 +219,9 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
                 let rms = Self.computeRMS(buffer: buffer)
                 Task { @MainActor [weak self] in
                     guard let self, self.isRecording else { return }
-                    self.voiceEnergy = self.voiceEnergy * 0.65 + rms * 0.35
+                    let smoothed = self.voiceEnergy * 0.65 + rms * 0.35
+                    self.voiceEnergy = smoothed
+                    self.stepVad(energy: smoothed)
                 }
             }
 
@@ -202,6 +264,22 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
     }
 
+    private func stepVad(energy: CGFloat) {
+        guard handsFreeActive && !stopping else { return }
+        if energy > 0.14 {
+            if isSpeaking {
+                stopSpeaking()
+                onBargeInHandler?()
+            }
+            speechDetectedInUtterance = true
+            lastSpeechTime = Date()
+        } else if speechDetectedInUtterance, let last = lastSpeechTime,
+                  Date().timeIntervalSince(last) >= 1.15,
+                  !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            stopRecording()
+        }
+    }
+
     private func stopAudioEngine() {
         if audioEngine.isRunning {
             audioEngine.stop()
@@ -214,6 +292,8 @@ final class SpeechService: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         stopping = false
         isRecording = false
         voiceEnergy = 0
+        speechDetectedInUtterance = false
+        lastSpeechTime = nil
         stopAudioEngine()
         recognitionRequest?.endAudio()
         recognitionRequest = nil

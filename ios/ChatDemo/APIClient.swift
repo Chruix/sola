@@ -143,7 +143,8 @@ enum APIClient {
         thinking: Bool,
         effort: ReasoningEffort,
         search: Bool,
-        params: ModelParameters
+        params: ModelParameters,
+        systemOverride: String? = nil
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -162,7 +163,8 @@ enum APIClient {
                         effort: effort,
                         search: effectiveSearch,
                         capabilities: capabilities,
-                        params: params
+                        params: params,
+                        systemOverride: systemOverride
                     )
 
                     let (bytes, response) = try await session.bytes(for: request)
@@ -209,7 +211,8 @@ enum APIClient {
         effort: ReasoningEffort,
         search: Bool,
         capabilities: ModelCapabilities,
-        params: ModelParameters
+        params: ModelParameters,
+        systemOverride: String?
     ) throws -> URLRequest {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -217,8 +220,44 @@ enum APIClient {
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
 
         let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let systemText = params.systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let systemText = (systemOverride ?? params.systemPrompt).trimmingCharacters(in: .whitespacesAndNewlines)
         let payload: [String: Any]
+
+        func anthropicUserContent(_ msg: ChatMessage) -> Any? {
+            let fullText = AttachmentsService.buildPromptWithDocuments(content: msg.content, attachments: msg.attachments)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let images = msg.attachments.filter { $0.kind == .image && !($0.base64Data ?? "").isEmpty }
+            if images.isEmpty {
+                return fullText.isEmpty ? nil : fullText
+            }
+            var parts: [[String: Any]] = images.compactMap { img in
+                guard let b64 = img.base64Data else { return nil }
+                return ["type": "image", "source": ["type": "base64", "media_type": img.mimeType, "data": b64]]
+            }
+            if !fullText.isEmpty {
+                parts.append(["type": "text", "text": fullText])
+            }
+            return parts.isEmpty ? nil : parts
+        }
+
+        func openAIUserContent(_ msg: ChatMessage) -> Any? {
+            let fullText = AttachmentsService.buildPromptWithDocuments(content: msg.content, attachments: msg.attachments)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let images = msg.attachments.filter { $0.kind == .image && !($0.base64Data ?? "").isEmpty }
+            if images.isEmpty {
+                return fullText.isEmpty ? nil : fullText
+            }
+            var parts: [[String: Any]] = []
+            if !fullText.isEmpty {
+                parts.append(["type": "text", "text": fullText])
+            }
+            for img in images {
+                if let b64 = img.base64Data {
+                    parts.append(["type": "image_url", "image_url": ["url": "data:\(img.mimeType);base64,\(b64)"]])
+                }
+            }
+            return parts.isEmpty ? nil : parts
+        }
 
         switch config.protocolType {
         case .deepseek:
@@ -226,9 +265,13 @@ enum APIClient {
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
             }
             let msgs: [[String: Any]] = history.compactMap { msg in
+                if msg.role == .user {
+                    guard let c = anthropicUserContent(msg) else { return nil }
+                    return ["role": "user", "content": c]
+                }
                 let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { return nil }
-                return ["role": msg.role == .user ? "user" : "assistant", "content": msg.content]
+                return ["role": "assistant", "content": msg.content]
             }
             var body: [String: Any] = [
                 "model": config.model,
@@ -265,9 +308,16 @@ enum APIClient {
                 msgs.append(["role": "system", "content": systemText])
             }
             for msg in history {
-                let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { continue }
-                msgs.append(["role": msg.role == .user ? "user" : "assistant", "content": msg.content])
+                if msg.role == .user {
+                    if let c = openAIUserContent(msg) {
+                        msgs.append(["role": "user", "content": c])
+                    }
+                } else {
+                    let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty {
+                        msgs.append(["role": "assistant", "content": msg.content])
+                    }
+                }
             }
             var body: [String: Any] = [
                 "model": config.model,
@@ -292,9 +342,13 @@ enum APIClient {
             }
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             let msgs: [[String: Any]] = history.compactMap { msg in
+                if msg.role == .user {
+                    guard let c = anthropicUserContent(msg) else { return nil }
+                    return ["role": "user", "content": c]
+                }
                 let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { return nil }
-                return ["role": msg.role == .user ? "user" : "assistant", "content": msg.content]
+                return ["role": "assistant", "content": msg.content]
             }
             let budget = effort.anthropicBudgetTokens
             let baseMax = params.maxTokens ?? 8192
@@ -321,16 +375,32 @@ enum APIClient {
             }
             var contents: [[String: Any]] = []
             for msg in history {
-                let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { continue }
+                var msgParts: [[String: Any]] = []
+                if msg.role == .user {
+                    let fullText = AttachmentsService.buildPromptWithDocuments(content: msg.content, attachments: msg.attachments)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !fullText.isEmpty {
+                        msgParts.append(["text": fullText])
+                    }
+                    for img in msg.attachments where img.kind == .image {
+                        if let b64 = img.base64Data, !b64.isEmpty {
+                            msgParts.append(["inlineData": ["mimeType": img.mimeType, "data": b64]])
+                        }
+                    }
+                } else {
+                    let text = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty {
+                        msgParts.append(["text": msg.content])
+                    }
+                }
+                guard !msgParts.isEmpty else { continue }
                 let role = msg.role == .assistant ? "model" : "user"
-                let part: [String: Any] = ["text": msg.content]
                 if var last = contents.last, (last["role"] as? String) == role, var parts = last["parts"] as? [[String: Any]] {
-                    parts.append(part)
+                    parts.append(contentsOf: msgParts)
                     last["parts"] = parts
                     contents[contents.count - 1] = last
                 } else {
-                    contents.append(["role": role, "parts": [part]])
+                    contents.append(["role": role, "parts": msgParts])
                 }
             }
             var genConfig: [String: Any] = [:]
@@ -525,6 +595,70 @@ enum APIClient {
         let output = (dict["output_tokens"] as? Int) ?? 0
         if input == 0 && output == 0 { return nil }
         return TokenUsage(inputTokens: input, outputTokens: output)
+    }
+
+    // MARK: - History Compaction & OpenAI Speech Helpers
+
+    static func summarizeHistory(config: ApiConfig, messages: [ChatMessage]) async throws -> String {
+        let transcript = messages.prefix(24).compactMap { msg -> String? in
+            let t = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return nil }
+            let prefix = msg.role == .user ? "用户" : "助手"
+            return "\(prefix): \(String(t.prefix(600)))"
+        }.joined(separator: "\n")
+        guard !transcript.isEmpty else { return "" }
+
+        let promptMsg = ChatMessage(
+            role: .user,
+            content: "请将以下历史对话浓缩为简洁的中文要点摘要，保留关键事实、约束与未完成问题（不超过 350 字）：\n\n\(transcript)"
+        )
+        var summary = ""
+        let params = ModelParameters(
+            temperature: 0.2,
+            maxTokens: 700,
+            systemPrompt: "你是精炼准确的对话历史摘要助手。"
+        )
+        let stream = streamChat(
+            config: config,
+            history: [promptMsg],
+            thinking: false,
+            effort: .off,
+            search: false,
+            params: params
+        )
+        for try await event in stream {
+            if case .textDelta(let delta) = event {
+                summary += delta
+            }
+        }
+        return summary.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func synthesizeSpeech(config: VoiceServiceConfig, text: String) async throws -> Data {
+        var base = config.origin.trimmingCharacters(in: .whitespacesAndNewlines)
+        while base.hasSuffix("/") { base.removeLast() }
+        if !base.lowercased().hasSuffix("/v1") { base += "/v1" }
+        guard let url = URL(string: "\(base)/audio/speech") else {
+            throw APIClientError(message: "TTS 服务地址无效。")
+        }
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let key = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty {
+            req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+        let payload: [String: Any] = [
+            "model": config.ttsModel.isEmpty ? "tts-1" : config.ttsModel,
+            "input": text,
+            "voice": config.ttsVoice.isEmpty ? "alloy" : config.ttsVoice,
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw APIClientError(message: "TTS 语音合成请求失败。")
+        }
+        return data
     }
 
     // MARK: - Friendly Error Formatting

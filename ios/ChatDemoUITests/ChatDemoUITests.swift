@@ -50,6 +50,15 @@ final class ChatDemoUITests: XCTestCase {
         attachScreenshot("02-native-model-effort")
         app.buttons["完成"].tap()
         XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭面板后应回到主界面")
+
+        // 点击 + 弹出更多选项面板（附件、对比、网址提取等）
+        let plusBtn = app.buttons["更多选项"]
+        XCTAssertTrue(plusBtn.waitForExistence(timeout: 5), "底部 + 按钮应可见")
+        plusBtn.tap()
+        XCTAssertTrue(app.navigationBars["更多选项"].waitForExistence(timeout: 5), "应弹出更多选项面板")
+        attachScreenshot("02b-native-plus-sheet")
+        app.buttons["关闭"].tap()
+        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5), "关闭更多选项后应回到主界面")
     }
 
     /// 验证原生抽屉、NavigationStack 设置与基础参数 / API 页面。
@@ -79,6 +88,33 @@ final class ChatDemoUITests: XCTestCase {
         app.staticTexts["模型与 API"].tap()
         XCTAssertTrue(app.navigationBars["模型与 API"].waitForExistence(timeout: 5), "应 Push 到模型与 API 页")
         attachScreenshot("06-native-settings-api")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
+
+        let searchRow = app.staticTexts["联网搜索服务"]
+        if !searchRow.isHittable { app.swipeUp() }
+        searchRow.tap()
+        XCTAssertTrue(app.navigationBars["联网搜索服务"].waitForExistence(timeout: 5), "应 Push 到联网搜索服务页")
+        attachScreenshot("06b-native-settings-search")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
+
+        let promptRow = app.staticTexts["个性化与提示词库"]
+        if !promptRow.isHittable { app.swipeUp() }
+        promptRow.tap()
+        XCTAssertTrue(app.navigationBars["个性化与提示词库"].waitForExistence(timeout: 5), "应 Push 到个性化与提示词库页")
+        attachScreenshot("06c-native-settings-prompts")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
+
+        let dataRow = app.staticTexts["数据管理"]
+        if !dataRow.isHittable { app.swipeUp() }
+        dataRow.tap()
+        XCTAssertTrue(app.navigationBars["数据管理"].waitForExistence(timeout: 5), "应 Push 到数据管理页")
+        attachScreenshot("06d-native-settings-data")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let closeSettings = app.buttons["关闭"]

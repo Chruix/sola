@@ -7,19 +7,25 @@ private struct SessionGroup: Identifiable {
     var id: String { key }
 }
 
+private struct MarkdownExportItem: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
+}
+
 struct SidebarView: View {
     @ObservedObject var store: SolaStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var renamingSession: ChatSession?
     @State private var renameText = ""
     @State private var deletingSession: ChatSession?
+    @State private var exportingMarkdown: MarkdownExportItem?
 
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
         let onAccent = store.onAccentColor(for: colorScheme)
 
         VStack(alignment: .leading, spacing: 0) {
-            // 顶部 Sola + 搜索按钮，紧贴状态栏安全区下方
             HStack(spacing: 10) {
                 Text("Sola")
                     .font(.system(size: 22, weight: .bold))
@@ -73,7 +79,6 @@ struct SidebarView: View {
                 }
             }
 
-            // 底部栏：开启新对话 + 设置
             HStack(spacing: 12) {
                 Button {
                     Haptics.light()
@@ -147,7 +152,46 @@ struct SidebarView: View {
         }
         .sheet(isPresented: $store.showConversationSearch) {
             ConversationSearchSheet(store: store)
+                .tint(store.accentColor(for: colorScheme))
         }
+        .sheet(item: $exportingMarkdown) { item in
+            NavigationStack {
+                VStack(spacing: 18) {
+                    Image(systemName: "doc.richtext")
+                        .font(.system(size: 42))
+                        .foregroundStyle(.secondary)
+                    Text("\(item.title).md")
+                        .font(.headline)
+                    ShareLink(item: item.url) {
+                        Label("导出 / 分享 Markdown", systemImage: "square.and.arrow.up")
+                            .font(.headline)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 12)
+                            .background(accent, in: Capsule())
+                            .foregroundStyle(onAccent)
+                    }
+                }
+                .padding()
+                .navigationTitle("导出对话")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("关闭") { exportingMarkdown = nil }
+                    }
+                }
+            }
+            .presentationDetents([.height(280)])
+        }
+    }
+
+    private func prepareMarkdownExport(_ session: ChatSession) {
+        let md = SolaPersistence.formatSessionMarkdown(session)
+        let safeTitle = (session.title.isEmpty ? "sola-chat" : session.title)
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeTitle).md")
+        try? Data(md.utf8).write(to: url, options: .atomic)
+        exportingMarkdown = MarkdownExportItem(url: url, title: safeTitle)
     }
 
     private func sessionRow(_ session: ChatSession) -> some View {
@@ -185,6 +229,11 @@ struct SidebarView: View {
                 } label: {
                     Label("重命名", systemImage: "pencil")
                 }
+                Button {
+                    prepareMarkdownExport(session)
+                } label: {
+                    Label("导出 Markdown", systemImage: "doc.text")
+                }
                 Button(role: .destructive) {
                     deletingSession = session
                 } label: {
@@ -212,6 +261,7 @@ struct SidebarView: View {
                 renameText = session.title
                 renamingSession = session
             }
+            Button("导出 Markdown") { prepareMarkdownExport(session) }
             Button("删除", role: .destructive) { deletingSession = session }
         }
     }
@@ -263,6 +313,7 @@ struct ConversationSearchSheet: View {
     @ObservedObject var store: SolaStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var filterTab = 0
 
     private var matchingSessions: [ChatSession] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -274,35 +325,84 @@ struct ConversationSearchSheet: View {
         }
     }
 
+    private var matchingBookmarks: [(session: ChatSession, message: ChatMessage)] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let base = store.bookmarkedItems
+        guard !q.isEmpty else { return base }
+        return base.filter {
+            $0.session.title.lowercased().contains(q) || $0.message.content.lowercased().contains(q)
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            List {
-                if matchingSessions.isEmpty {
-                    Text("未找到匹配的对话内容")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(matchingSessions) { session in
-                        Button {
-                            store.selectSession(session.id)
-                            dismiss()
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(session.title)
-                                    .font(.headline)
-                                    .foregroundStyle(.primary)
-                                if let snippet = session.messages.last(where: { !$0.content.isEmpty })?.content {
-                                    Text(snippet)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(2)
+            VStack(spacing: 0) {
+                Picker("检索范围", selection: $filterTab) {
+                    Text("全部").tag(0)
+                    Text("已收藏").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+
+                List {
+                    if filterTab == 0 {
+                        if matchingSessions.isEmpty {
+                            Text("未找到匹配的对话内容")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(matchingSessions) { session in
+                                Button {
+                                    store.selectSession(session.id)
+                                    dismiss()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(session.title)
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+                                        if let snippet = session.messages.last(where: { !$0.content.isEmpty })?.content {
+                                            Text(snippet)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(2)
+                                        }
+                                    }
+                                    .padding(.vertical, 2)
                                 }
                             }
-                            .padding(.vertical, 2)
+                        }
+                    } else {
+                        if matchingBookmarks.isEmpty {
+                            Text("暂无收藏的回复")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(matchingBookmarks, id: \.message.id) { entry in
+                                Button {
+                                    store.selectSession(entry.session.id)
+                                    dismiss()
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Image(systemName: "star.fill")
+                                                .font(.caption2)
+                                                .foregroundStyle(.orange)
+                                            Text(entry.session.title)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Text(entry.message.content)
+                                            .font(.subheadline)
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(3)
+                                    }
+                                    .padding(.vertical, 2)
+                                }
+                            }
                         }
                     }
                 }
             }
-            .navigationTitle("搜索对话内容")
+            .navigationTitle("搜索与收藏")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, prompt: "搜索标题或聊天内容...")
             .toolbar {

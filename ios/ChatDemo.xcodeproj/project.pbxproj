@@ -22,6 +22,9 @@
 		C0DE00010000000000000019 /* SheetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE00020000000000000019 /* SheetsView.swift */; };
 		C0DE0001000000000000001A /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001A /* SettingsViews.swift */; };
 		C0DE0001000000000000001B /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001B /* RootView.swift */; };
+		C0DE0001000000000000001C /* AttachmentsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001C /* AttachmentsService.swift */; };
+		C0DE0001000000000000001D /* AdvancedServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001D /* AdvancedServices.swift */; };
+		C0DE0001000000000000001E /* MathAndPreviewViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE0002000000000000001E /* MathAndPreviewViews.swift */; };
 		C0DE10010000000000000001 /* ChatDemoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE10020000000000000001 /* ChatDemoUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -43,6 +46,9 @@
 		C0DE00020000000000000019 /* SheetsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetsView.swift; sourceTree = "<group>"; };
 		C0DE0002000000000000001A /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 		C0DE0002000000000000001B /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		C0DE0002000000000000001C /* AttachmentsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentsService.swift; sourceTree = "<group>"; };
+		C0DE0002000000000000001D /* AdvancedServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedServices.swift; sourceTree = "<group>"; };
+		C0DE0002000000000000001E /* MathAndPreviewViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MathAndPreviewViews.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000001 /* ChatDemoUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDemoUITests.swift; sourceTree = "<group>"; };
 		C0DE10020000000000000002 /* ChatDemoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ChatDemoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -74,6 +80,9 @@
 				C0DE00020000000000000019 /* SheetsView.swift */,
 				C0DE0002000000000000001A /* SettingsViews.swift */,
 				C0DE0002000000000000001B /* RootView.swift */,
+				C0DE0002000000000000001C /* AttachmentsService.swift */,
+				C0DE0002000000000000001D /* AdvancedServices.swift */,
+				C0DE0002000000000000001E /* MathAndPreviewViews.swift */,
 				C0DE00020000000000000004 /* Info.plist */,
 				C0DE00020000000000000005 /* Assets.xcassets */,
 			);
@@ -201,6 +210,9 @@
 				C0DE00010000000000000019 /* SheetsView.swift in Sources */,
 				C0DE0001000000000000001A /* SettingsViews.swift in Sources */,
 				C0DE0001000000000000001B /* RootView.swift in Sources */,
+				C0DE0001000000000000001C /* AttachmentsService.swift in Sources */,
+				C0DE0001000000000000001D /* AdvancedServices.swift in Sources */,
+				C0DE0001000000000000001E /* MathAndPreviewViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -148,6 +148,16 @@ enum SolaPersistence {
         if !decoded.apiConfigs.contains(where: { $0.id == decoded.activeApiId }) {
             decoded.activeApiId = decoded.apiConfigs[0].id
         }
+        let searchKey = SecureKeyStore.get("search:apiKey")
+        if !searchKey.isEmpty { decoded.searchService.apiKey = searchKey }
+        let voiceKey = SecureKeyStore.get("voice:apiKey")
+        if !voiceKey.isEmpty { decoded.voiceService.apiKey = voiceKey }
+        let syncPwd = SecureKeyStore.get("sync:password")
+        if !syncPwd.isEmpty { decoded.syncConfig.password = syncPwd }
+        let syncPass = SecureKeyStore.get("sync:passphrase")
+        if !syncPass.isEmpty { decoded.syncConfig.passphrase = syncPass }
+        let mcpKey = SecureKeyStore.get("mcp:apiKey")
+        if !mcpKey.isEmpty { decoded.mcpConfig.apiKey = mcpKey }
         return decoded
     }
 
@@ -164,6 +174,26 @@ enum SolaPersistence {
                 }
             }
             return copy
+        }
+        if SecureKeyStore.set("search:apiKey", settings.searchService.apiKey),
+           settings.searchService.apiKey.isEmpty || SecureKeyStore.get("search:apiKey") == settings.searchService.apiKey {
+            redacted.searchService.apiKey = ""
+        }
+        if SecureKeyStore.set("voice:apiKey", settings.voiceService.apiKey),
+           settings.voiceService.apiKey.isEmpty || SecureKeyStore.get("voice:apiKey") == settings.voiceService.apiKey {
+            redacted.voiceService.apiKey = ""
+        }
+        if SecureKeyStore.set("sync:password", settings.syncConfig.password),
+           settings.syncConfig.password.isEmpty || SecureKeyStore.get("sync:password") == settings.syncConfig.password {
+            redacted.syncConfig.password = ""
+        }
+        if SecureKeyStore.set("sync:passphrase", settings.syncConfig.passphrase),
+           settings.syncConfig.passphrase.isEmpty || SecureKeyStore.get("sync:passphrase") == settings.syncConfig.passphrase {
+            redacted.syncConfig.passphrase = ""
+        }
+        if SecureKeyStore.set("mcp:apiKey", settings.mcpConfig.apiKey),
+           settings.mcpConfig.apiKey.isEmpty || SecureKeyStore.get("mcp:apiKey") == settings.mcpConfig.apiKey {
+            redacted.mcpConfig.apiKey = ""
         }
         UserDefaults.standard.set(settings.biometricLockEnabled, forKey: "sola.biometricLock")
         do {
@@ -191,6 +221,7 @@ enum SolaPersistence {
         for i in decoded.indices {
             for j in decoded[i].messages.indices {
                 decoded[i].messages[j].isStreaming = false
+                decoded[i].messages[j].comparePeerStreaming = false
             }
         }
         return decoded
@@ -203,6 +234,7 @@ enum SolaPersistence {
             copy.messages = session.messages.map { message in
                 var m = message
                 m.isStreaming = false
+                m.comparePeerStreaming = false
                 return m
             }
             return copy
@@ -224,6 +256,46 @@ enum SolaPersistence {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return try? encoder.encode(sessions)
+    }
+
+    static func importBackupJSON(data: Data) throws -> [ChatSession] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode([ChatSession].self, from: data)
+    }
+
+    static func formatSessionMarkdown(_ session: ChatSession) -> String {
+        var lines: [String] = ["# \(session.title.isEmpty ? "Sola 对话" : session.title)", ""]
+        for message in session.messages {
+            let roleTitle = message.role == .user ? "## 用户" : "## Sola\(message.model.map { " (\($0))" } ?? "")"
+            lines.append(roleTitle)
+            lines.append("")
+            if !message.thinking.isEmpty {
+                lines.append("> **思考过程**")
+                for tLine in message.thinking.components(separatedBy: "\n") {
+                    lines.append("> \(tLine)")
+                }
+                lines.append("")
+            }
+            if !message.content.isEmpty {
+                lines.append(message.content)
+                lines.append("")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func saveEncryptedSnapshotToDocuments(data: Data, filename: String) throws -> URL {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            throw NSError(domain: "SolaPersistence", code: 1, userInfo: [NSLocalizedDescriptionKey: "Documents 目录不可用"])
+        }
+        let cleanName = filename
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: "\\", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let dest = docs.appendingPathComponent(cleanName.isEmpty ? "sola-backup.enc" : cleanName)
+        try data.write(to: dest, options: .atomic)
+        return dest
     }
 
     private static func excludeFromBackup(_ url: URL) {

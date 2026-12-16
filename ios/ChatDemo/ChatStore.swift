@@ -8,6 +8,10 @@ final class SolaStore: ObservableObject {
     @Published var sessions: [ChatSession]
     @Published var activeSessionId: UUID?
     @Published var draftText = ""
+    @Published var draftAttachments: [ChatAttachment] = []
+
+    @Published var compareTarget: (apiId: String, model: String)?
+    @Published var pendingPresetId: String?
 
     @Published var ephemeralMode = false
     @Published var ephemeralMessages: [ChatMessage] = []
@@ -20,11 +24,11 @@ final class SolaStore: ObservableObject {
     @Published var showPlusSheet = false
     @Published var showApiConfigAlert = false
     @Published var streamingTask: Task<Void, Never>?
+    @Published var compareStreamTask: Task<Void, Never>?
     @Published var toastMessage: String?
     @Published var isLocked = false
 
     let speech = SpeechService()
-
     private let isUITest: Bool
 
     init() {
@@ -56,6 +60,10 @@ final class SolaStore: ObservableObject {
         ModelCapabilities.resolve(protocol: activeConfig.protocolType, model: activeConfig.model)
     }
 
+    var canUseSearch: Bool {
+        activeCapabilities.search || (settings.searchService.provider == .custom && !settings.searchService.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     var currentEffort: ReasoningEffort {
         guard activeCapabilities.thinking, settings.thinkingEnabled else {
             return .off
@@ -75,8 +83,14 @@ final class SolaStore: ObservableObject {
         return activeSession?.messages ?? []
     }
 
+    var activePreset: SystemPromptPreset? {
+        let pid = activeSession?.systemPromptPresetId ?? pendingPresetId
+        guard let pid else { return nil }
+        return settings.promptPresets.first(where: { $0.id == pid })
+    }
+
     var isStreaming: Bool {
-        streamingTask != nil
+        streamingTask != nil || compareStreamTask != nil
     }
 
     var isWelcome: Bool {
@@ -106,6 +120,27 @@ final class SolaStore: ObservableObject {
         return out
     }
 
+    var compareOptions: [(api: ApiConfig, model: String)] {
+        allModelOptions.filter { $0.api.id != activeConfig.id || $0.model != activeConfig.model }
+    }
+
+    var bookmarkedItems: [(session: ChatSession, message: ChatMessage)] {
+        var items: [(session: ChatSession, message: ChatMessage)] = []
+        for session in sessions {
+            for message in session.messages where message.bookmarked {
+                items.append((session: session, message: message))
+            }
+        }
+        return items
+    }
+
+    var detectedDraftURL: String? {
+        guard let range = draftText.range(of: #"https?://[^\s<>"')\]}]+"#, options: .regularExpression) else {
+            return nil
+        }
+        return String(draftText[range])
+    }
+
     // MARK: - Persistence Helpers
 
     func saveSettings() {
@@ -132,7 +167,7 @@ final class SolaStore: ObservableObject {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    // MARK: - Model & Capability Actions
+    // MARK: - Model & Preset Actions
 
     func selectModel(apiId: String, model: String) {
         settings.activeApiId = apiId
@@ -181,6 +216,30 @@ final class SolaStore: ObservableObject {
         saveSettings()
     }
 
+    func addDiscoveredConfigs(_ discovered: [ApiConfig]) -> Int {
+        var added = 0
+        for item in discovered {
+            if let idx = settings.apiConfigs.firstIndex(where: { $0.origin.lowercased() == item.origin.lowercased() }) {
+                let merged = Array(Set(settings.apiConfigs[idx].models + item.models)).sorted()
+                settings.apiConfigs[idx].models = merged
+            } else {
+                settings.apiConfigs.append(item)
+                added += 1
+            }
+        }
+        saveSettings()
+        return added
+    }
+
+    func setPreset(_ presetId: String?) {
+        if let sid = activeSessionId, let idx = sessions.firstIndex(where: { $0.id == sid }) {
+            sessions[idx].systemPromptPresetId = presetId
+            saveSessions()
+        } else {
+            pendingPresetId = presetId
+        }
+    }
+
     // MARK: - Session Management
 
     func newChat() {
@@ -189,6 +248,9 @@ final class SolaStore: ObservableObject {
         ephemeralMessages = []
         activeSessionId = nil
         draftText = ""
+        draftAttachments = []
+        pendingPresetId = nil
+        compareTarget = nil
         sidebarOpen = false
     }
 
@@ -208,6 +270,7 @@ final class SolaStore: ObservableObject {
         ephemeralMode = false
         ephemeralMessages = []
         activeSessionId = id
+        compareTarget = nil
         sidebarOpen = false
     }
 
@@ -241,7 +304,49 @@ final class SolaStore: ObservableObject {
         showToast("已清空所有历史对话")
     }
 
-    // MARK: - Chat Sending & Streaming
+    func importSessions(_ imported: [ChatSession]) {
+        var byId = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        for s in imported {
+            byId[s.id] = s
+        }
+        sessions = byId.values.sorted { $0.updatedAt > $1.updatedAt }
+        saveSessions()
+        showToast("已导入 \(imported.count) 条对话")
+    }
+
+    // MARK: - Attachments & URL Helper
+
+    func addDraftAttachment(_ attachment: ChatAttachment) {
+        if draftAttachments.count >= 6 {
+            showToast("单条消息最多附加 6 个文件")
+            return
+        }
+        draftAttachments.append(attachment)
+    }
+
+    func removeDraftAttachment(_ id: UUID) {
+        draftAttachments.removeAll { $0.id == id }
+    }
+
+    func readDetectedUrlIntoDraft(_ urlString: String) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let page = try await CustomSearchService.readWebPage(urlString: urlString)
+                guard !page.text.isEmpty else {
+                    self.showToast("未能从该页面提取正文")
+                    return
+                }
+                let title = page.title.isEmpty ? urlString : page.title
+                self.draftText += "\n\n[\(title)](\(urlString))\n\(page.text)"
+                self.showToast("已附加网页正文：\(title)")
+            } catch {
+                self.showToast("抓取链接失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    // MARK: - Sending, Streaming, Compare, Branching, Compaction
 
     func ensureApiKeyForSending() -> Bool {
         let key = activeConfig.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -257,19 +362,41 @@ final class SolaStore: ObservableObject {
 
     func sendCurrentDraft() {
         let text = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isStreaming else { return }
+        let attachments = draftAttachments
+        guard (!text.isEmpty || !attachments.isEmpty), !isStreaming else { return }
+
+        // 内置指令处理
+        if text == "/clear" {
+            newChat()
+            return
+        }
+        if text == "/ghost" {
+            draftText = ""
+            toggleEphemeral()
+            return
+        }
+        if text == "/compact" {
+            draftText = ""
+            compactCurrentSession()
+            return
+        }
+
         guard ensureApiKeyForSending() else { return }
 
         speech.stopSpeaking()
         draftText = ""
+        draftAttachments = []
         dismissKeyboard()
 
-        let userMsg = ChatMessage(role: .user, content: text)
+        let userMsg = ChatMessage(role: .user, content: text, attachments: attachments)
+        let peerTarget = compareTarget
         let assistantMsg = ChatMessage(
             role: .assistant,
             content: "",
             model: activeConfig.model,
-            isStreaming: true
+            isStreaming: true,
+            comparePeer: peerTarget.map { AssistantVersion(content: "", model: $0.model) },
+            comparePeerStreaming: peerTarget != nil
         )
 
         let targetSessionId: UUID?
@@ -288,63 +415,289 @@ final class SolaStore: ObservableObject {
                 sessions[idx].messages.append(assistantMsg)
                 sessions[idx].updatedAt = Date()
             } else {
-                let title = String(text.prefix(24))
-                let created = ChatSession(title: title, messages: [userMsg, assistantMsg])
+                let rawTitle = text.isEmpty ? (attachments.first?.filename ?? "新对话") : text
+                let created = ChatSession(
+                    title: String(rawTitle.prefix(24)),
+                    messages: [userMsg, assistantMsg],
+                    systemPromptPresetId: pendingPresetId
+                )
+                pendingPresetId = nil
                 sid = created.id
                 sessions.insert(created, at: 0)
                 activeSessionId = sid
             }
             targetSessionId = sid
             let current = sessions.first(where: { $0.id == sid })?.messages ?? []
-            historySnapshot = Array(current.dropLast()) // 不包含正在流式填充的占位助手消息
+            historySnapshot = slicedHistoryForSession(sid: sid, fullMessages: Array(current.dropLast()))
             saveSessions()
         }
 
+        let resolvedConfig = activeConfig
         runStream(
             targetSessionId: targetSessionId,
             assistantId: assistantMsg.id,
-            history: historySnapshot
+            history: historySnapshot,
+            config: resolvedConfig,
+            appendAsNewVersion: false
         )
+
+        if let peerTarget,
+           let peerApi = settings.apiConfigs.first(where: { $0.id == peerTarget.apiId }) {
+            var peerConfig = peerApi
+            peerConfig.model = peerTarget.model
+            runComparePeerStream(
+                targetSessionId: targetSessionId,
+                assistantId: assistantMsg.id,
+                history: historySnapshot,
+                peerConfig: peerConfig
+            )
+        }
+    }
+
+    func sendQuickFollowUp(_ promptText: String) {
+        guard !isStreaming else { return }
+        draftText = promptText
+        sendCurrentDraft()
+    }
+
+    func editUserMessage(id: UUID, newText: String) {
+        guard !isStreaming, ensureApiKeyForSending() else { return }
+        if ephemeralMode {
+            guard let idx = ephemeralMessages.firstIndex(where: { $0.id == id }) else { return }
+            ephemeralMessages[idx].content = newText
+            let preserved = ephemeralMessages.suffix(from: idx + 1)
+            let prefix = Array(ephemeralMessages.prefix(idx + 1))
+            let newAssistant = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
+            ephemeralMessages = prefix + [newAssistant]
+            _ = preserved
+            runStream(targetSessionId: nil, assistantId: newAssistant.id, history: prefix, config: activeConfig, appendAsNewVersion: false)
+        } else if let sid = activeSessionId, let sIdx = sessions.firstIndex(where: { $0.id == sid }),
+                  let mIdx = sessions[sIdx].messages.firstIndex(where: { $0.id == id }) {
+            sessions[sIdx].messages[mIdx].content = newText
+            let prefix = Array(sessions[sIdx].messages.prefix(mIdx + 1))
+            let newAssistant = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
+            sessions[sIdx].messages = prefix + [newAssistant]
+            saveSessions()
+            let slice = slicedHistoryForSession(sid: sid, fullMessages: prefix)
+            runStream(targetSessionId: sid, assistantId: newAssistant.id, history: slice, config: activeConfig, appendAsNewVersion: false)
+        }
     }
 
     func regenerateLastAssistant() {
-        guard !isStreaming, ensureApiKeyForSending() else { return }
+        guard !isStreaming, ensureApiKeyForSending(),
+              let last = currentMessages.last, last.role == .assistant else { return }
+        regenerateWithModel(messageId: last.id, apiId: activeConfig.id, model: activeConfig.model)
+    }
+
+    func regenerateWithModel(messageId: UUID, apiId: String, model: String) {
+        guard !isStreaming,
+              var targetApi = settings.apiConfigs.first(where: { $0.id == apiId }) else { return }
+        targetApi.model = model
         speech.stopSpeaking()
 
-        if ephemeralMode {
-            guard let last = ephemeralMessages.last, last.role == .assistant else { return }
-            ephemeralMessages.removeLast()
-            let assistantMsg = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
-            let historySnapshot = ephemeralMessages
-            ephemeralMessages.append(assistantMsg)
-            runStream(targetSessionId: nil, assistantId: assistantMsg.id, history: historySnapshot)
-        } else if let sid = activeSessionId, let sIdx = sessions.firstIndex(where: { $0.id == sid }) {
-            guard let last = sessions[sIdx].messages.last, last.role == .assistant else { return }
-            sessions[sIdx].messages.removeLast()
-            let assistantMsg = ChatMessage(role: .assistant, content: "", model: activeConfig.model, isStreaming: true)
-            let historySnapshot = sessions[sIdx].messages
-            sessions[sIdx].messages.append(assistantMsg)
-            saveSessions()
-            runStream(targetSessionId: sid, assistantId: assistantMsg.id, history: historySnapshot)
+        let sid = ephemeralMode ? nil : activeSessionId
+        let messages = currentMessages
+        guard let idx = messages.firstIndex(where: { $0.id == messageId }) else { return }
+
+        updateMessage(sessionId: sid, messageId: messageId) { msg in
+            msg.ensurePrimaryVersionSnapshot()
+            let fresh = AssistantVersion(content: "", model: model)
+            msg.versions.append(fresh)
+            msg.activeVersionIndex = msg.versions.count - 1
+            msg.syncActiveVersion()
+            msg.isStreaming = true
+        }
+
+        let historyUpToUser = Array(messages.prefix(idx))
+        let historySlice = sid.map { slicedHistoryForSession(sid: $0, fullMessages: historyUpToUser) } ?? historyUpToUser
+        runStream(
+            targetSessionId: sid,
+            assistantId: messageId,
+            history: historySlice,
+            config: targetApi,
+            appendAsNewVersion: true
+        )
+    }
+
+    func switchVersion(messageId: UUID, delta: Int) {
+        let sid = ephemeralMode ? nil : activeSessionId
+        updateMessage(sessionId: sid, messageId: messageId) { msg in
+            guard msg.versions.count > 1 else { return }
+            msg.activeVersionIndex = max(0, min(msg.versions.count - 1, msg.activeVersionIndex + delta))
+            msg.syncActiveVersion()
+        }
+        if sid != nil { saveSessions() }
+    }
+
+    func adoptCompareWinner(messageId: UUID, usePeer: Bool) {
+        let sid = ephemeralMode ? nil : activeSessionId
+        updateMessage(sessionId: sid, messageId: messageId) { msg in
+            guard let peer = msg.comparePeer else { return }
+            let primary = AssistantVersion(
+                content: msg.content,
+                thinking: msg.thinking,
+                thinkingDurationSec: msg.thinkingDurationSec,
+                model: msg.model,
+                usage: msg.usage,
+                errorMessage: msg.errorMessage,
+                createdAt: msg.createdAt
+            )
+            msg.versions = [primary, peer]
+            msg.activeVersionIndex = usePeer ? 1 : 0
+            msg.syncActiveVersion()
+            msg.comparePeer = nil
+            msg.comparePeerStreaming = false
+        }
+        compareTarget = nil
+        if sid != nil { saveSessions() }
+    }
+
+    func branchToNewSession(upToMessageId: UUID) {
+        let sourceMessages = currentMessages
+        guard let idx = sourceMessages.firstIndex(where: { $0.id == upToMessageId }) else { return }
+        let sliced = Array(sourceMessages.prefix(idx + 1)).map { msg -> ChatMessage in
+            var copy = msg
+            copy.id = UUID()
+            copy.isStreaming = false
+            copy.comparePeer = nil
+            copy.comparePeerStreaming = false
+            return copy
+        }
+        let firstPrompt = sliced.first(where: { $0.role == .user })?.content ?? "分支对话"
+        let created = ChatSession(
+            title: "\(String(firstPrompt.prefix(18))) (分支)",
+            messages: sliced,
+            systemPromptPresetId: activeSession?.systemPromptPresetId
+        )
+        ephemeralMode = false
+        ephemeralMessages = []
+        sessions.insert(created, at: 0)
+        activeSessionId = created.id
+        saveSessions()
+        showToast("已从该节点创建新分支对话")
+    }
+
+    func toggleBookmark(messageId: UUID) {
+        let sid = ephemeralMode ? nil : activeSessionId
+        updateMessage(sessionId: sid, messageId: messageId) { msg in
+            msg.bookmarked.toggle()
+        }
+        if sid != nil { saveSessions() }
+    }
+
+    func compactCurrentSession() {
+        guard let sid = activeSessionId,
+              let sIdx = sessions.firstIndex(where: { $0.id == sid }),
+              sessions[sIdx].messages.count >= 4 else {
+            showToast("当前对话轮次较少，暂无需浓缩")
+            return
+        }
+        var helperConfig = activeConfig
+        if let helperApiId = settings.modelParams.helperApiId,
+           let api = settings.apiConfigs.first(where: { $0.id == helperApiId }) {
+            helperConfig = api
+            if let helperModel = settings.modelParams.helperModel, !helperModel.isEmpty {
+                helperConfig.model = helperModel
+            }
+        }
+        let messages = sessions[sIdx].messages
+        let cutCount = max(2, messages.count - 4)
+        let toSummarize = Array(messages.prefix(cutCount))
+        showToast("正在浓缩早期对话...")
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let summary = try await APIClient.summarizeHistory(config: helperConfig, messages: toSummarize)
+                guard !summary.isEmpty, let idx = self.sessions.firstIndex(where: { $0.id == sid }) else { return }
+                self.sessions[idx].compactedSummary = summary
+                self.sessions[idx].compactedBeforeCount = cutCount
+                self.saveSessions()
+                self.showToast("已完成历史上下文浓缩")
+            } catch {
+                self.showToast("浓缩失败：\(error.localizedDescription)")
+            }
         }
     }
 
     func stopStreaming() {
         streamingTask?.cancel()
         streamingTask = nil
+        compareStreamTask?.cancel()
+        compareStreamTask = nil
         finalizeAnyStreamingMessage()
     }
 
-    private func runStream(targetSessionId: UUID?, assistantId: UUID, history: [ChatMessage]) {
-        let config = activeConfig
-        let thinking = settings.thinkingEnabled && activeCapabilities.thinking && settings.reasoningEffort != .off
+    private func slicedHistoryForSession(sid: UUID, fullMessages: [ChatMessage]) -> [ChatMessage] {
+        guard let session = sessions.first(where: { $0.id == sid }),
+              session.compactedBeforeCount > 0,
+              session.compactedBeforeCount < fullMessages.count else {
+            return fullMessages
+        }
+        return Array(fullMessages.dropFirst(session.compactedBeforeCount))
+    }
+
+    private func buildSystemPromptForRun(sessionId: UUID?, userQuery: String, model: String) async -> String {
+        let presetTemplate = activePreset?.content ?? settings.modelParams.systemPrompt
+        var system = SystemPromptPreset.resolveVariables(presetTemplate, model: model)
+
+        if let sessionId,
+           let session = sessions.first(where: { $0.id == sessionId }),
+           let summary = session.compactedSummary,
+           !summary.isEmpty {
+            system += "\n\n[早期对话摘要]\n\(summary)"
+        }
+
+        // 自定义搜索端点注入
+        if settings.searchEnabled && settings.searchService.provider == .custom && !userQuery.isEmpty {
+            if let results = try? await CustomSearchService.searchWeb(query: userQuery, config: settings.searchService) {
+                system += CustomSearchService.formatSearchContext(results)
+            }
+        }
+
+        // HTTP MCP /tool 指令调用注入
+        if settings.mcpConfig.enabled && userQuery.hasPrefix("/tool ") {
+            let rest = String(userQuery.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            let parts = rest.split(separator: " ", maxSplits: 1)
+            if let toolName = parts.first.map(String.init), !toolName.isEmpty {
+                var args: [String: Any] = [:]
+                if parts.count > 1,
+                   let jsonData = String(parts[1]).data(using: .utf8),
+                   let parsed = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
+                    args = parsed
+                }
+                if let output = try? await McpClient.callTool(config: settings.mcpConfig, name: toolName, arguments: args),
+                   !output.isEmpty {
+                    system += "\n\n[MCP 工具 \(toolName) 返回结果]\n\(output)"
+                }
+            }
+        }
+        return system
+    }
+
+    private func runStream(
+        targetSessionId: UUID?,
+        assistantId: UUID,
+        history: [ChatMessage],
+        config: ApiConfig,
+        appendAsNewVersion: Bool
+    ) {
+        let caps = ModelCapabilities.resolve(protocol: config.protocolType, model: config.model)
+        let thinking = settings.thinkingEnabled && caps.thinking && settings.reasoningEffort != .off
         let effort = settings.reasoningEffort
-        let search = settings.searchEnabled && activeCapabilities.search
+        let search = settings.searchEnabled && caps.search && settings.searchService.provider == .deepseek
         let params = settings.modelParams
+        let lastUserQuery = history.last(where: { $0.role == .user })?.content ?? ""
         let streamStart = Date()
 
         streamingTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            let resolvedSystem = await self.buildSystemPromptForRun(
+                sessionId: targetSessionId,
+                userQuery: lastUserQuery,
+                model: config.model
+            )
+
             var firstThinkingAt: Date?
             var thinkingDurationSet = false
 
@@ -355,17 +708,22 @@ final class SolaStore: ObservableObject {
                     thinking: thinking,
                     effort: effort,
                     search: search,
-                    params: params
+                    params: params,
+                    systemOverride: resolvedSystem
                 )
                 for try await event in stream {
                     try Task.checkCancellation()
                     switch event {
                     case .thinkingDelta(let delta):
-                        if firstThinkingAt == nil {
-                            firstThinkingAt = Date()
-                        }
+                        if firstThinkingAt == nil { firstThinkingAt = Date() }
                         self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            msg.thinking += delta
+                            if appendAsNewVersion, !msg.versions.isEmpty {
+                                let i = msg.activeVersionIndex
+                                msg.versions[i].thinking += delta
+                                msg.syncActiveVersion()
+                            } else {
+                                msg.thinking += delta
+                            }
                         }
                     case .textDelta(let delta):
                         var computedSec: Int?
@@ -374,14 +732,24 @@ final class SolaStore: ObservableObject {
                             computedSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
                         }
                         self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            if let computedSec {
-                                msg.thinkingDurationSec = computedSec
+                            if appendAsNewVersion, !msg.versions.isEmpty {
+                                let i = msg.activeVersionIndex
+                                if let computedSec { msg.versions[i].thinkingDurationSec = computedSec }
+                                msg.versions[i].content += delta
+                                msg.syncActiveVersion()
+                            } else {
+                                if let computedSec { msg.thinkingDurationSec = computedSec }
+                                msg.content += delta
                             }
-                            msg.content += delta
                         }
                     case .usage(let usage):
                         self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            msg.usage = usage
+                            if appendAsNewVersion, !msg.versions.isEmpty {
+                                msg.versions[msg.activeVersionIndex].usage = usage
+                                msg.syncActiveVersion()
+                            } else {
+                                msg.usage = usage
+                            }
                         }
                     case .title(let title):
                         if let sid = targetSessionId, let idx = self.sessions.firstIndex(where: { $0.id == sid }) {
@@ -389,13 +757,81 @@ final class SolaStore: ObservableObject {
                         }
                     }
                 }
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart)
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             } catch is CancellationError {
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart)
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             } catch {
-                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart)
+                self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion)
             }
             self.streamingTask = nil
+        }
+    }
+
+    private func runComparePeerStream(
+        targetSessionId: UUID?,
+        assistantId: UUID,
+        history: [ChatMessage],
+        peerConfig: ApiConfig
+    ) {
+        let params = settings.modelParams
+        let streamStart = Date()
+        let lastUserQuery = history.last(where: { $0.role == .user })?.content ?? ""
+
+        compareStreamTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let resolvedSystem = await self.buildSystemPromptForRun(
+                sessionId: targetSessionId,
+                userQuery: lastUserQuery,
+                model: peerConfig.model
+            )
+            var firstThinkingAt: Date?
+            var durationSet = false
+            do {
+                let stream = APIClient.streamChat(
+                    config: peerConfig,
+                    history: history,
+                    thinking: false,
+                    effort: .off,
+                    search: false,
+                    params: params,
+                    systemOverride: resolvedSystem
+                )
+                for try await event in stream {
+                    try Task.checkCancellation()
+                    self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                        guard msg.comparePeer != nil else { return }
+                        switch event {
+                        case .thinkingDelta(let d):
+                            if firstThinkingAt == nil { firstThinkingAt = Date() }
+                            msg.comparePeer?.thinking += d
+                        case .textDelta(let d):
+                            if let t = firstThinkingAt, !durationSet {
+                                durationSet = true
+                                msg.comparePeer?.thinkingDurationSec = max(1, Int(Date().timeIntervalSince(t).rounded()))
+                            }
+                            msg.comparePeer?.content += d
+                        case .usage(let u):
+                            msg.comparePeer?.usage = u
+                        case .title:
+                            break
+                        }
+                    }
+                }
+            } catch is CancellationError {
+                // ignore
+            } catch {
+                self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                    msg.comparePeer?.errorMessage = error.localizedDescription
+                }
+            }
+            self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
+                if !(msg.comparePeer?.thinking.isEmpty ?? true) && msg.comparePeer?.thinkingDurationSec == nil {
+                    msg.comparePeer?.thinkingDurationSec = max(1, Int(Date().timeIntervalSince(firstThinkingAt ?? streamStart).rounded()))
+                }
+                msg.comparePeerStreaming = false
+            }
+            if targetSessionId != nil { self.saveSessions() }
+            self.compareStreamTask = nil
         }
     }
 
@@ -409,34 +845,50 @@ final class SolaStore: ObservableObject {
         }
     }
 
-    private func finishMessage(sessionId: UUID?, messageId: UUID, error: String?, fallbackStart: Date) {
+    private func finishMessage(sessionId: UUID?, messageId: UUID, error: String?, fallbackStart: Date, isVersion: Bool) {
         var finalText = ""
         updateMessage(sessionId: sessionId, messageId: messageId) { msg in
             msg.isStreaming = false
-            if !msg.thinking.isEmpty && msg.thinkingDurationSec == nil {
-                msg.thinkingDurationSec = max(1, Int(Date().timeIntervalSince(fallbackStart).rounded()))
-            }
-            if let error, !error.isEmpty {
-                msg.errorMessage = error
+            if isVersion && !msg.versions.isEmpty {
+                let i = msg.activeVersionIndex
+                if !msg.versions[i].thinking.isEmpty && msg.versions[i].thinkingDurationSec == nil {
+                    msg.versions[i].thinkingDurationSec = max(1, Int(Date().timeIntervalSince(fallbackStart).rounded()))
+                }
+                if let error, !error.isEmpty { msg.versions[i].errorMessage = error }
+                msg.syncActiveVersion()
+            } else {
+                if !msg.thinking.isEmpty && msg.thinkingDurationSec == nil {
+                    msg.thinkingDurationSec = max(1, Int(Date().timeIntervalSince(fallbackStart).rounded()))
+                }
+                if let error, !error.isEmpty { msg.errorMessage = error }
             }
             finalText = msg.content
         }
         if sessionId != nil {
             saveSessions()
+            // 自动上下文浓缩检查
+            if settings.modelParams.autoCompact, let sid = sessionId, let session = sessions.first(where: { $0.id == sid }) {
+                let totalChars = session.messages.dropFirst(session.compactedBeforeCount).reduce(0) { $0 + $1.content.count }
+                if totalChars / 3 > settings.modelParams.contextTokenBudget && session.messages.count >= 8 {
+                    compactCurrentSession()
+                }
+            }
         }
         if error == nil && settings.autoRead && !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            speech.speak(finalText, messageId: messageId)
+            speech.speak(finalText, messageId: messageId, voiceConfig: settings.voiceService)
         }
     }
 
     private func finalizeAnyStreamingMessage() {
         for sIdx in sessions.indices {
-            for mIdx in sessions[sIdx].messages.indices where sessions[sIdx].messages[mIdx].isStreaming {
+            for mIdx in sessions[sIdx].messages.indices {
                 sessions[sIdx].messages[mIdx].isStreaming = false
+                sessions[sIdx].messages[mIdx].comparePeerStreaming = false
             }
         }
-        for mIdx in ephemeralMessages.indices where ephemeralMessages[mIdx].isStreaming {
+        for mIdx in ephemeralMessages.indices {
             ephemeralMessages[mIdx].isStreaming = false
+            ephemeralMessages[mIdx].comparePeerStreaming = false
         }
         saveSessions()
     }

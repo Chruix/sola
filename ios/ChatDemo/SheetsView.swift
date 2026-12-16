@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 struct ModelEffortSheet: View {
@@ -13,7 +14,6 @@ struct ModelEffortSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 18) {
-                    // 顶部当前模型与当前强度摘要
                     Menu {
                         ForEach(store.settings.apiConfigs) { api in
                             Section(api.name) {
@@ -97,7 +97,7 @@ struct ModelEffortSheet: View {
                         .padding(.horizontal, 16)
                         .frame(minHeight: 48)
 
-                        if caps.search {
+                        if store.canUseSearch {
                             Divider().padding(.leading, 16)
                             Toggle("智能搜索", isOn: Binding(
                                 get: { store.settings.searchEnabled },
@@ -228,8 +228,11 @@ private struct EffortStepSlider: View {
 
 struct ComposerPlusSheet: View {
     @ObservedObject var store: SolaStore
+    let onPickFiles: () -> Void
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var photoItems: [PhotosPickerItem] = []
 
     var body: some View {
         let caps = store.activeCapabilities
@@ -237,74 +240,142 @@ struct ComposerPlusSheet: View {
 
         NavigationStack {
             List {
-                if caps.thinking {
-                    Toggle(isOn: Binding(
-                        get: { store.settings.thinkingEnabled },
-                        set: { enabled in
-                            Haptics.selection()
-                            store.settings.thinkingEnabled = enabled
-                            if enabled && store.settings.reasoningEffort == .off {
-                                store.settings.reasoningEffort = .medium
+                if caps.vision || caps.files {
+                    Section("附件") {
+                        PhotosPicker(selection: $photoItems, maxSelectionCount: 4, matching: .images) {
+                            Label("照片与图片", systemImage: "photo.on.rectangle")
+                        }
+                        .onChange(of: photoItems) { newItems in
+                            guard !newItems.isEmpty else { return }
+                            Task { @MainActor in
+                                for item in newItems {
+                                    if let data = try? await item.loadTransferable(type: Data.self),
+                                       let att = AttachmentsService.prepareImageAttachment(data: data, filename: "photo.jpg") {
+                                        store.addDraftAttachment(att)
+                                    }
+                                }
+                                photoItems = []
+                                dismiss()
                             }
-                            store.saveSettings()
                         }
-                    )) {
-                        Label("深度思考", systemImage: "atom")
-                    }
-                    .tint(accent)
-                }
 
-                if caps.search {
-                    Toggle(isOn: Binding(
-                        get: { store.settings.searchEnabled },
-                        set: { enabled in
-                            Haptics.selection()
-                            store.settings.searchEnabled = enabled
-                            store.saveSettings()
+                        Button {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                onPickFiles()
+                            }
+                        } label: {
+                            Label("选择文件 (PDF / DOCX / 代码文本)", systemImage: "doc")
+                                .foregroundStyle(.primary)
                         }
-                    )) {
-                        Label("智能搜索", systemImage: "globe")
-                    }
-                    .tint(accent)
-                }
-
-                Button {
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        store.showModelSheet = true
-                    }
-                } label: {
-                    HStack {
-                        Label("模型与思考强度", systemImage: "gauge.with.dots.needle.33percent")
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        Text(store.activeConfig.model)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
                     }
                 }
 
-                Toggle(isOn: Binding(
-                    get: { store.ephemeralMode },
-                    set: { _ in
-                        Haptics.selection()
-                        store.toggleEphemeral()
+                Section("能力与工具") {
+                    if caps.thinking {
+                        Toggle(isOn: Binding(
+                            get: { store.settings.thinkingEnabled },
+                            set: { enabled in
+                                Haptics.selection()
+                                store.settings.thinkingEnabled = enabled
+                                if enabled && store.settings.reasoningEffort == .off {
+                                    store.settings.reasoningEffort = .medium
+                                }
+                                store.saveSettings()
+                            }
+                        )) {
+                            Label("深度思考", systemImage: "atom")
+                        }
+                        .tint(accent)
+                    }
+
+                    if store.canUseSearch {
+                        Toggle(isOn: Binding(
+                            get: { store.settings.searchEnabled },
+                            set: { enabled in
+                                Haptics.selection()
+                                store.settings.searchEnabled = enabled
+                                store.saveSettings()
+                            }
+                        )) {
+                            Label("智能搜索", systemImage: "globe")
+                        }
+                        .tint(accent)
+                    }
+
+                    if !store.compareOptions.isEmpty {
+                        Menu {
+                            if store.compareTarget != nil {
+                                Button("关闭双模型对比", role: .destructive) {
+                                    store.compareTarget = nil
+                                    dismiss()
+                                }
+                            }
+                            ForEach(Array(store.compareOptions.enumerated()), id: \.offset) { _, opt in
+                                Button("\(opt.model) · \(opt.api.name)") {
+                                    store.compareTarget = (opt.api.id, opt.model)
+                                    dismiss()
+                                }
+                            }
+                        } label: {
+                            HStack {
+                                Label("双模型并排对比", systemImage: "rectangle.split.2x1")
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Text(store.compareTarget?.model ?? "关闭")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
+                    if let detectedUrl = store.detectedDraftURL {
+                        Button {
+                            dismiss()
+                            store.readDetectedUrlIntoDraft(detectedUrl)
+                        } label: {
+                            Label("抓取链接正文到输入区", systemImage: "link")
+                        }
+                    }
+
+                    Button {
                         dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            store.showModelSheet = true
+                        }
+                    } label: {
+                        HStack {
+                            Label("模型与思考强度", systemImage: "gauge.with.dots.needle.33percent")
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            Text(store.activeConfig.model)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                )) {
-                    Label("无痕对话", systemImage: "eye.slash")
-                }
-                .tint(accent)
 
-                Button {
-                    store.newChat()
-                    dismiss()
-                } label: {
-                    Label("开启新对话", systemImage: "square.and.pencil")
-                        .foregroundStyle(.primary)
+                    Toggle(isOn: Binding(
+                        get: { store.ephemeralMode },
+                        set: { _ in
+                            Haptics.selection()
+                            store.toggleEphemeral()
+                            dismiss()
+                        }
+                    )) {
+                        Label("无痕对话", systemImage: "eye.slash")
+                    }
+                    .tint(accent)
+
+                    Button {
+                        store.newChat()
+                        dismiss()
+                    } label: {
+                        Label("开启新对话", systemImage: "square.and.pencil")
+                            .foregroundStyle(.primary)
+                    }
                 }
             }
-            .navigationTitle("对话选项")
+            .navigationTitle("更多选项")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -312,7 +383,7 @@ struct ComposerPlusSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }
@@ -325,6 +396,7 @@ struct VoiceOverlayView: View {
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
         let onAccent = store.onAccentColor(for: colorScheme)
+        let handsFree = store.settings.voiceService.handsFreeVoice
 
         VStack(spacing: 24) {
             Spacer()
@@ -335,10 +407,32 @@ struct VoiceOverlayView: View {
                 energy: speech.voiceEnergy
             )
 
-            VStack(spacing: 8) {
-                Text(speech.isRecording ? "正在聆听..." : "点按或长按说话")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Text(speech.isRecording ? "正在聆听..." : (speech.isSpeaking ? "正在回复..." : "点按说话"))
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+
+                    Button {
+                        Haptics.selection()
+                        store.settings.voiceService.handsFreeVoice.toggle()
+                        store.saveSettings()
+                        if store.settings.voiceService.handsFreeVoice && !speech.isRecording {
+                            startHandsFreeCycle()
+                        }
+                    } label: {
+                        Text("免提连续对话")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                handsFree ? accent.opacity(0.16) : SolaTheme.cardSurface(for: colorScheme),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(handsFree ? accent : .secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 if !speech.transcript.isEmpty {
                     Text(speech.transcript)
@@ -355,18 +449,24 @@ struct VoiceOverlayView: View {
                         .padding(.horizontal, 28)
                 }
             }
-            .frame(minHeight: 72)
+            .frame(minHeight: 76)
 
             Spacer()
 
             HStack(spacing: 18) {
                 Button {
                     Haptics.light()
-                    speech.toggleRecording(onPartial: { _ in }, onFinal: { text in
-                        store.voiceMode = false
-                        store.draftText = text
-                        store.sendCurrentDraft()
-                    })
+                    if speech.isRecording {
+                        speech.stopRecording()
+                    } else if handsFree {
+                        startHandsFreeCycle()
+                    } else {
+                        speech.startRecording(handsFree: false, onPartial: { _ in }, onFinal: { text in
+                            store.voiceMode = false
+                            store.draftText = text
+                            store.sendCurrentDraft()
+                        })
+                    }
                 } label: {
                     Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill")
                         .font(.system(size: 24, weight: .semibold))
@@ -396,5 +496,26 @@ struct VoiceOverlayView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(SolaTheme.canvasBackground(for: colorScheme))
+    }
+
+    private func startHandsFreeCycle() {
+        speech.startRecording(
+            handsFree: true,
+            onBargeIn: {
+                store.stopStreaming()
+            },
+            onPartial: { _ in },
+            onFinal: { text in
+                store.draftText = text
+                store.sendCurrentDraft()
+                if store.voiceMode && store.settings.voiceService.handsFreeVoice {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                        if store.voiceMode && store.settings.voiceService.handsFreeVoice && !speech.isRecording {
+                            startHandsFreeCycle()
+                        }
+                    }
+                }
+            }
+        )
     }
 }
