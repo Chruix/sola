@@ -26,7 +26,7 @@
   font: var(--ui-font-body);
   background-color: var(--ui-bg-elevated);
   box-shadow: var(--ui-shadow-menu);
-  animation: modal-content-in var(--ui-duration-standard) var(--ui-ease) both;
+  animation: modal-content-in 260ms var(--ui-spring) both;
 }
 
 @keyframes modal-overlay-in {
@@ -38,7 +38,7 @@
 @keyframes modal-content-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.97);
+    transform: translate3d(0, 10px, 0) scale(0.95);
   }
 }
 
@@ -98,6 +98,7 @@
 
 .main {
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   color: var(--ui-text-secondary);
 }
@@ -129,6 +130,25 @@
     padding: 14px 16px calc(18px + var(--safe-bottom));
     border-radius: 32px 32px 0 0;
     background-color: var(--ui-bg-canvas);
+    animation: modal-sheet-in 360ms var(--ui-spring-sheet) both;
+  }
+
+  .overlay[data-closing='true'] .content {
+    animation: modal-sheet-out 180ms var(--ui-ease) both;
+  }
+
+  @keyframes modal-sheet-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 32px, 0);
+    }
+  }
+
+  @keyframes modal-sheet-out {
+    to {
+      opacity: 0;
+      transform: translate3d(0, 24px, 0);
+    }
   }
 
   .header {

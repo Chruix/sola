@@ -350,3 +350,17 @@ export const IconSparkles = (props: IconProps) => (
     <path d="m12 3.5 1.8 5.2L19 10.5l-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8Z" />
   </svg>
 )
+
+export const IconChevronDown = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m6 9.5 6 6 6-6" />
+  </svg>
+)
+
+export const IconMicOff = (props: IconProps) => (
+  <svg {...base(props)}>
+    <path d="m3 3 18 18" />
+    <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V6a3 3 0 0 0-5.94-.6" />
+    <path d="M17 16.95A7 7 0 0 1 5 12v-1m14 0v1a7 7 0 0 1-.11 1.23M12 19v3" />
+  </svg>
+)

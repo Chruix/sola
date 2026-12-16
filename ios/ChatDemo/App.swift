@@ -173,6 +173,7 @@ final class NativeBridgeModel: ObservableObject {
     @Published var topBarVisible = true
     @Published var isEmpty = true
     @Published var voiceMode = false
+    @Published var ephemeralMode = false
     @Published var biometricLockEnabled = UserDefaults.standard.bool(forKey: "sola.biometricLock")
     @Published var isLocked = false
 
@@ -191,6 +192,8 @@ final class NativeBridgeModel: ObservableObject {
         voiceMode = enabled
         call("window.__chatDemoNativeBridge.setVoiceMode(\(enabled ? "true" : "false"))")
     }
+    func toggleEphemeral() { call("window.__chatDemoNativeBridge.toggleEphemeral()") }
+    func openVoiceSettings() { call("window.__chatDemoNativeBridge.openVoiceSettings()") }
     func openPrompt(_ text: String) {
         guard let data = try? JSONSerialization.data(withJSONObject: [text]),
               let encoded = String(data: data, encoding: .utf8) else {
@@ -250,8 +253,6 @@ private struct DrawerGlyphIcon: View {
 @available(iOS 26.0, *)
 private struct LiquidGlassTopBar: View {
     @ObservedObject var model: NativeBridgeModel
-    @Namespace private var tabNamespace
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -260,36 +261,29 @@ private struct LiquidGlassTopBar: View {
                 GlassDrawerButton(sidebarOpen: model.sidebarOpen) {
                     model.toggleSidebar()
                 }
+                Spacer(minLength: 0)
                 if model.sidebarOpen {
-                    Spacer(minLength: 0)
-                } else if model.isEmpty {
-                    Spacer(minLength: 0)
-                    HStack(spacing: 0) {
-                        segmentButton(title: "对话", selected: !model.voiceMode) {
-                            guard model.voiceMode else { return }
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
-                                model.setVoiceMode(false)
-                            }
-                        }
-                        segmentButton(title: "语音", selected: model.voiceMode) {
-                            guard !model.voiceMode else { return }
-                            UISelectionFeedbackGenerator().selectionChanged()
-                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
-                                model.setVoiceMode(true)
-                            }
-                        }
-                    }
-                    .padding(4)
-                    .frame(height: 47)
-                    .glassEffect(.regular, in: Capsule())
-                    Spacer(minLength: 0)
+                    EmptyView()
+                } else if model.voiceMode {
                     GlassTopBarButton(
-                        systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                        label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                    ) { model.toggleAutoRead() }
+                        systemName: "slider.horizontal.3",
+                        label: "语音设置"
+                    ) { model.openVoiceSettings() }
+                } else if model.isEmpty {
+                    HStack(spacing: 0) {
+                        GlassTopBarIcon(
+                            systemName: "waveform",
+                            label: "开始语音对话"
+                        ) { model.setVoiceMode(true) }
+                        GlassTopBarIcon(
+                            systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
+                            label: model.ephemeralMode ? "退出无痕对话" : "无痕对话"
+                        ) { model.toggleEphemeral() }
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 44)
+                    .glassEffect(.regular.interactive(), in: Capsule())
                 } else {
-                    Spacer(minLength: 0)
                     HStack(spacing: 0) {
                         GlassTopBarIcon(
                             systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
@@ -307,26 +301,8 @@ private struct LiquidGlassTopBar: View {
             .padding(.horizontal, 16)
             .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
             .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
         }
-    }
-
-    private func segmentButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(selected ? .primary : .secondary)
-                .frame(width: 72, height: 39)
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
-                            .matchedGeometryEffect(id: "selectedTab", in: tabNamespace)
-                    }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -408,8 +384,6 @@ private struct GlassTopBarIcon: View {
 /// iOS 16–25 的降级：系统 Material 圆形与胶囊按钮，不冒充 Liquid Glass。
 private struct LegacyTopBar: View {
     @ObservedObject var model: NativeBridgeModel
-    @Namespace private var tabNamespace
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -417,37 +391,30 @@ private struct LegacyTopBar: View {
             LegacyDrawerButton(sidebarOpen: model.sidebarOpen) {
                 model.toggleSidebar()
             }
+            Spacer(minLength: 0)
             if model.sidebarOpen {
-                Spacer(minLength: 0)
+                EmptyView()
+            } else if model.voiceMode {
+                LegacyTopBarButton(
+                    systemName: "slider.horizontal.3",
+                    label: "语音设置"
+                ) { model.openVoiceSettings() }
             } else if model.isEmpty {
-                Spacer(minLength: 0)
                 HStack(spacing: 0) {
-                    segmentButton(title: "对话", selected: !model.voiceMode) {
-                        guard model.voiceMode else { return }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
-                            model.setVoiceMode(false)
-                        }
-                    }
-                    segmentButton(title: "语音", selected: model.voiceMode) {
-                        guard !model.voiceMode else { return }
-                        UISelectionFeedbackGenerator().selectionChanged()
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
-                            model.setVoiceMode(true)
-                        }
-                    }
+                    LegacyTopBarIcon(
+                        systemName: "waveform",
+                        label: "开始语音对话"
+                    ) { model.setVoiceMode(true) }
+                    LegacyTopBarIcon(
+                        systemName: model.ephemeralMode ? "eye.slash.fill" : "eye.slash",
+                        label: model.ephemeralMode ? "退出无痕对话" : "无痕对话"
+                    ) { model.toggleEphemeral() }
                 }
-                .padding(4)
-                .frame(height: 47)
+                .padding(.horizontal, 6)
+                .frame(height: 44)
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(Capsule().strokeBorder(.secondary.opacity(0.25), lineWidth: 0.5))
-                Spacer(minLength: 0)
-                LegacyTopBarButton(
-                    systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    label: model.autoRead ? "关闭自动朗读" : "开启自动朗读"
-                ) { model.toggleAutoRead() }
             } else {
-                Spacer(minLength: 0)
                 HStack(spacing: 0) {
                     LegacyTopBarIcon(
                         systemName: model.autoRead ? "speaker.wave.2.fill" : "speaker.slash.fill",
@@ -466,25 +433,7 @@ private struct LegacyTopBar: View {
         .padding(.horizontal, 16)
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: model.sidebarOpen)
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.isEmpty)
-    }
-
-    private func segmentButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(selected ? .primary : .secondary)
-                .frame(width: 72, height: 39)
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.06))
-                            .matchedGeometryEffect(id: "selectedTab", in: tabNamespace)
-                    }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84), value: model.voiceMode)
     }
 }
 

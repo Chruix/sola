@@ -183,6 +183,8 @@ export type CreateMessageRequest = {
   system: string
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }
+  /** 思考深度（仅部分协议按需消费，DeepSeek 原生适配器会在发送前剥离） */
+  reasoning_effort?: 'low' | 'medium' | 'high'
   tools?: (DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check: { level: 'high' }
   title?: { enabled: boolean }

@@ -3,10 +3,10 @@
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: calc(100% + 16px);
+  width: 100%;
   height: 46px;
-  margin: 0 -8px;
-  padding: 0 8px;
+  margin: 0;
+  padding: 0 10px;
   border-radius: 14px;
   color: var(--ui-text-primary);
   font: 400 15px/20px var(--dsw-font-family);
@@ -112,7 +112,7 @@
 @media not all and (min-width: 768px) {
   .item {
     height: 48px;
-    padding: 0 8px 0 8px;
+    padding: 0 10px;
     border-radius: 12px;
     font: 400 17px/22px var(--dsw-font-family);
     font-weight: 400;

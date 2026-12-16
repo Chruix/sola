@@ -108,12 +108,15 @@ export const VoiceOrb = ({
   tilt?: number
   energy?: number
 }) => {
+  const orbRef = useRef<HTMLSpanElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const accentColor = useSettings((state) => state.accentColor)
   const theme = useTheme()
   const palette = getOrbPalette(accentColor, theme)
   const [cr, cg, cb] = palette.cloud
   const clampedEnergy = clamp01(energy)
+  const energyRef = useRef(clampedEnergy)
+  energyRef.current = clampedEnergy
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -149,15 +152,21 @@ export const VoiceOrb = ({
 
     let rafId = 0
     let runningPhase = phase
+    let smoothEnergy = energyRef.current
     let lastTime = performance.now()
     let lastDraw = lastTime
-    const speed = 0.00055 * (1 + clampedEnergy * 1.4)
 
     const tick = (now: number) => {
-      if (!document.hidden && now - lastDraw >= 40) {
+      smoothEnergy += (energyRef.current - smoothEnergy) * 0.16
+      if (!document.hidden && now - lastDraw >= 22) {
         const dt = Math.min(120, now - lastTime)
+        const speed = 0.00055 * (1 + smoothEnergy * 1.4)
         runningPhase += dt * speed
         draw(runningPhase)
+        if (orbRef.current) {
+          orbRef.current.style.transform =
+            smoothEnergy > 0.002 ? `scale(${(1 + smoothEnergy * 0.08).toFixed(4)})` : ''
+        }
         lastDraw = now
       }
       lastTime = now
@@ -166,17 +175,17 @@ export const VoiceOrb = ({
 
     rafId = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(rafId)
-  }, [phase, tilt, cr, cg, cb, clampedEnergy])
+  }, [phase, tilt, cr, cg, cb])
 
   return (
     <span
+      ref={orbRef}
       className={styles.orb}
       style={{
         width: size,
         height: size,
         backgroundColor: palette.base,
         boxShadow: `inset 0 0 0 1px ${palette.rim}, 0 10px 28px rgba(0, 0, 0, 0.14)`,
-        transform: clampedEnergy > 0 ? `scale(${1 + clampedEnergy * 0.08})` : undefined,
       }}
       aria-hidden="true"
     >

@@ -1,6 +1,6 @@
 .message {
   position: relative;
-  animation: assistant-in 180ms var(--ui-ease) both;
+  animation: assistant-in 280ms var(--ui-spring-sheet) both;
 
   &:hover .actions,
   &:focus-within .actions {
@@ -15,12 +15,13 @@
 @keyframes assistant-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 10px, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .message {
+  .message,
+  .waitingDot {
     animation: none;
   }
 }
@@ -36,17 +37,19 @@
   height: 11px;
   border-radius: 50%;
   background-color: var(--ui-text-primary);
-  animation: fading 1.1s ease-in-out infinite;
+  animation: fading 1.25s ease-in-out infinite;
 }
 
 @keyframes fading {
   0%,
   100% {
-    opacity: 0.35;
+    opacity: 0.32;
+    transform: scale(0.78);
   }
 
   50% {
     opacity: 1;
+    transform: scale(1.12);
   }
 }
 

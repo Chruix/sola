@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useComposerUi } from '../components/chatInput/composerUiState.js'
-import { ensureApiKey, useSettingsDialog } from '../components/settings/settingsDialogState.js'
+import { ensureApiKey, openSettings, useSettingsDialog } from '../components/settings/settingsDialogState.js'
 import { useConversationSearch } from '../components/sider/conversationSearchState.js'
 import { closeMobileSider, openMobileSider, useMobileSider } from '../components/sider/mobileSiderState.js'
 import { setDraftText } from './chat/drafts.js'
@@ -51,6 +51,7 @@ export const useNativeBridge = () => {
   const settingsOpen = useSettingsDialog((state) => state.open)
   const conversationSearchOpen = useConversationSearch((state) => state.open)
   const voiceMode = useComposerUi((state) => state.voiceMode)
+  const ephemeralMode = useComposerUi((state) => state.ephemeralMode)
   const topBarVisible = !settingsOpen && !conversationSearchOpen
   const isEmpty = activeId === null
   const title = useChatStore((state) => {
@@ -86,6 +87,11 @@ export const useNativeBridge = () => {
           useComposerUi.getState().setVoiceMode(next)
         }
       },
+      toggleEphemeral: () => {
+        const ui = useComposerUi.getState()
+        ui.setEphemeralMode(!ui.ephemeralMode)
+      },
+      openVoiceSettings: () => openSettings('general', 'voice'),
       openPrompt: (text: unknown) => {
         newChat()
         closeMobileSider()
@@ -99,6 +105,7 @@ export const useNativeBridge = () => {
         sidebarOpen: useMobileSider.getState().open,
         isEmpty: useChatStore.getState().activeId === null,
         voiceMode: useComposerUi.getState().voiceMode,
+        ephemeralMode: useComposerUi.getState().ephemeralMode,
         title:
           useChatStore
             .getState()
@@ -129,9 +136,10 @@ export const useNativeBridge = () => {
       topBarVisible,
       isEmpty,
       voiceMode,
+      ephemeralMode,
     })
     return () => {
       delete document.documentElement.dataset.nativeTopVisible
     }
-  }, [autoRead, sidebarOpen, title, activeId, topBarVisible, isEmpty, voiceMode])
+  }, [autoRead, sidebarOpen, title, activeId, topBarVisible, isEmpty, voiceMode, ephemeralMode])
 }

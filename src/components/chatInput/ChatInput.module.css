@@ -364,6 +364,9 @@
   color: var(--ui-text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms var(--ui-ease),
+    transform 260ms var(--ui-spring-bouncy);
 }
 
 .gaugeButton svg {
@@ -398,6 +401,7 @@
 .gaugeButton:active,
 .globeToggle:active {
   background: var(--ui-hover);
+  transform: scale(0.91);
 }
 
 .nativeIconButton {
@@ -414,6 +418,9 @@
   color: var(--ui-text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms var(--ui-ease),
+    transform 260ms var(--ui-spring-bouncy);
 }
 
 .nativeIconButton svg {
@@ -429,6 +436,7 @@
 
 .nativeIconButton:active {
   background: var(--ui-hover);
+  transform: scale(0.91);
 }
 
 .sendButton {
@@ -448,14 +456,14 @@
   transition:
     background-color var(--ui-duration-fast) var(--ui-ease),
     color var(--ui-duration-fast) var(--ui-ease),
-    transform 120ms var(--ui-ease);
+    transform 260ms var(--ui-spring-bouncy);
 
   &:not(.disabled):hover {
     background: var(--ui-accent-hover);
   }
 
   &:not(.disabled):active {
-    transform: scale(0.94);
+    transform: scale(0.91);
   }
 
   svg {
@@ -648,4 +656,201 @@
 .compareModalSub {
   font: var(--ui-font-micro);
   color: var(--ui-text-muted);
+}
+
+.mobileModelPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 148px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-bg-fill);
+  color: var(--ui-text-secondary);
+  font: 500 12px/16px var(--dsw-font-family);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 150ms var(--ui-ease),
+    transform 240ms var(--ui-spring-bouncy);
+}
+
+.mobileModelPill:active {
+  background: var(--ui-bg-fill-strong);
+  transform: scale(0.94);
+}
+
+.mobileModelName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ui-text-primary);
+}
+
+.mobileModelEffort {
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+}
+
+.voiceDockWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding-bottom: 6px;
+  animation: voice-dock-in 340ms var(--ui-spring) both;
+}
+
+@keyframes voice-dock-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+}
+
+.voiceMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.voiceStatus {
+  color: var(--ui-text-secondary);
+  font: 500 15px/20px var(--dsw-font-family);
+}
+
+.voiceHandsFreePill {
+  height: 28px;
+  padding: 0 11px;
+  border: 0.5px solid var(--ui-border-subtle);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-bg-surface);
+  color: var(--ui-text-secondary);
+  font: 500 12px/16px var(--dsw-font-family);
+  cursor: pointer;
+}
+
+.voiceHandsFreePill.selected {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent);
+}
+
+.voiceDock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.voiceInputPill {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px 0 8px;
+  gap: 4px;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 24px;
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+}
+
+.voicePillPrompt {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font: 400 17px/22px var(--dsw-font-family);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.voiceMicCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 50%;
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-glass-shadow);
+  color: var(--ui-text-primary);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  transition:
+    transform 260ms var(--ui-spring-bouncy),
+    background-color var(--ui-duration-fast) var(--ui-ease),
+    color var(--ui-duration-fast) var(--ui-ease);
+}
+
+.voiceMicCircle svg {
+  width: 21px;
+  height: 21px;
+}
+
+.voiceMicCircle:active {
+  transform: scale(0.91);
+}
+
+.voiceMicRecording {
+  border-color: var(--ui-accent-border);
+  background: var(--ui-accent-soft-strong);
+  color: var(--ui-accent);
+}
+
+.voiceExitCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+  cursor: pointer;
+  transition: transform 260ms var(--ui-spring-bouncy);
+}
+
+.voiceExitCircle svg {
+  width: 20px;
+  height: 20px;
+}
+
+.voiceExitCircle:active {
+  transform: scale(0.91);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voiceDockWrap,
+  .mobileModelPill,
+  .voiceMicCircle,
+  .voiceExitCircle {
+    animation: none;
+    transition: none;
+  }
 }

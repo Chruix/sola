@@ -320,3 +320,36 @@ test('generic auto-title fallback from first question', async () => {
   assert.equal(deriveTitleFromQuestion('a'.repeat(30)).length, 25)
   assert.equal(deriveTitleFromQuestion('   '), '')
 })
+test('reasoning_effort maps cleanly per protocol and is stripped for DeepSeek native', async () => {
+  const { streamMessage } = await import('../client.js')
+  const req = body({ thinking: { type: 'enabled' }, reasoning_effort: 'high' })
+  const gmPayload = (await import('../gemini.js')).toGeminiPayload(req)
+  assert.deepEqual((gmPayload.generationConfig as Record<string, unknown>).thinkingConfig, {
+    includeThoughts: true,
+    thinkingBudget: 8192,
+  })
+
+  const original = globalThis.fetch
+  const bodies: Record<string, unknown>[] = []
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+    if (String(url).includes('/anthropic/v1/messages')) {
+      return sse(['event: message_stop\ndata: {"type":"message_stop"}'])
+    }
+    if (String(url).includes('/v1/messages')) {
+      return sse(['event: message_stop\ndata: {"type":"message_stop"}'])
+    }
+    return sse(['data: {"id":"1","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}', 'data: [DONE]'])
+  }) as typeof fetch
+  try {
+    await collect(streamOpenAIMessage('sk', req, new AbortController().signal, 'https://api.example.com/v1'))
+    await collect(streamAnthropicMessage('sk-ant', req, new AbortController().signal, 'https://api.anthropic.com'))
+    await collect(streamMessage('sk-ds', req, new AbortController().signal, 'https://api.deepseek.com'))
+    assert.equal(bodies[0].reasoning_effort, 'high')
+    assert.deepEqual(bodies[1].thinking, { type: 'enabled', budget_tokens: 10240 })
+    assert.equal(Number(bodies[1].max_tokens) >= 10240 + 2048, true)
+    assert.equal('reasoning_effort' in bodies[2], false)
+  } finally {
+    globalThis.fetch = original
+  }
+})

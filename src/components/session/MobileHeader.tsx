@@ -1,6 +1,14 @@
 import clsx from 'clsx'
 import { IconButton } from '../base/IconButton.js'
-import { IconCompose, IconGhost, IconMenu, IconSpeaker, IconSpeakerMuted } from '../base/referenceIcons.js'
+import {
+  IconCompose,
+  IconGhost,
+  IconMenu,
+  IconSliders,
+  IconSpeaker,
+  IconSpeakerMuted,
+  IconVoiceBars,
+} from '../base/referenceIcons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { newChat } from '../../services/chat/store.js'
 import { setAutoRead, useSettings } from '../../services/settings.js'
@@ -8,10 +16,10 @@ import { showToast } from '../base/toastState.js'
 import { isNativeIOSShell } from '../../services/nativeBridge.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import { useComposerUi } from '../chatInput/composerUiState.js'
-import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { ensureApiKey, openSettings } from '../settings/settingsDialogState.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端顶栏：空白态为圆形菜单 + 滑动分段胶囊 + 圆形操作；会话态为圆形菜单 + 操作胶囊。 */
+/** 移动端顶栏：对齐 ChatGPT iOS — 左侧圆形菜单，右侧按语音/欢迎/会话切换单圆钮或双图标玻璃胶囊。 */
 export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
   const t = useTranslate()
   const autoRead = useSettings((state) => state.autoRead)
@@ -24,7 +32,7 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
   }
   const autoReadButton = (
     <IconButton
-      className={clsx(styles.actionButton, empty && styles.circleButton)}
+      className={styles.actionButton}
       size="m"
       tone="primary"
       icon={autoRead ? <IconSpeaker /> : <IconSpeakerMuted />}
@@ -38,7 +46,7 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
     />
   )
   return (
-    <div className={clsx(styles.header, empty && styles.emptyHeader)}>
+    <div className={styles.header}>
       <IconButton
         className={clsx(styles.circleButton, styles.menuButton)}
         size="xl"
@@ -47,64 +55,52 @@ export const MobileHeader = ({ empty = false }: { empty?: boolean }) => {
         aria-label={t('expandSiderbarButton')}
         onClick={openMobileSider}
       />
-      {empty ? (
-        <>
-          <div className={styles.modeSwitch} role="tablist" aria-label={t('composerModeLabel')}>
-            <span
-              className={clsx(styles.modeThumb, voiceMode && styles.modeThumbVoice)}
-              aria-hidden="true"
-            />
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!voiceMode}
-              className={clsx(styles.modeTab, !voiceMode && styles.modeTabActive)}
-              onClick={() => setVoiceMode(false)}
-            >
-              {t('composerModeChat')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={voiceMode}
-              className={clsx(styles.modeTab, voiceMode && styles.modeTabActive)}
-              onClick={() => {
-                if (voiceMode || ensureApiKey()) {
-                  setVoiceMode(true)
-                }
-              }}
-            >
-              {t('composerModeVoice')}
-            </button>
-          </div>
-          <div className={styles.rightSlot}>
-            <IconButton
-              className={clsx(styles.circleButton, ephemeralMode && styles.circleActive)}
-              size="m"
-              tone="primary"
-              icon={<IconGhost />}
-              aria-label={ephemeralMode ? t('ghostChatDisable') : t('ghostChatEnable')}
-              aria-pressed={ephemeralMode}
-              onClick={() => setEphemeralMode(!ephemeralMode)}
-            />
-            {autoReadButton}
-          </div>
-        </>
+      <div className={styles.spacer} />
+      {voiceMode ? (
+        <IconButton
+          className={styles.circleButton}
+          size="xl"
+          tone="primary"
+          icon={<IconSliders />}
+          aria-label={t('voiceSettings')}
+          onClick={() => openSettings('general', 'voice')}
+        />
+      ) : empty ? (
+        <div className={styles.actions}>
+          <IconButton
+            className={styles.actionButton}
+            size="m"
+            tone="primary"
+            icon={<IconVoiceBars />}
+            aria-label={t('startVoiceConversation')}
+            onClick={() => {
+              if (ensureApiKey()) {
+                setVoiceMode(true)
+              }
+            }}
+          />
+          <IconButton
+            className={clsx(styles.actionButton, ephemeralMode && styles.actionActive)}
+            size="m"
+            tone="primary"
+            icon={<IconGhost />}
+            aria-label={ephemeralMode ? t('ghostChatDisable') : t('ghostChatEnable')}
+            aria-pressed={ephemeralMode}
+            onClick={() => setEphemeralMode(!ephemeralMode)}
+          />
+        </div>
       ) : (
-        <>
-          <div className={styles.spacer} />
-          <div className={styles.actions}>
-            <IconButton
-              className={styles.actionButton}
-              size="m"
-              tone="primary"
-              icon={<IconCompose />}
-              aria-label={t('newChat')}
-              onClick={newChat}
-            />
-            {autoReadButton}
-          </div>
-        </>
+        <div className={styles.actions}>
+          <IconButton
+            className={styles.actionButton}
+            size="m"
+            tone="primary"
+            icon={<IconCompose />}
+            aria-label={t('newChat')}
+            onClick={newChat}
+          />
+          {autoReadButton}
+        </div>
       )}
     </div>
   )

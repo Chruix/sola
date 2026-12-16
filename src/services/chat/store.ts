@@ -1536,6 +1536,7 @@ const streamReply = async (
             system: effectiveSystemPrompt(currentSession, activeModel) + searchContext,
             messages,
             thinking: { type: requestedCapabilities.thinking ? 'enabled' : 'disabled' },
+            ...(requestedCapabilities.thinking ? { reasoning_effort: settingsState.reasoningEffort } : {}),
             safety_check: SAFETY_CHECK,
             ...(allowServerTools ? { tools: serverTools(requestedCapabilities.search) } : {}),
             ...(titleRequests.has(controller) && allowAutoTitle ? { title: { enabled: true } } : {}),

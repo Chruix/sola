@@ -14,7 +14,14 @@
   - `pnpm test`：**29/29 通过**（新增 `s5Features.test.ts` 5 项单测：AES-256-GCM 往返/错口令拒绝、RMS/VAD 状态机、TTS 断句、Ollama/LM Studio 解析、MCP JSON-RPC 往返）。
   - Edge Chromium E2E（`$env:PW_CHANNEL='msedge'`）：`app` + `interaction-regression` + `p10-prompt-model` + `s4-features` + `s5-features` 共 **96/96 通过**（2.0m）；`ui-audit.spec.ts --project=mobile-light` **10/10 通过**（1.2m）。
   - WebKit E2E（`pnpm test:e2e:webkit`）：**42/42 通过**（55.6s）。
-  - 待推送至 `ios/main` 后复核 `macos-26` CI（确认 `SolaShortcuts.swift` 与 `build 6` 编译/UITest/Simulator/Web E2E 全绿）。
+  - **S5 最终 CI 复核（`Chruix/chat-demo-ios` commit `b43b6f6`，对应本地 `d714b61`）**：
+    - `Build iOS IPA` (`#49628010021`) **success**（`macos-26` / Xcode 26.6，Sola `0.1.5 build 6`，产物下载至 `build/ios-s5-build6-ipa/ChatDemo.ipa`，`4,862,308` 字节，SHA256 `96620195...DA883`）；
+    - `Build Android APK` (`#49628010031`) **success**；
+    - `iOS Native UI Tests` (`#49628010210`) **success**（浅色 2/2 54.6s、深色 2/2 49.6s）；
+    - `iOS Simulator Matrix` (`#49628010098`) **success**（已下载并目视核对 `build/s5-ci/ios-simulator-matrix/ios-iPhone_17_Pro-{light,dark}.png`，浅/深双主题下纯白/纯黑画布、`VoiceOrb` 圆形边缘与 Liquid Glass 顶栏均无回归）；
+    - `Web E2E Tests` (`#49628010111`) **success**（`type/lint/29 单测` + Playwright **132/132 passed**，6.8m）。
+  - **未验证/受限边界**：`Android Emulator Test` (`#49628010007`) 因 CI 模拟器启动超时（`Timeout waiting for emulator to boot`）失败，Android 运行时仍待真机或本地模拟器验证；`Deploy GitHub Pages` (`#49628010032`) 受仓库 Pages 权限限制未启用；物理 iPhone 侧载验证（真实 Face ID 传感器、Siri 捷径真机唤起、真实麦克风免提 VAD）仍需实体机安装 `build 6` IPA 后实测。
+  - **S5 阶段关闭。**
 
 ## 2026-12-16（S4 · 多模型协同、无痕对话、阅读/预览与极简高频能力）
 

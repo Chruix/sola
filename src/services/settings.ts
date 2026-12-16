@@ -50,6 +50,9 @@ export type ThemePreference = 'light' | 'dark' | 'system'
 /** 强调色偏好；默认极简素墨 */
 export type AccentColorPreference = 'monochrome' | 'amber' | 'terracotta' | 'sage' | 'mist'
 
+/** 思考深度（映射到 OpenAI reasoning_effort / Anthropic budget_tokens / Gemini thinkingBudget） */
+export type ReasoningEffort = 'low' | 'medium' | 'high'
+
 /** 聊天正文字号 */
 export type FontSizePreference = 'standard' | 'large' | 'xlarge'
 
@@ -91,6 +94,7 @@ type Settings = {
   location: UserLocation | null
   ttsVoice: TtsVoice
   thinking: boolean
+  reasoningEffort: ReasoningEffort
   search: boolean
   /** 自动朗读：每次回答完成后自动用朗读音色朗读 */
   autoRead: boolean
@@ -137,6 +141,7 @@ const KEYS = {
   accentColor: 'chat-demo:accent-color',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
+  reasoningEffort: 'chat-demo:reasoning-effort',
   search: 'chat-demo:search',
   autoRead: 'chat-demo:auto-read',
   siderCollapsed: 'chat-demo:sider-collapsed',
@@ -588,6 +593,9 @@ const initialMcpService = (): McpServiceSettings => {
 
 const initialSystemPrompt = initialSystemPromptState()
 
+const normalizeReasoningEffort = (value: string | null): ReasoningEffort =>
+  value === 'low' || value === 'high' ? value : 'medium'
+
 export const useSettings = create<Settings>(() => ({
   apiConfigs: initialConfigs,
   activeApiId: initialActiveApiId(),
@@ -597,6 +605,7 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
+  reasoningEffort: normalizeReasoningEffort(read(KEYS.reasoningEffort)),
   search: read(KEYS.search) === 'true',
   autoRead: read(KEYS.autoRead) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
@@ -787,6 +796,11 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
 export const setThinking = (thinking: boolean) => {
   write(KEYS.thinking, String(thinking))
   useSettings.setState({ thinking })
+}
+
+export const setReasoningEffort = (reasoningEffort: ReasoningEffort) => {
+  write(KEYS.reasoningEffort, reasoningEffort)
+  useSettings.setState({ reasoningEffort })
 }
 
 export const setSearch = (search: boolean) => {

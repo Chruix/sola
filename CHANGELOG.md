@@ -11,6 +11,11 @@
 ### Verification
 - `pnpm type`、`pnpm lint`（172 files, 0/0）、`pnpm test`（29/29）、`pnpm build`（706ms）、`pnpm ios:sync`、`pnpm android:sync` 全通过。
 - Edge E2E（3 视口全覆盖）**96/96** + UI Audit **10/10** + WebKit E2E **42/42** 全通过（148/148）。
+- GitHub Actions `Chruix/chat-demo-ios` `b43b6f6` 最终 CI 验证通过：`Build iOS IPA` (`#49628010021`，`build/ios-s5-build6-ipa/ChatDemo.ipa` `4,862,308` 字节，SHA256 `9662019500BEC3CAC49832724215534DF689FB853737FAE47E622BB99C7DA883`)、`Build Android APK` (`#49628010031`)、`iOS Native UI Tests` (`#49628010210`，light 2/2 & dark 2/2)、`iOS Simulator Matrix` (`#49628010098`，iPhone 17 Pro 浅/深截图目视核对无回归)、`Web E2E Tests` (`#49628010111`，132/132 通过)。
+
+### Not verified
+- 物理 iPhone 真机侧载测试（真实 Face ID 传感器、Siri/捷径真机唤起、真实麦克风免提 VAD 与 `build 6` 真机导出分享面板）待实体机安装 IPA 后实测。
+- `Android Emulator Test` (`#49628010007`) 因 CI 模拟器启动超时（`Timeout waiting for emulator to boot`）失败；`Deploy GitHub Pages` (`#49628010032`) 因仓库 Pages 权限设置受限。
 
 ## Unreleased — P10 系统提示词库与模型发现选择器（2026-12-15）
 

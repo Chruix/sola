@@ -9,11 +9,14 @@
   background-color: transparent;
   cursor: pointer;
   font-size: 16px;
-  transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
+  transition:
+    background-color 150ms var(--ui-ease),
+    transform 260ms var(--ui-spring-bouncy);
   outline: none;
 
   &:active:not(:disabled) {
     background-color: var(--dsw-alias-interactive-bg-hover);
+    transform: scale(0.9);
   }
 
   @media (hover: hover) {

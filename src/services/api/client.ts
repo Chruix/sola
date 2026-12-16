@@ -166,7 +166,7 @@ export async function* streamMessage(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ ...body, stream: true }),
+    body: JSON.stringify({ ...body, reasoning_effort: undefined, stream: true }),
     signal,
   })
   const contentType = response.headers.get('Content-Type') ?? ''

@@ -1,4 +1,4 @@
-import { useEffect, type CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import clsx from 'clsx'
 import { useTranslate } from '../i18n/index.js'
 import { useSettings } from '../services/settings.js'
@@ -86,6 +86,7 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
+  const drawerSwipeRef = useRef<{ x: number; y: number } | null>(null)
   usePreventPageScroll(isMobile)
 
   useEffect(() => {
@@ -169,6 +170,24 @@ export const App = () => {
               className={styles.drawerDismiss}
               aria-label={t('close')}
               onClick={closeMobileSider}
+              onTouchStart={(event) => {
+                const touch = event.touches[0]
+                if (touch) {
+                  drawerSwipeRef.current = { x: touch.clientX, y: touch.clientY }
+                }
+              }}
+              onTouchEnd={(event) => {
+                const start = drawerSwipeRef.current
+                const touch = event.changedTouches[0]
+                drawerSwipeRef.current = null
+                if (start && touch) {
+                  const dx = touch.clientX - start.x
+                  const dy = Math.abs(touch.clientY - start.y)
+                  if (dx < -36 && dy < 72) {
+                    closeMobileSider()
+                  }
+                }
+              }}
             />
           ) : null}
           {saveError ? (

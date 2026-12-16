@@ -15,10 +15,17 @@
   height: 100%;
   padding: 0;
   border: none;
-  background: transparent;
+  background: rgba(0, 0, 0, 0.06);
   cursor: default;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
+  animation: attachment-backdrop-in 220ms ease-out both;
+}
+
+@keyframes attachment-backdrop-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .sheet {
@@ -39,8 +46,8 @@
   backdrop-filter: blur(30px) saturate(180%);
   overflow-y: auto;
   pointer-events: auto;
-  transform-origin: bottom left;
-  animation: attachment-sheet-in var(--ui-duration-standard) var(--ui-ease) both;
+  transform-origin: 24px calc(100% - 20px);
+  animation: attachment-sheet-in 340ms var(--ui-spring) both;
 }
 
 :global(body[data-ds-dark-theme]) .sheet {
@@ -50,23 +57,30 @@
 @keyframes attachment-sheet-in {
   from {
     opacity: 0;
-    transform: scale(0.9) translateY(6px);
+    transform: scale(0.76) translate3d(0, 16px, 0);
   }
 }
 
 .root[data-closing='true'] .backdrop {
   pointer-events: none;
+  animation: attachment-backdrop-out 180ms ease-in both;
+}
+
+@keyframes attachment-backdrop-out {
+  to {
+    opacity: 0;
+  }
 }
 
 .root[data-closing='true'] .sheet {
   pointer-events: none;
-  animation: attachment-sheet-out 160ms var(--ui-ease) both;
+  animation: attachment-sheet-out 180ms var(--ui-ease) both;
 }
 
 @keyframes attachment-sheet-out {
   to {
     opacity: 0;
-    transform: scale(0.94) translateY(6px);
+    transform: scale(0.88) translate3d(0, 10px, 0);
   }
 }
 
@@ -99,10 +113,14 @@
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 140ms var(--ui-ease),
+    transform 220ms var(--ui-spring);
 }
 
 .option:active {
   background: var(--ui-hover);
+  transform: scale(0.97);
 }
 
 .option[data-selected='true'] {
@@ -164,7 +182,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet {
+  .backdrop,
+  .sheet,
+  .option {
     animation: none;
+    transition: none;
   }
 }

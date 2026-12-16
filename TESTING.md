@@ -1,10 +1,10 @@
 # TESTING
 
-> 最近更新：2026-12-16（Sola S1–S5 完成全量本地单元与多端 Web/WebKit E2E 验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
+> 最近更新：2026-12-16（Sola S1–S5 完成全量本地与 CI 验证）。区分：真实 API 测试 / 模拟接口测试 / 浏览器测试 / 原生模拟器测试 / 物理真机测试。
 
-## 2026-12-16 Sola S1–S5 全量本地验证
+## 2026-12-16 Sola S1–S5 全量本地与 CI 验证
 
-| 检查 | 命令 | 结果 |
+| 检查 | 命令 / CI Run | 结果 |
 | --- | --- | --- |
 | TypeScript | `pnpm type` | 0 errors |
 | Lint | `pnpm lint` | 0 warnings / 0 errors（172 files） |
@@ -13,6 +13,12 @@
 | Edge 功能 E2E | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/s5-features.spec.ts tests/e2e/s4-features.spec.ts tests/e2e/p10-prompt-model.spec.ts tests/e2e/interaction-regression.spec.ts tests/e2e/app.spec.ts` | **96/96 通过**（desktop-light / mobile-light / mobile-dark） |
 | Edge UI 审计 | `$env:PW_CHANNEL='msedge'; pnpm exec playwright test tests/e2e/ui-audit.spec.ts --project=mobile-light` | **10/10 通过** |
 | WebKit E2E | `pnpm test:e2e:webkit` | **42/42 通过**（55.6s） |
+| CI Web E2E Tests | `Chruix/chat-demo-ios` `b43b6f6` `#49628010111` | **success**（`type/lint/29 单测` + Playwright **132/132 通过**，6.8m） |
+| CI Build iOS IPA | `Chruix/chat-demo-ios` `b43b6f6` `#49628010021` | **success**（`macos-26` / Xcode 26.6，Sola `0.1.5 build 6`，`build/ios-s5-build6-ipa/ChatDemo.ipa` `4,862,308` 字节，SHA256 `96620195...DA883`） |
+| CI iOS Native UI Tests | `Chruix/chat-demo-ios` `b43b6f6` `#49628010210` | **success**（light 2/2 54.6s，dark 2/2 49.6s） |
+| CI iOS Simulator Matrix | `Chruix/chat-demo-ios` `b43b6f6` `#49628010098` | **success**（`iPhone 17 Pro` 浅/深截图目视核对通过） |
+| CI Build Android APK | `Chruix/chat-demo-ios` `b43b6f6` `#49628010031` | **success** |
+| CI Android Emulator Test | `Chruix/chat-demo-ios` `b43b6f6` `#49628010007` | **超时失败**（`Timeout waiting for emulator to boot`，无运行时证据） |
 
 ## 2026-12-15 P10 系统提示词库与模型发现（历史阶段快照）
 
@@ -85,16 +91,16 @@
 | --- | --- | --- | --- |
 | 类型 | pnpm type | tsc strict noEmit | 通过 |
 | Lint | pnpm lint | oxlint（含 import/no-cycle/curly） | 0 error |
-| 适配器单测 | pnpm test（node:test + tsx） | adapters.test.ts 16 用例：协议端点、OpenAI/Anthropic/Gemini 流、能力推断与请求清洗、图片内联、PDF/DOCX 文本解析、语音/搜索适配、历史语音值归一、自动标题 | 16/16 通过 |
-| Web E2E | PW_CHANNEL=chrome pnpm test:e2e | Playwright 3 projects：业务回归 + `ui-audit.spec.ts`；当前工作区 84 个用例 | 本地 84/84；CI #49456594789 success 为 v0.1.5 基线 |
-| UI 审计 | `ui-audit.spec.ts` | 390×844 与 1280×800，浅/深色核心页面与交互状态截图 | 10/10 场景；`after-12` 70 张，已人工复查 |
-| Web 构建 | pnpm build | rspack production | 通过 |
-| 物理真机 | Pinky / YukiPhone | iPhone 13，iOS 27.2.1，Chat Demo 0.1.5 已安装包 | 探索性回归完成；发现 13 项，当前工作区 10 项 Web 修复已浏览器验证，2 项 Swift 修复待新 IPA 真机复测 |
-| iOS Simulator Matrix | ios-simulator-matrix.yml | macos-26 + Xcode 26.6 + iOS26 SDK，iPhone17 Pro/17/17e × light/dark 6 截图+日志 | v0.1.5 #49456594737 success；早前 #49350208487 success |
-| iOS 原生交互 | ios-native-ui-tests.yml（XCUITest） | ChatDemoUITests 1 用例 × light/dark：自动朗读切换、菜单/关闭、新对话、标题不重叠、设置弹层隐藏/恢复 | #49456594740 success（light 35.145s，dark 26.497s） |
-| iOS IPA build | build-ios-ipa.yml | macos-26 + Xcode26.6 unsigned IPA | #49456594862 success（v0.1.5 build 2） |
-| Android APK | build-android-apk.yml | gradle debug APK | #49456594827 success |
-| Android emulator | android-emulator-test.yml | Pixel6 API35 | 之前尝试超时取消，未作为通过证据；仍无运行时成功证据 |
+| 适配器与核心单测 | pnpm test（node:test + tsx） | 协议端点/流式/清洗、多模态、P10 提示词与模型筛选、S4/S5 核心纯函数与加密/VAD/发现/MCP 等 | **29/29 通过** |
+| Web E2E | Playwright + Mock Server | 3 projects 全量覆盖 + WebKit 双主题；S5 本地 Edge + WebKit 全通过 | 本地 Edge **96+10** / WebKit **42/42**；CI `#49628010111` **132/132** |
+| UI 审计 | `ui-audit.spec.ts` | 390×844 与 1280×800，浅/深色核心页面与交互状态截图 | 10/10 场景；`mobile-light` Edge 10/10，CI 全量包含 |
+| Web 构建 | pnpm build | rspack production | 通过（主包 570 KB） |
+| 物理真机 | Pinky / YukiPhone | iPhone 13，iOS 27.2.1，Chat Demo 0.1.5 旧包 | 探索性回归完成；Web 修复已验证，待侧载 S5 `build 6` IPA 真机复测 |
+| iOS Simulator Matrix | ios-simulator-matrix.yml | macos-26 + Xcode 26.6 + iOS26 SDK，iPhone17 Pro/17/17e × light/dark 6 截图+日志 | S5 `#49628010098` **success**（目视核对通过） |
+| iOS 原生交互 | ios-native-ui-tests.yml（XCUITest） | ChatDemoUITests 2 用例 × light/dark | S5 `#49628010210` **success**（light 54.6s，dark 49.6s） |
+| iOS IPA build | build-ios-ipa.yml | macos-26 + Xcode26.6 unsigned IPA | S5 `#49628010021` **success**（Sola `0.1.5 build 6`） |
+| Android APK | build-android-apk.yml | gradle debug APK | S5 `#49628010031` **success** |
+| Android emulator | android-emulator-test.yml | Pixel6 API35 | S5 `#49628010007` 超时失败（`Timeout waiting for emulator to boot`），无运行时证据 |
 
 ## 复现
 

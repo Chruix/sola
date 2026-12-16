@@ -121,6 +121,10 @@ html[data-native-shell='ios'] {
 html[data-native-shell='ios'][data-native-top-visible='false'] {
   --native-top-extra: 0px;
 }
+/* 软键盘弹起时去掉底栏安全区留白，避免键盘上方出现约 34px 的多余空隙。 */
+html[data-keyboard-open='true'] {
+  --safe-bottom: 0px;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

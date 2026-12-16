@@ -58,6 +58,7 @@ export const useMobileViewport = (enabled: boolean) => {
     const reset = () => {
       root.style.removeProperty('--app-viewport-height')
       root.style.removeProperty('--app-viewport-top')
+      delete root.dataset.keyboardOpen
     }
     const update = () => {
       // 双指缩放由浏览器处理，保持当前布局尺寸。
@@ -69,10 +70,10 @@ export const useMobileViewport = (enabled: boolean) => {
         reset()
         return
       }
-      root.style.setProperty(
-        '--app-viewport-height',
-        `${viewport?.height ?? window.innerHeight}px`
-      )
+      const height = viewport?.height ?? window.innerHeight
+      const keyboardOpen = height < window.innerHeight - 100
+      root.dataset.keyboardOpen = keyboardOpen ? 'true' : 'false'
+      root.style.setProperty('--app-viewport-height', `${height}px`)
       root.style.setProperty('--app-viewport-top', `${viewport?.offsetTop ?? 0}px`)
     }
     const scheduleFrame = () => {

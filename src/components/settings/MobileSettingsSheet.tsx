@@ -121,8 +121,15 @@ const Row = ({
 export const MobileSettingsSheet = ({ closing = false }: { closing?: boolean }) => {
   const t = useTranslate()
   const requestedSection = useSettingsDialog((state) => state.section)
+  const requestedMobilePage = useSettingsDialog((state) => state.mobilePage)
   const [page, setPage] = useState<Page>(() =>
-    requestedSection === 'api' ? 'api' : requestedSection === 'data' ? 'data' : 'root'
+    requestedMobilePage === 'voice'
+      ? 'voice'
+      : requestedSection === 'api'
+        ? 'api'
+        : requestedSection === 'data'
+          ? 'data'
+          : 'root'
   )
   const [navDir, setNavDir] = useState<'none' | 'forward' | 'back'>('none')
   const themePreference = useSettings((state) => state.themePreference)

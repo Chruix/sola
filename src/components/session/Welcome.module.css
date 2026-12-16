@@ -90,6 +90,7 @@
   font: var(--ui-font-display);
   letter-spacing: -0.015em;
   color: var(--ui-text-primary);
+  animation: welcome-text-in 280ms var(--ui-spring-sheet) both;
 }
 
 .hint {
@@ -98,6 +99,21 @@
   font: var(--ui-font-callout);
   line-height: 20px;
   color: var(--ui-text-secondary);
+  animation: welcome-text-in 320ms var(--ui-spring-sheet) both;
+}
+
+@keyframes welcome-text-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .greeting,
+  .hint {
+    animation: none;
+  }
 }
 
 .voiceCta {
@@ -136,6 +152,14 @@
     justify-content: center;
     margin: 0;
     padding: 0 18px 20px;
+  }
+
+  .introVoice {
+    padding: 0 18px 8px;
+  }
+
+  .introVoice > :first-child {
+    margin-bottom: 0;
   }
 
   .greeting {

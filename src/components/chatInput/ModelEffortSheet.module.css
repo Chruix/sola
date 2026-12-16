@@ -1,0 +1,439 @@
+.root {
+  position: fixed;
+  top: var(--app-viewport-top, 0px);
+  right: 0;
+  left: 0;
+  height: var(--app-viewport-height, 100dvh);
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding: calc(var(--safe-top) + 8px) 12px calc(12px + var(--safe-bottom));
+  box-sizing: border-box;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border: none;
+  padding: 0;
+  background: var(--ui-scrim);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  animation: sheet-backdrop-in 200ms ease-out both;
+}
+
+.dismissButton {
+  position: absolute;
+  top: calc(var(--safe-top) + 6px);
+  left: 16px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 50%;
+  background: var(--ui-glass-bg);
+  color: var(--ui-text-primary);
+  box-shadow: var(--ui-glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  cursor: pointer;
+  animation: sheet-backdrop-in 200ms ease-out both;
+  transition: transform 120ms var(--ui-ease);
+}
+
+.dismissButton:active {
+  transform: scale(0.94);
+}
+
+.dismissButton svg {
+  width: 20px;
+  height: 20px;
+}
+
+.stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 420px;
+  gap: 14px;
+}
+
+.popover {
+  position: relative;
+  width: min(296px, 100%);
+  max-height: min(360px, 46dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 26px;
+  background: var(--ui-glass-bg);
+  box-shadow: var(--ui-shadow-menu);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  transform-origin: bottom center;
+  animation: popover-in 320ms var(--ui-spring) both;
+}
+
+.popoverItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: 500 16px/22px var(--dsw-font-family);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-duration-fast) var(--ui-ease),
+    transform 200ms var(--ui-spring);
+}
+
+.popoverItem:hover,
+.popoverItem:active {
+  background: var(--ui-hover);
+}
+
+.popoverItem:active {
+  transform: scale(0.98);
+}
+
+.popoverCheck {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: var(--ui-text-primary);
+}
+
+.popoverCheck svg {
+  width: 16px;
+  height: 16px;
+}
+
+.popoverName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popoverMeta {
+  flex-shrink: 0;
+  color: var(--ui-text-tertiary);
+  font: 400 12px/16px var(--dsw-font-family);
+}
+
+.popoverDivider {
+  height: 0.5px;
+  margin: 6px 12px;
+  background: var(--ui-separator);
+}
+
+.popoverSection {
+  padding: 6px 14px 4px;
+  color: var(--ui-text-secondary);
+  font: 500 13px/18px var(--dsw-font-family);
+}
+
+.sheet {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 32px;
+  background: var(--ui-bg-elevated);
+  box-shadow: var(--ui-shadow-menu);
+  animation: sheet-card-in 380ms var(--ui-spring-sheet) both;
+}
+
+.headerTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: 600 17px/22px var(--dsw-font-family);
+  cursor: pointer;
+}
+
+.headerTrigger:active {
+  background: var(--ui-hover);
+}
+
+.headerModel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerEffort {
+  flex-shrink: 0;
+  color: var(--ui-text-secondary);
+  font-weight: 500;
+}
+
+.headerArrow {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  color: var(--ui-text-secondary);
+}
+
+.sliderWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sliderTrack {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 54px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 0.5px solid var(--ui-glass-border);
+  border-radius: 27px;
+  background: var(--ui-bg-fill);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.sliderFill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 46px;
+  border-radius: 23px;
+  background: var(--ui-accent);
+  transition: width 260ms var(--ui-spring);
+}
+
+.sliderThumb {
+  width: 38px;
+  height: 38px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--ui-on-accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  transition: transform 220ms var(--ui-spring-bouncy);
+}
+
+.sliderTrack:active .sliderThumb {
+  transform: scale(1.08);
+}
+
+.sliderDots {
+  position: absolute;
+  inset: 0 23px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.sliderDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-text-tertiary);
+  opacity: 0.55;
+}
+
+.sliderDotInside {
+  background: var(--ui-on-accent);
+  opacity: 0.5;
+}
+
+.sliderDotActive {
+  opacity: 0;
+}
+
+.sliderLabels {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.sliderStepBtn {
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font: 500 13px/18px var(--dsw-font-family);
+  cursor: pointer;
+}
+
+.sliderStepActive {
+  color: var(--ui-text-primary);
+  font-weight: 600;
+}
+
+.rowsCard {
+  overflow: hidden;
+  border-radius: 22px;
+  background: var(--ui-bg-surface);
+}
+
+.sheetRow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: none;
+  background: transparent;
+  color: var(--ui-text-primary);
+  font: 400 16px/22px var(--dsw-font-family);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-duration-fast) var(--ui-ease),
+    transform 200ms var(--ui-spring);
+}
+
+.sheetRow + .sheetRow {
+  box-shadow: inset 0 0.5px 0 var(--ui-separator);
+}
+
+.sheetRow:active {
+  background: var(--ui-hover);
+  transform: scale(0.985);
+}
+
+.sheetRowValue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ui-text-secondary);
+  font: 400 15px/20px var(--dsw-font-family);
+}
+
+.sheetRowValueText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 180px;
+}
+
+.pillSwitch {
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 26px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 13px;
+  background: var(--ui-bg-fill-strong);
+  transition: background-color 180ms var(--ui-ease);
+}
+
+.pillSwitchOn {
+  background: var(--ui-accent);
+}
+
+.pillKnob {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 180ms var(--ui-ease);
+}
+
+.pillSwitchOn .pillKnob {
+  transform: translate3d(18px, 0, 0);
+}
+
+.root[data-closing='true'] .backdrop,
+.root[data-closing='true'] .dismissButton {
+  animation: sheet-backdrop-out 180ms ease-in both;
+}
+
+.root[data-closing='true'] .sheet,
+.root[data-closing='true'] .popover {
+  animation: sheet-card-out 180ms var(--ui-ease) both;
+}
+
+@keyframes sheet-backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 40px, 0) scale(0.96);
+  }
+}
+
+@keyframes sheet-card-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.97);
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.86);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dismissButton,
+  .popover,
+  .sheet,
+  .sliderFill,
+  .pillSwitch,
+  .pillKnob {
+    animation: none;
+    transition: none;
+  }
+}

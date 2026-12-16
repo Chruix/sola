@@ -6,7 +6,18 @@
   clip-path: circle(50%);
   overflow: hidden;
   isolation: isolate;
-  transition: transform var(--ui-duration-fast) var(--ui-ease);
+  will-change: transform;
+  transition:
+    width 420ms var(--ui-spring),
+    height 420ms var(--ui-spring),
+    transform 240ms var(--ui-spring),
+    box-shadow 360ms var(--ui-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orb {
+    transition: none;
+  }
 }
 
 .cloud {

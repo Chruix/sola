@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ObjectiveC.runtime
 import PhotosUI
 import Security
 import Speech
@@ -49,6 +50,7 @@ struct WebView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
+        disableWKWebViewInputAccessoryBar(webView)
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
@@ -57,6 +59,7 @@ struct WebView: UIViewRepresentable {
         context.coordinator.model?.webView = webView
         context.coordinator.schemeHandler = schemeHandler
         webView.load(URLRequest(url: LocalSchemeHandler.indexURL))
+        disableWKWebViewInputAccessoryBar(webView)
         return webView
     }
 
@@ -356,6 +359,7 @@ final class Coordinator: NSObject,
                 model.topBarVisible = body["topBarVisible"] as? Bool ?? true
                 model.isEmpty = body["isEmpty"] as? Bool ?? true
                 model.voiceMode = body["voiceMode"] as? Bool ?? false
+                model.ephemeralMode = body["ephemeralMode"] as? Bool ?? false
             }
         case "haptic":
             let style = body["style"] as? String ?? "light"
@@ -770,5 +774,32 @@ private enum SecureKeychain {
         add[kSecValueData as String] = Data(value.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+private final class NoInputAccessoryHelper: NSObject {
+    @objc var inputAccessoryView: UIView? { nil }
+}
+
+/// 隐藏 WKWebView 默认表单工具条（^ v ✓），贴近原生输入体验。
+private func disableWKWebViewInputAccessoryBar(_ webView: WKWebView) {
+    guard let target = webView.scrollView.subviews.first(where: {
+        String(describing: type(of: $0)).hasPrefix("WKContent")
+    }) else {
+        return
+    }
+    let subClassName = "\(type(of: target))_SolaNoAccessory"
+    let selector = #selector(getter: UIResponder.inputAccessoryView)
+    var subClass: AnyClass? = NSClassFromString(subClassName)
+    if subClass == nil, let baseClass = object_getClass(target) {
+        if let allocated = objc_allocateClassPair(baseClass, subClassName, 0),
+           let method = class_getInstanceMethod(NoInputAccessoryHelper.self, selector) {
+            class_addMethod(allocated, selector, method_getImplementation(method), method_getTypeEncoding(method))
+            objc_registerClassPair(allocated)
+            subClass = allocated
+        }
+    }
+    if let cls = subClass {
+        object_setClass(target, cls)
     }
 }

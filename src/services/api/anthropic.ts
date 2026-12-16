@@ -65,12 +65,23 @@ export const toAnthropicMessages = (body: CreateMessageRequest) => {
   return messages
 }
 
+const EFFORT_BUDGET_TOKENS = {
+  low: 1024,
+  medium: 4096,
+  high: 10240,
+} as const
+
 export async function* streamAnthropicMessage(
   apiKey: string,
   body: CreateMessageRequest,
   signal: AbortSignal,
   origin: string
 ): AsyncGenerator<MessageStreamEvent> {
+  const thinkingEnabled = body.thinking?.type === 'enabled'
+  const budgetTokens = EFFORT_BUDGET_TOKENS[body.reasoning_effort ?? 'medium']
+  const maxTokens = thinkingEnabled
+    ? Math.max(body.max_tokens ?? 8192, budgetTokens + 2048)
+    : (body.max_tokens ?? 8192)
   const response = await request(`${anthropicApiBase(origin)}/messages`, {
     method: 'POST',
     headers: {
@@ -83,12 +94,12 @@ export async function* streamAnthropicMessage(
     },
     body: JSON.stringify({
       model: body.model,
-      max_tokens: body.max_tokens ?? 8192,
+      max_tokens: maxTokens,
       ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
       ...(body.system.trim() ? { system: body.system } : {}),
       messages: toAnthropicMessages(body),
       stream: true,
-      ...(body.thinking?.type === 'enabled' ? { thinking: { type: 'enabled', budget_tokens: 1024 } } : {}),
+      ...(thinkingEnabled ? { thinking: { type: 'enabled', budget_tokens: budgetTokens } } : {}),
     }),
     signal,
   })

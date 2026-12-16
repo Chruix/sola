@@ -44,9 +44,20 @@ export const toGeminiContents = (body: CreateMessageRequest) => {
   return contents
 }
 
+const GEMINI_THINKING_BUDGET = {
+  low: 1024,
+  medium: 4096,
+  high: 8192,
+} as const
+
 export const toGeminiPayload = (body: CreateMessageRequest) => {
   const generationConfig: Record<string, unknown> = {}
-  if (body.thinking?.type === 'enabled') {generationConfig.thinkingConfig = { includeThoughts: true }}
+  if (body.thinking?.type === 'enabled') {
+    generationConfig.thinkingConfig = {
+      includeThoughts: true,
+      thinkingBudget: GEMINI_THINKING_BUDGET[body.reasoning_effort ?? 'medium'],
+    }
+  }
   if (typeof body.temperature === 'number') {generationConfig.temperature = body.temperature}
   if (typeof body.max_tokens === 'number') {generationConfig.maxOutputTokens = body.max_tokens}
   return {

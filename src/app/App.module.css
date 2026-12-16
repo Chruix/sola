@@ -92,11 +92,20 @@
     background: rgba(255, 255, 255, 0.08);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
+    animation: drawer-scrim-in 300ms ease-out both;
+  }
+
+  @keyframes drawer-scrim-in {
+    from {
+      opacity: 0;
+    }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .main {
+  .main,
+  .drawerDismiss {
+    animation: none;
     transition: none;
   }
 }

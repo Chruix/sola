@@ -126,7 +126,9 @@ export async function* streamOpenAIMessage(
     messages: toOpenAIMessages(body),
     stream: true,
     stream_options: { include_usage: true },
-    ...(body.thinking?.type === 'enabled' ? { reasoning_effort: 'medium' } : {}),
+    ...(body.thinking?.type === 'enabled'
+      ? { reasoning_effort: body.reasoning_effort ?? 'medium' }
+      : {}),
     ...(typeof body.temperature === 'number' ? { temperature: body.temperature } : {}),
     ...(typeof body.max_tokens === 'number' ? { max_tokens: body.max_tokens } : {}),
   }

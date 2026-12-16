@@ -32,9 +32,7 @@
   justify-self: end;
 }
 
-.circleActive {
-  border-color: var(--ui-accent-border);
-  background: var(--ui-accent-soft);
+.actionActive {
   color: var(--ui-accent);
 }
 

@@ -123,8 +123,11 @@
 }
 
 .list {
+  box-sizing: border-box;
+  width: 100%;
   height: 100%;
   padding: 0 2px;
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-color: var(--scroll-color) transparent;
 }
@@ -144,6 +147,8 @@
 
 .section {
   position: relative;
+  min-width: 0;
+  width: 100%;
   margin-top: 22px;
 
   &:first-child {
@@ -283,10 +288,24 @@
   transition: visibility 0s linear 380ms;
 }
 
+.drawer .mobile {
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  transition:
+    transform 380ms var(--ui-spring-sheet),
+    opacity 300ms var(--ui-ease);
+  will-change: transform, opacity;
+}
+
+.drawerHidden .mobile {
+  transform: translate3d(-22px, 0, 0) scale(0.97);
+  opacity: 0.68;
+}
+
 .mobile {
   width: 100%;
   height: 100%;
-  padding: calc(var(--safe-top) + 2px) 24px calc(12px + var(--safe-bottom));
+  padding: calc(var(--safe-top) + 2px) 18px calc(12px + var(--safe-bottom));
   border: none;
   border-radius: 0;
   background: transparent;
@@ -432,6 +451,7 @@
   .mobileNewChat,
   .settingsButton,
   .drawer,
+  .drawer .mobile,
   .drawerMask {
     animation: none;
     transition: none;

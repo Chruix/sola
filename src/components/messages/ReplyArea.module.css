@@ -36,7 +36,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 220ms var(--ui-ease);
+  transition: transform 260ms var(--ui-spring);
 }
 
 .chevronOpen {
@@ -48,8 +48,8 @@
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
-    grid-template-rows 240ms var(--ui-ease),
-    opacity 200ms var(--ui-ease);
+    grid-template-rows 300ms var(--ui-spring-sheet),
+    opacity 240ms var(--ui-ease);
 }
 
 .stepsWrapOpen {

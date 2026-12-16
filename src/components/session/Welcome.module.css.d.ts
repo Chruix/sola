@@ -6,6 +6,7 @@ declare const styles: {
   readonly "ghostBanner": string;
   readonly "welcome": string;
   readonly "intro": string;
+  readonly "introVoice": string;
   readonly "greeting": string;
   readonly "hint": string;
   readonly "voiceCta": string;

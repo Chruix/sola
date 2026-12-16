@@ -51,5 +51,18 @@ declare const styles: {
   readonly "compareModalList": string;
   readonly "compareModalOption": string;
   readonly "compareModalSub": string;
+  readonly "mobileModelPill": string;
+  readonly "mobileModelName": string;
+  readonly "mobileModelEffort": string;
+  readonly "voiceDockWrap": string;
+  readonly "voiceMetaRow": string;
+  readonly "voiceStatus": string;
+  readonly "voiceHandsFreePill": string;
+  readonly "voiceDock": string;
+  readonly "voiceInputPill": string;
+  readonly "voicePillPrompt": string;
+  readonly "voiceMicCircle": string;
+  readonly "voiceMicRecording": string;
+  readonly "voiceExitCircle": string;
 };
 export = styles;

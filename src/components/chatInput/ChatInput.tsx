@@ -2,11 +2,12 @@ import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   IconArrowUp,
+  IconChevronDown,
   IconColumns,
   IconGlobe,
-  IconKeyboard,
   IconLink,
   IconMic,
+  IconMicOff,
   IconPaperclip,
   IconPlus,
   IconSparkles,
@@ -14,6 +15,7 @@ import {
   IconVoiceBars,
   IconX,
 } from '../base/referenceIcons.js'
+import { ModelEffortSheet } from './ModelEffortSheet.js'
 import { ThinkingGauge } from '../base/ThinkingGauge.js'
 import {
   getActiveApiKey,
@@ -94,6 +96,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const thinking = useSettings((state) => state.thinking)
+  const reasoningEffort = useSettings((state) => state.reasoningEffort)
   const apiConfigs = useSettings((state) => state.apiConfigs)
   const activeApiId = useSettings((state) => state.activeApiId)
   const activeConfig = apiConfigs.find((config) => config.id === activeApiId) ?? apiConfigs[0]
@@ -112,6 +115,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const blurTimerRef = useRef<number | null>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
   const [attachmentSheetOpen, setAttachmentSheetOpen] = useState(false)
+  const [modelSheetOpen, setModelSheetOpen] = useState(false)
   const [comparePickerOpen, setComparePickerOpen] = useState(false)
   const [slashIndex, setSlashIndex] = useState(0)
   const [dismissedUrls, setDismissedUrls] = useState<string[]>([])
@@ -412,6 +416,20 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }
 
   const hasContextChips = Boolean(compareTarget || activePreset || detectedUrl)
+  const effortShortLabel = !thinking
+    ? t('effortOff')
+    : reasoningEffort === 'low'
+      ? t('effortLow')
+      : reasoningEffort === 'high'
+        ? t('effortHigh')
+        : t('effortMedium')
+
+  const voiceStatusText =
+    voice.status === 'recording'
+      ? t('voiceStatusListening')
+      : voice.status === 'transcribing'
+        ? t('voiceStatusProcessing')
+        : t('voiceStatusReady')
 
   return (
     <div className={styles.host}>
@@ -422,6 +440,109 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           onSelect={handleSlashSelect}
         />
       ) : null}
+      {isMobile && voiceMode ? (
+        <div className={styles.voiceDockWrap}>
+          <div className={styles.voiceMetaRow}>
+            <span className={styles.voiceStatus}>{voiceStatusText}</span>
+            <button
+              type="button"
+              className={clsx(styles.voiceHandsFreePill, handsFreeVoice && styles.selected)}
+              aria-pressed={handsFreeVoice}
+              onClick={() => {
+                const next = !handsFreeVoice
+                setHandsFreeVoice(next)
+                if (next && voice.status === 'idle' && voice.available) {
+                  void voice.start()
+                } else if (!next && voice.status === 'recording') {
+                  voice.cancel()
+                }
+              }}
+            >
+              {t('handsFreeVoice')}
+            </button>
+          </div>
+          <div className={styles.voiceDock}>
+            <div className={styles.voiceInputPill}>
+              {hasAttachmentAction ? (
+                <button
+                  type="button"
+                  className={styles.nativeIconButton}
+                  aria-label={t('uploadFile')}
+                  aria-expanded={attachmentSheetOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    if (ensureApiKey()) {
+                      setAttachmentSheetOpen((open) => !open)
+                    }
+                  }}
+                >
+                  <IconPlus />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={styles.voicePillPrompt}
+                onClick={() => {
+                  voice.cancel()
+                  setVoiceMode(false)
+                  requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }))
+                }}
+              >
+                {t('voiceInputPlaceholder')}
+              </button>
+            </div>
+            <button
+              type="button"
+              className={clsx(
+                styles.voiceMicCircle,
+                recording && styles.voiceMicRecording
+              )}
+              aria-label={t('holdToTalk')}
+              aria-pressed={recording}
+              aria-disabled={!voice.available}
+              onPointerDown={(event) => {
+                if (!voice.available) {
+                  return
+                }
+                if (useComposerUi.getState().handsFreeVoice) {
+                  if (voice.status === 'recording') {
+                    void voice.finish()
+                  } else if (voice.status === 'idle') {
+                    void voice.start()
+                  }
+                  return
+                }
+                event.currentTarget.setPointerCapture(event.pointerId)
+                void voice.start()
+              }}
+              onPointerUp={() => {
+                if (!useComposerUi.getState().handsFreeVoice && voice.status === 'recording') {
+                  void voice.finish()
+                }
+              }}
+              onPointerCancel={() => {
+                if (!useComposerUi.getState().handsFreeVoice) {
+                  voice.cancel()
+                }
+              }}
+            >
+              {voice.available ? <IconMic /> : <IconMicOff />}
+            </button>
+            <button
+              type="button"
+              className={styles.voiceExitCircle}
+              aria-label={t('switchToKeyboard')}
+              onClick={() => {
+                voice.cancel()
+                setVoiceMode(false)
+                requestAnimationFrame(() => textareaRef.current?.focus())
+              }}
+            >
+              <IconX />
+            </button>
+          </div>
+        </div>
+      ) : (
       <div
         ref={wrapperRef}
         className={clsx(
@@ -572,26 +693,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             }
           }}
         />
-        {voiceMode && isMobile ? (
-          <button
-            type="button"
-            className={clsx(styles.holdToTalk, voice.status === 'recording' && styles.holdToTalkActive)}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId)
-              void voice.start()
-            }}
-            onPointerUp={() => {
-              void voice.finish()
-              setVoiceMode(false)
-            }}
-            onPointerCancel={() => {
-              voice.cancel()
-              setVoiceMode(false)
-            }}
-          >
-            {t('holdToTalk')}
-          </button>
-        ) : null}
         {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
         <div className={styles.mirror} aria-hidden>
           {`${text}\n`}
@@ -616,27 +717,25 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             </button>
           </div>
         ) : null}
+        {isMobile && !compact ? (
+          <button
+            type="button"
+            className={styles.mobileModelPill}
+            aria-label={t('modelAndEffort')}
+            aria-expanded={modelSheetOpen}
+            aria-haspopup="dialog"
+            onClick={() => setModelSheetOpen(true)}
+          >
+            <span className={styles.mobileModelName}>{activeConfig.model}</span>
+            {capabilities.thinking ? (
+              <span className={styles.mobileModelEffort}>{effortShortLabel}</span>
+            ) : null}
+            <IconChevronDown width={12} height={12} />
+          </button>
+        ) : null}
         {isMobile ? (
           <div className={styles.mobileTools}>
-            {voiceMode ? (
-              <button
-                type="button"
-                className={clsx(styles.toggle, handsFreeVoice && styles.selected)}
-                aria-pressed={handsFreeVoice}
-                onClick={() => {
-                  const next = !handsFreeVoice
-                  setHandsFreeVoice(next)
-                  if (next && voice.status === 'idle' && voice.available) {
-                    void voice.start()
-                  } else if (!next && voice.status === 'recording') {
-                    voice.cancel()
-                  }
-                }}
-              >
-                <span className={styles.toggleLabel}>{t('handsFreeVoice')}</span>
-              </button>
-            ) : null}
-            {!voiceMode && showThinking ? (
+            {showThinking ? (
               <Tooltip content={t('deactivatedThinkTooltip')}>
                 <button
                   type="button"
@@ -652,7 +751,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 </button>
               </Tooltip>
             ) : null}
-            {!voiceMode && showSearch ? (
+            {showSearch ? (
               <Tooltip content={t('deactivatedSearchTooltip')}>
                 <button
                   type="button"
@@ -729,28 +828,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </div>
         )}
         <div className={styles.right}>
-          {isMobile && voiceMode ? (
-            <button
-              type="button"
-              className={styles.nativeIconButton}
-              aria-label={t('switchToKeyboard')}
-              onClick={() => {
-                voice.cancel()
-                setVoiceMode(false)
-                requestAnimationFrame(() => textareaRef.current?.focus())
-              }}
-            >
-              <IconKeyboard />
-            </button>
-          ) : isMobile ? (
+          {isMobile ? (
             <>
               <button
                 type="button"
                 className={styles.nativeIconButton}
                 aria-label={t('voiceInput')}
-                aria-disabled={!voice.available}
                 onClick={() => {
-                  if (voice.available && voice.status === 'idle' && ensureApiKey()) {
+                  if (voice.status === 'idle' && ensureApiKey()) {
                     setVoiceMode(true)
                   }
                 }}
@@ -783,9 +868,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                   type="button"
                   className={styles.sendButton}
                   aria-label={t('startVoice')}
-                  aria-disabled={!voice.available}
                   onClick={() => {
-                    if (voice.available && voice.status === 'idle' && ensureApiKey()) {
+                    if (voice.status === 'idle' && ensureApiKey()) {
                       setVoiceMode(true)
                     }
                   }}
@@ -844,19 +928,21 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               )}
             </>
           )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            accept={ACCEPT}
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
         </div>
       </div>
+      </div>
+      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        accept={ACCEPT}
+        onChange={(event) => {
+          acceptFiles(Array.from(event.target.files ?? []))
+          event.target.value = ''
+        }}
+      />
       <AttachmentSheet
         open={attachmentSheetOpen}
         onClose={() => setAttachmentSheetOpen(false)}
@@ -884,6 +970,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           }
         }}
       />
+      <ModelEffortSheet open={modelSheetOpen} onClose={() => setModelSheetOpen(false)} />
       {comparePickerOpen ? (
         <Modal
           closable
@@ -909,7 +996,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </Modal>
       ) : null}
       {dragging ? <DragMask /> : null}
-      </div>
     </div>
   )
 }
