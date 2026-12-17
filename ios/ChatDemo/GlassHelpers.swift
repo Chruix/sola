@@ -138,10 +138,13 @@ extension View {
 
 /// 非对称双线抽屉图标（对齐 ChatGPT iOS）
 struct DrawerGlyphIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let tint = colorScheme == .dark ? Color.white : Color.black
         VStack(alignment: .leading, spacing: 6) {
-            Capsule().frame(width: 20, height: 2)
-            Capsule().frame(width: 13, height: 2)
+            Capsule().fill(tint).frame(width: 20, height: 2)
+            Capsule().fill(tint).frame(width: 13, height: 2)
         }
     }
 }
@@ -190,7 +193,7 @@ struct ThinkingGaugeView: View {
             Circle()
                 .trim(from: 0, to: 0.75)
                 .stroke(
-                    Color.secondary.opacity(isActive ? 0.48 : 0.35),
+                    Color.primary.opacity(isActive ? 0.42 : 0.34),
                     style: StrokeStyle(lineWidth: 2, lineCap: .round)
                 )
                 .rotationEffect(.degrees(135))
@@ -205,11 +208,11 @@ struct ThinkingGaugeView: View {
                 .opacity(isActive ? 1 : 0)
 
             Circle()
-                .fill(isActive ? accentColor : Color.secondary.opacity(0.7))
+                .fill(isActive ? accentColor : Color.primary.opacity(0.78))
                 .frame(width: 4.5, height: 4.5)
 
             RoundedRectangle(cornerRadius: 1)
-                .fill(isActive ? accentColor : Color.secondary.opacity(0.7))
+                .fill(isActive ? accentColor : Color.primary.opacity(0.78))
                 .frame(width: 2, height: 6.5)
                 .offset(y: -3.2)
                 .rotationEffect(.degrees(needleDegrees))
