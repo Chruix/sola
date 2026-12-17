@@ -7,23 +7,48 @@ enum SolaTheme {
     }
 
     static func cardSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(red: 0.955, green: 0.957, blue: 0.965)
+        scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.125) : Color(red: 0.955, green: 0.957, blue: 0.965)
     }
 
     static func settingsCanvas(for scheme: ColorScheme) -> Color {
-        Color(uiColor: .systemGroupedBackground)
+        scheme == .dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color(uiColor: .systemGroupedBackground)
     }
 
     static func settingsCardSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(white: 0.12) : .white
+        scheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.125) : .white
+    }
+
+    static func sheetCanvas(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.05, green: 0.05, blue: 0.065) : Color(red: 0.96, green: 0.962, blue: 0.97)
+    }
+
+    static func sheetCardSurface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.118, green: 0.118, blue: 0.138) : .white
+    }
+
+    static func subtleSurface(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.055) : Color.black.opacity(0.032)
     }
 
     static func userBubbleSurface(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.16, green: 0.16, blue: 0.18) : Color(red: 0.949, green: 0.949, blue: 0.960)
+        scheme == .dark ? Color(red: 0.145, green: 0.145, blue: 0.165) : Color(red: 0.949, green: 0.949, blue: 0.960)
     }
 
     static func hairlineSeparator(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.09)
+        scheme == .dark ? Color.white.opacity(0.085) : Color.black.opacity(0.08)
+    }
+}
+
+struct OptionalRoundedClip: ViewModifier {
+    let radius: CGFloat
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if radius > 0.5 {
+            content.clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content
+        }
     }
 }
 

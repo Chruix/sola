@@ -9,6 +9,7 @@ struct ModelEffortSheet: View {
 
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
+        let toggleTint = store.controlTint(for: colorScheme)
         let caps = store.activeCapabilities
         let levels = store.activeThinkingLevels
         let currentOption = store.currentEffortOption
@@ -53,7 +54,8 @@ struct ModelEffortSheet: View {
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(SolaTheme.cardSurface(for: colorScheme), in: Capsule())
+                        .background(SolaTheme.sheetCardSurface(for: colorScheme), in: Capsule())
+                        .overlay(Capsule().strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5))
                     }
 
                     if caps.thinking {
@@ -88,7 +90,7 @@ struct ModelEffortSheet: View {
                                     Text("刷新")
                                 }
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(accent)
+                                .foregroundStyle(toggleTint)
                             }
                             .buttonStyle(.plain)
 
@@ -101,7 +103,7 @@ struct ModelEffortSheet: View {
                                 showCustomSheet = true
                             }
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(accent)
+                            .foregroundStyle(toggleTint)
                             .buttonStyle(.plain)
                         }
                         .padding(.horizontal, 4)
@@ -148,7 +150,7 @@ struct ModelEffortSheet: View {
                                     store.saveSettings()
                                 }
                             ))
-                            .tint(accent)
+                            .tint(toggleTint)
                             .padding(.horizontal, 16)
                             .frame(minHeight: 48)
                         }
@@ -162,11 +164,11 @@ struct ModelEffortSheet: View {
                                 store.saveSettings()
                             }
                         ))
-                        .tint(accent)
+                        .tint(toggleTint)
                         .padding(.horizontal, 16)
                         .frame(minHeight: 48)
                     }
-                    .background(SolaTheme.settingsCardSurface(for: colorScheme))
+                    .background(SolaTheme.sheetCardSurface(for: colorScheme))
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -177,6 +179,7 @@ struct ModelEffortSheet: View {
                 .padding(.top, 12)
                 .padding(.bottom, 24)
             }
+            .background(SolaTheme.sheetCanvas(for: colorScheme).ignoresSafeArea())
             .navigationTitle("模型与思考")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1146,7 +1149,7 @@ struct VoiceOverlayView: View {
                     }
                 }
             ))
-            .tint(.white)
+            .tint(store.controlTint(for: .dark))
         }
         .padding(20)
         .background(Color(white: 0.14), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -1295,5 +1298,120 @@ struct ExpandedComposerSheet: View {
         .onAppear {
             focused = true
         }
+    }
+}
+
+struct SearchSourcesSheet: View {
+    let sources: [WebSearchResult]
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 12) {
+                    ForEach(Array(sources.enumerated()), id: \.element.id) { idx, src in
+                        Button {
+                            if let url = URL(string: src.url) {
+                                openURL(url)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack(spacing: 8) {
+                                    if let iconStr = src.siteIcon, let iconURL = URL(string: iconStr),
+                                       iconStr.hasPrefix("https://") {
+                                        AsyncImage(url: iconURL) { phase in
+                                            if case .success(let image) = phase {
+                                                image
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(width: 20, height: 20)
+                                                    .clipShape(Circle())
+                                            } else {
+                                                DomainMonogramBadge(siteName: src.displaySiteName, seedIndex: idx, size: 20)
+                                            }
+                                        }
+                                    } else {
+                                        DomainMonogramBadge(siteName: src.displaySiteName, seedIndex: idx, size: 20)
+                                    }
+
+                                    Text(src.displaySiteName)
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+
+                                    if let date = src.publishedAt, !date.isEmpty {
+                                        Text("· \(date)")
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer()
+
+                                    Text("#\(idx + 1)")
+                                        .font(.caption2.monospacedDigit().weight(.semibold))
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(SolaTheme.subtleSurface(for: colorScheme), in: Capsule())
+                                }
+
+                                Text(src.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(2)
+
+                                if !src.snippet.isEmpty {
+                                    Text(src.snippet)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.leading)
+                                        .lineLimit(3)
+                                }
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(SolaTheme.sheetCardSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button {
+                                UIPasteboard.general.string = src.url
+                                Haptics.light()
+                            } label: {
+                                Label("复制链接", systemImage: "doc.on.doc")
+                            }
+                            if let url = URL(string: src.url) {
+                                Button {
+                                    openURL(url)
+                                } label: {
+                                    Label("在浏览器中打开", systemImage: "safari")
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+            }
+            .background(SolaTheme.sheetCanvas(for: colorScheme).ignoresSafeArea())
+            .navigationTitle("搜索来源 (\(sources.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

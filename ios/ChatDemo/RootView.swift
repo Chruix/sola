@@ -39,6 +39,13 @@ struct RootView: View {
         let text: String
     }
 
+    private struct SearchSourcesItem: Identifiable {
+        let id = UUID()
+        let sources: [WebSearchResult]
+    }
+
+    @State private var searchSourcesItem: SearchSourcesItem?
+
     var body: some View {
         let accent = store.accentColor(for: colorScheme)
 
@@ -112,8 +119,15 @@ struct RootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(SolaTheme.canvasBackground(for: colorScheme))
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .background {
+                    ChatBackgroundLayer(
+                        preset: store.settings.chatBackground,
+                        colorScheme: colorScheme,
+                        isVoiceMode: store.voiceMode
+                    )
+                    .ignoresSafeArea()
+                }
+                .modifier(OptionalRoundedClip(radius: cornerRadius))
                 .shadow(color: Color.black.opacity(0.14 * progress), radius: 22, x: -6)
                 .offset(x: clampedOffset)
                 .simultaneousGesture(
@@ -185,6 +199,10 @@ struct RootView: View {
             SelectTextSheet(text: item.text)
                 .tint(.primary)
         }
+        .sheet(item: $searchSourcesItem) { item in
+            SearchSourcesSheet(sources: item.sources)
+                .tint(store.controlTint(for: colorScheme))
+        }
         .fullScreenCover(isPresented: $expandedComposer) {
             ExpandedComposerSheet(
                 draftText: $store.draftText,
@@ -230,26 +248,11 @@ struct RootView: View {
 
     @ViewBuilder
     private func mainChatArea(accent: Color) -> some View {
-        ZStack {
-            SolaTheme.canvasBackground(for: colorScheme)
-                .ignoresSafeArea()
-
-            if let tint = store.settings.chatBackground.tintColor(for: colorScheme) {
-                RadialGradient(
-                    colors: [tint, .clear],
-                    center: .top,
-                    startRadius: 20,
-                    endRadius: 560
-                )
-                .ignoresSafeArea()
-            }
-
-            Group {
-                if store.isWelcome {
-                    welcomeCanvas
-                } else {
-                    messagesScrollView(accent: accent)
-                }
+        Group {
+            if store.isWelcome {
+                welcomeCanvas
+            } else {
+                messagesScrollView(accent: accent)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -469,67 +472,118 @@ struct RootView: View {
 
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                         let precedingUser = index > 0 && messages[index - 1].role == .user ? messages[index - 1].content : ""
-                        MessageRowView(
-                            message: message,
-                            isLastAssistant: message.id == lastAssistantId,
-                            isSpeakingThis: store.speech.isSpeaking && store.speech.speakingMessageId == message.id,
-                            fontScale: fontScale,
-                            accentColor: accent,
-                            onAccentColor: onAccent,
-                            allModelOptions: options,
-                            onCopy: {
-                                UIPasteboard.general.string = message.content
-                                Haptics.light()
-                                store.showToast("已复制")
-                            },
-                            onSpeak: {
-                                store.speech.speak(message.content, messageId: message.id, voiceConfig: store.settings.voiceService)
-                            },
-                            onRegenerate: {
-                                store.regenerateLastAssistant()
-                            },
-                            onRetryWithModel: { apiId, model in
-                                store.regenerateWithModel(messageId: message.id, apiId: apiId, model: model)
-                            },
-                            onSwitchVersion: { delta in
-                                store.switchVersion(messageId: message.id, delta: delta)
-                            },
-                            onAdoptCompareWinner: { usePeer in
-                                store.adoptCompareWinner(messageId: message.id, usePeer: usePeer)
-                            },
-                            onBranchNewSession: {
-                                store.branchToNewSession(upToMessageId: message.id)
-                            },
-                            onToggleBookmark: {
-                                store.toggleBookmark(messageId: message.id)
-                            },
-                            onShareCard: {
-                                shareCardItem = ShareCardItem(
-                                    prompt: precedingUser,
-                                    reply: message.content,
-                                    model: message.model ?? store.activeConfig.model
-                                )
-                            },
-                            onQuickFollowUp: { followUp in
-                                store.sendQuickFollowUp(followUp)
-                            },
-                            onBeginEditMessage: { msg in
-                                store.beginEditingMessage(msg)
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                                    composerFocused = true
-                                }
-                            },
-                            onSelectText: { text in
-                                selectTextItem = SelectTextItem(text: text)
-                            },
-                            onOpenImage: { uiImg, title in
-                                lightboxItem = LightboxImageItem(image: uiImg, title: title)
-                            },
-                            onPreviewCode: { code, isSvg in
-                                previewCodeItem = PreviewCodeItem(code: code, isSvg: isSvg)
+                        let copyAction = {
+                            let textToCopy = (message.isStreaming && store.streamState.messageId == message.id && !store.streamState.displayedContent.isEmpty)
+                                ? store.streamState.displayedContent
+                                : message.content
+                            UIPasteboard.general.string = textToCopy
+                            Haptics.light()
+                            store.showToast("已复制")
+                        }
+                        let speakAction = {
+                            store.speech.speak(message.content, messageId: message.id, voiceConfig: store.settings.voiceService)
+                        }
+                        let regenerateAction = {
+                            store.regenerateLastAssistant()
+                        }
+                        let retryAction: (String, String) -> Void = { apiId, model in
+                            store.regenerateWithModel(messageId: message.id, apiId: apiId, model: model)
+                        }
+                        let switchVersionAction: (Int) -> Void = { delta in
+                            store.switchVersion(messageId: message.id, delta: delta)
+                        }
+                        let adoptCompareAction: (Bool) -> Void = { usePeer in
+                            store.adoptCompareWinner(messageId: message.id, usePeer: usePeer)
+                        }
+                        let branchAction = {
+                            store.branchToNewSession(upToMessageId: message.id)
+                        }
+                        let bookmarkAction = {
+                            store.toggleBookmark(messageId: message.id)
+                        }
+                        let shareCardAction = {
+                            shareCardItem = ShareCardItem(
+                                prompt: precedingUser,
+                                reply: message.content,
+                                model: message.model ?? store.activeConfig.model
+                            )
+                        }
+                        let followUpAction: (String) -> Void = { followUp in
+                            store.sendQuickFollowUp(followUp)
+                        }
+                        let editAction: (ChatMessage) -> Void = { msg in
+                            store.beginEditingMessage(msg)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                composerFocused = true
                             }
-                        )
-                        .id(message.id)
+                        }
+                        let selectTextAction: (String) -> Void = { text in
+                            selectTextItem = SelectTextItem(text: text)
+                        }
+                        let openImageAction: (UIImage, String) -> Void = { uiImg, title in
+                            lightboxItem = LightboxImageItem(image: uiImg, title: title)
+                        }
+                        let previewCodeAction: (String, Bool) -> Void = { code, isSvg in
+                            previewCodeItem = PreviewCodeItem(code: code, isSvg: isSvg)
+                        }
+                        let openSourcesAction: ([WebSearchResult]) -> Void = { sources in
+                            searchSourcesItem = SearchSourcesItem(sources: sources)
+                        }
+
+                        if message.isStreaming && store.streamState.messageId == message.id {
+                            StreamingMessageRowWrapper(
+                                streamState: store.streamState,
+                                baseMessage: message,
+                                isLastAssistant: message.id == lastAssistantId,
+                                isSpeakingThis: store.speech.isSpeaking && store.speech.speakingMessageId == message.id,
+                                fontScale: fontScale,
+                                accentColor: accent,
+                                onAccentColor: onAccent,
+                                allModelOptions: options,
+                                onCopy: copyAction,
+                                onSpeak: speakAction,
+                                onRegenerate: regenerateAction,
+                                onRetryWithModel: retryAction,
+                                onSwitchVersion: switchVersionAction,
+                                onAdoptCompareWinner: adoptCompareAction,
+                                onBranchNewSession: branchAction,
+                                onToggleBookmark: bookmarkAction,
+                                onShareCard: shareCardAction,
+                                onQuickFollowUp: followUpAction,
+                                onBeginEditMessage: editAction,
+                                onSelectText: selectTextAction,
+                                onOpenImage: openImageAction,
+                                onPreviewCode: previewCodeAction,
+                                onOpenSources: openSourcesAction
+                            )
+                            .id(message.id)
+                        } else {
+                            MessageRowView(
+                                message: message,
+                                isLastAssistant: message.id == lastAssistantId,
+                                isSpeakingThis: store.speech.isSpeaking && store.speech.speakingMessageId == message.id,
+                                fontScale: fontScale,
+                                accentColor: accent,
+                                onAccentColor: onAccent,
+                                allModelOptions: options,
+                                onCopy: copyAction,
+                                onSpeak: speakAction,
+                                onRegenerate: regenerateAction,
+                                onRetryWithModel: retryAction,
+                                onSwitchVersion: switchVersionAction,
+                                onAdoptCompareWinner: adoptCompareAction,
+                                onBranchNewSession: branchAction,
+                                onToggleBookmark: bookmarkAction,
+                                onShareCard: shareCardAction,
+                                onQuickFollowUp: followUpAction,
+                                onBeginEditMessage: editAction,
+                                onSelectText: selectTextAction,
+                                onOpenImage: openImageAction,
+                                onPreviewCode: previewCodeAction,
+                                onOpenSources: openSourcesAction
+                            )
+                            .id(message.id)
+                        }
                     }
 
                     Color.clear
@@ -541,25 +595,21 @@ struct RootView: View {
                 .padding(.horizontal, 16)
             }
             .scrollDismissesKeyboard(.interactively)
+            .background(
+                StreamScrollFollower(streamState: store.streamState) {
+                    guard isNearBottom else { return }
+                    let now = Date()
+                    if now.timeIntervalSince(lastAutoScrollAt) >= 0.12 {
+                        lastAutoScrollAt = now
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            proxy.scrollTo("bottom-anchor", anchor: .bottom)
+                        }
+                    }
+                }
+            )
             .onChange(of: store.currentMessages.count) { _ in
                 isNearBottom = true
                 withAnimation(.easeOut(duration: 0.22)) {
-                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
-                }
-            }
-            .onChange(of: store.currentMessages.last?.content) { _ in
-                guard isNearBottom else { return }
-                let now = Date()
-                if now.timeIntervalSince(lastAutoScrollAt) >= 0.14 {
-                    lastAutoScrollAt = now
-                    proxy.scrollTo("bottom-anchor", anchor: .bottom)
-                }
-            }
-            .onChange(of: store.currentMessages.last?.thinking) { _ in
-                guard isNearBottom else { return }
-                let now = Date()
-                if now.timeIntervalSince(lastAutoScrollAt) >= 0.18 {
-                    lastAutoScrollAt = now
                     proxy.scrollTo("bottom-anchor", anchor: .bottom)
                 }
             }
@@ -881,7 +931,9 @@ struct RootView: View {
         }
         .background(
             LinearGradient(
-                colors: [canvas.opacity(0), canvas.opacity(0.88), canvas],
+                colors: store.settings.chatBackground == .default
+                    ? [canvas.opacity(0), canvas.opacity(0.88), canvas]
+                    : [canvas.opacity(0), canvas.opacity(0.45), canvas.opacity(0.78)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -1367,5 +1419,48 @@ struct RootView: View {
                 }
             }
         }
+    }
+}
+
+/// 贯穿顶部状态栏、灵动岛与底部安全区的全屏氛围背景层。
+private struct ChatBackgroundLayer: View {
+    let preset: ChatBackgroundPreset
+    let colorScheme: ColorScheme
+    let isVoiceMode: Bool
+
+    var body: some View {
+        ZStack {
+            SolaTheme.canvasBackground(for: colorScheme)
+
+            if !isVoiceMode, let stops = preset.ambientGradientColors(for: colorScheme), !stops.isEmpty {
+                LinearGradient(
+                    colors: stops,
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                if let primaryGlow = stops.first {
+                    RadialGradient(
+                        colors: [primaryGlow.opacity(0.85), .clear],
+                        center: .top,
+                        startRadius: 10,
+                        endRadius: 520
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// 隔离观察 60Hz 流式滚动节拍，避免主 Chat View 因 `scrollTick` 重绘。
+private struct StreamScrollFollower: View {
+    @ObservedObject var streamState: ActiveStreamState
+    let onTick: () -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: streamState.scrollTick) { _ in
+                onTick()
+            }
     }
 }

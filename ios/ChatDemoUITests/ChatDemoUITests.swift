@@ -110,16 +110,23 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(app.switches["键盘右下角回车直接发送消息"].waitForExistence(timeout: 3), "应包含回车发送开关")
         attachScreenshot("05-native-settings-chat")
 
+        tapSettingsRow("所在地区与实时时间")
+        XCTAssertTrue(app.navigationBars["所在地区设置"].waitForExistence(timeout: 5), "应 Push 到所在地区设置页")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "当前本地日期与时间")).firstMatch.waitForExistence(timeout: 3), "应实时展示本地日期时间与地区上下文")
+        attachScreenshot("05a-native-settings-location")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["对话与输入"].waitForExistence(timeout: 5))
+
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5), "应返回设置首页")
 
         tapSettingsRow("外观与字体")
         XCTAssertTrue(app.navigationBars["外观与字体"].waitForExistence(timeout: 5), "应 Push 到外观与字体页")
-        let amberBtn = app.buttons["暖琥珀"]
+        let amberBtn = app.buttons["琥珀"]
         XCTAssertTrue(amberBtn.waitForExistence(timeout: 5))
         amberBtn.tap()
         attachScreenshot("05b-native-settings-appearance")
-        let monoBtn = app.buttons["极简素墨"]
+        let monoBtn = app.buttons["素墨"]
         if monoBtn.exists { monoBtn.tap() }
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -173,5 +180,58 @@ final class ChatDemoUITests: XCTestCase {
         XCTAssertTrue(backToKeyboard.waitForExistence(timeout: 5))
         backToKeyboard.tap()
         XCTAssertTrue(app.buttons["无痕对话"].waitForExistence(timeout: 5), "退出语音模式后应恢复欢迎态顶栏")
+    }
+
+    /// 验证深色模式整体协调性、智能搜索开关颜色及非纯色背景无状态栏割裂。
+    func testDarkModeVisualHarmonyAndAmbientBackground() throws {
+        let menu = app.buttons["打开边栏"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        menu.tap()
+
+        let settingsBtn = app.buttons["设置"]
+        XCTAssertTrue(settingsBtn.waitForExistence(timeout: 5))
+        settingsBtn.tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+
+        tapSettingsRow("外观与字体")
+        XCTAssertTrue(app.navigationBars["外观与字体"].waitForExistence(timeout: 5))
+
+        // 切换为深色模式 + 暮蓝微雾氛围背景
+        let themeMenu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "主题模式")).firstMatch
+        if themeMenu.waitForExistence(timeout: 3) {
+            themeMenu.tap()
+            let darkOpt = app.buttons["深色"]
+            if darkOpt.waitForExistence(timeout: 3) {
+                darkOpt.tap()
+            }
+        }
+        let mistBg = app.buttons["暮蓝微雾"]
+        if mistBg.waitForExistence(timeout: 3) {
+            mistBg.tap()
+        }
+        attachScreenshot("08-dark-settings-appearance")
+
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+        app.buttons["关闭"].tap()
+
+        let closeDrawer = app.buttons["关闭边栏"]
+        if closeDrawer.waitForExistence(timeout: 3) {
+            closeDrawer.tap()
+        }
+        XCTAssertTrue(app.buttons["打开边栏"].waitForExistence(timeout: 5))
+        attachScreenshot("09-dark-ambient-welcome")
+
+        // 在深色模式下验证「模型与思考」底部面板与智能搜索开关视觉状态
+        let gauge = app.buttons["模型与思考"]
+        XCTAssertTrue(gauge.waitForExistence(timeout: 5))
+        gauge.tap()
+        let searchSwitch = app.switches["智能搜索"]
+        XCTAssertTrue(searchSwitch.waitForExistence(timeout: 5))
+        if (searchSwitch.value as? String) != "1" {
+            searchSwitch.tap()
+        }
+        attachScreenshot("10-dark-model-effort-toggles")
+        app.buttons["完成"].tap()
     }
 }

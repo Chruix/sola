@@ -151,7 +151,7 @@ struct SidebarView: View {
         }
         .sheet(isPresented: $store.showConversationSearch) {
             ConversationSearchSheet(store: store)
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
         }
         .sheet(item: $exportingMarkdown) { item in
             NavigationStack {

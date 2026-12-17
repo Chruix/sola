@@ -282,44 +282,87 @@ enum ThemePreference: String, Codable, CaseIterable, Identifiable {
 
 enum AccentPalette: String, Codable, CaseIterable, Identifiable {
     case monochrome
+    case mist
+    case sage
     case amber
     case terracotta
-    case sage
-    case mist
+    case violet
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .monochrome: return "极简素墨"
-        case .amber: return "暖琥珀"
-        case .terracotta: return "陶土橘"
-        case .sage: return "鼠尾草"
-        case .mist: return "雾霭蓝"
+        case .monochrome: return "素墨"
+        case .mist: return "暮靛"
+        case .sage: return "青瓷"
+        case .amber: return "琥珀"
+        case .terracotta: return "绛陶"
+        case .violet: return "暮紫"
         }
     }
 
+    var subtitle: String {
+        switch self {
+        case .monochrome: return "经典极简黑白"
+        case .mist: return "克制冷调深蓝"
+        case .sage: return "温润松林玉绿"
+        case .amber: return "沉静暖金檀木"
+        case .terracotta: return "柔和玫瑰陶釉"
+        case .violet: return "典雅紫藤烟灰"
+        }
+    }
+
+    /// 主强调色（用于发送按钮、主要填充胶囊、激活态等高对比场景）
     func accentColor(for scheme: ColorScheme) -> Color {
         switch self {
         case .monochrome:
-            return scheme == .dark ? Color(red: 0.957, green: 0.953, blue: 0.937) : Color(red: 0.078, green: 0.078, blue: 0.086)
-        case .amber:
-            return scheme == .dark ? Color(red: 0.906, green: 0.616, blue: 0.271) : Color(red: 0.722, green: 0.392, blue: 0.086)
-        case .terracotta:
-            return scheme == .dark ? Color(red: 0.914, green: 0.467, blue: 0.290) : Color(red: 0.741, green: 0.294, blue: 0.133)
-        case .sage:
-            return scheme == .dark ? Color(red: 0.333, green: 0.678, blue: 0.576) : Color(red: 0.157, green: 0.388, blue: 0.322)
+            return scheme == .dark ? Color(red: 0.949, green: 0.945, blue: 0.925) : Color(red: 0.078, green: 0.078, blue: 0.086)
         case .mist:
-            return scheme == .dark ? Color(red: 0.494, green: 0.635, blue: 0.796) : Color(red: 0.231, green: 0.322, blue: 0.431)
+            return scheme == .dark ? Color(red: 0.431, green: 0.573, blue: 0.839) : Color(red: 0.200, green: 0.306, blue: 0.482)
+        case .sage:
+            return scheme == .dark ? Color(red: 0.282, green: 0.659, blue: 0.549) : Color(red: 0.118, green: 0.376, blue: 0.314)
+        case .amber:
+            return scheme == .dark ? Color(red: 0.847, green: 0.604, blue: 0.306) : Color(red: 0.604, green: 0.376, blue: 0.137)
+        case .terracotta:
+            return scheme == .dark ? Color(red: 0.863, green: 0.447, blue: 0.471) : Color(red: 0.651, green: 0.271, blue: 0.290)
+        case .violet:
+            return scheme == .dark ? Color(red: 0.608, green: 0.525, blue: 0.851) : Color(red: 0.357, green: 0.294, blue: 0.541)
         }
     }
 
+    /// 强调色填充之上的文字/图标前景色
     func onAccentColor(for scheme: ColorScheme) -> Color {
         switch self {
         case .monochrome:
             return scheme == .dark ? Color(red: 0.067, green: 0.067, blue: 0.075) : .white
-        default:
-            return .white
+        case .mist:
+            return scheme == .dark ? Color(red: 0.043, green: 0.067, blue: 0.110) : .white
+        case .sage:
+            return scheme == .dark ? Color(red: 0.031, green: 0.090, blue: 0.075) : .white
+        case .amber:
+            return scheme == .dark ? Color(red: 0.102, green: 0.067, blue: 0.027) : .white
+        case .terracotta:
+            return scheme == .dark ? Color(red: 0.106, green: 0.043, blue: 0.047) : .white
+        case .violet:
+            return scheme == .dark ? Color(red: 0.067, green: 0.051, blue: 0.114) : .white
+        }
+    }
+
+    /// 专用于 Toggle / 开关 / 链接等控件激活态，深色模式下绝不返回近白色，避免白底白钮。
+    func controlTint(for scheme: ColorScheme) -> Color {
+        switch self {
+        case .monochrome:
+            return scheme == .dark ? Color(red: 0.188, green: 0.820, blue: 0.345) : Color(red: 0.204, green: 0.780, blue: 0.349)
+        case .mist:
+            return scheme == .dark ? Color(red: 0.369, green: 0.514, blue: 0.800) : Color(red: 0.231, green: 0.361, blue: 0.580)
+        case .sage:
+            return scheme == .dark ? Color(red: 0.235, green: 0.608, blue: 0.502) : Color(red: 0.141, green: 0.451, blue: 0.376)
+        case .amber:
+            return scheme == .dark ? Color(red: 0.788, green: 0.545, blue: 0.243) : Color(red: 0.678, green: 0.427, blue: 0.161)
+        case .terracotta:
+            return scheme == .dark ? Color(red: 0.800, green: 0.384, blue: 0.408) : Color(red: 0.710, green: 0.310, blue: 0.329)
+        case .violet:
+            return scheme == .dark ? Color(red: 0.533, green: 0.447, blue: 0.788) : Color(red: 0.412, green: 0.341, blue: 0.620)
         }
     }
 }
@@ -511,12 +554,53 @@ struct WebSearchResult: Identifiable, Codable, Equatable {
     var title: String
     var url: String
     var snippet: String
+    var siteName: String?
+    var siteIcon: String?
+    var publishedAt: String?
 
-    init(id: UUID = UUID(), title: String, url: String, snippet: String) {
+    init(
+        id: UUID = UUID(),
+        title: String,
+        url: String,
+        snippet: String,
+        siteName: String? = nil,
+        siteIcon: String? = nil,
+        publishedAt: String? = nil
+    ) {
         self.id = id
         self.title = title
         self.url = url
         self.snippet = snippet
+        self.siteName = siteName
+        self.siteIcon = siteIcon
+        self.publishedAt = publishedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        url = try c.decodeIfPresent(String.self, forKey: .url) ?? ""
+        snippet = try c.decodeIfPresent(String.self, forKey: .snippet) ?? ""
+        siteName = try c.decodeIfPresent(String.self, forKey: .siteName)
+        siteIcon = try c.decodeIfPresent(String.self, forKey: .siteIcon)
+        publishedAt = try c.decodeIfPresent(String.self, forKey: .publishedAt)
+    }
+
+    var displaySiteName: String {
+        if let name = siteName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            return name
+        }
+        if let host = URL(string: url)?.host?.trimmingCharacters(in: .whitespacesAndNewlines), !host.isEmpty {
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        return "网页来源"
+    }
+
+    var domainInitial: String {
+        let s = displaySiteName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ch = s.first else { return "W" }
+        return String(ch).uppercased()
     }
 }
 
@@ -727,6 +811,139 @@ struct ChatSession: Identifiable, Codable, Equatable {
     }
 }
 
+struct UserLocation: Codable, Equatable, Hashable {
+    var regionCode: String
+    var province: String
+    var city: String
+    var customLabel: String
+
+    init(regionCode: String = "CN", province: String = "", city: String = "", customLabel: String = "") {
+        self.regionCode = regionCode
+        self.province = province
+        self.city = city
+        self.customLabel = customLabel
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        regionCode = try c.decodeIfPresent(String.self, forKey: .regionCode) ?? "CN"
+        province = try c.decodeIfPresent(String.self, forKey: .province) ?? ""
+        city = try c.decodeIfPresent(String.self, forKey: .city) ?? ""
+        customLabel = try c.decodeIfPresent(String.self, forKey: .customLabel) ?? ""
+    }
+
+    static let countryOptions: [(code: String, name: String)] = [
+        ("AUTO", "未指定（仅跟随系统时区）"),
+        ("CN", "中国大陆"),
+        ("HK", "中国香港"),
+        ("MO", "中国澳门"),
+        ("TW", "中国台湾"),
+        ("US", "美国"),
+        ("JP", "日本"),
+        ("SG", "新加坡"),
+        ("GB", "英国"),
+        ("DE", "德国"),
+        ("FR", "法国"),
+        ("AU", "澳大利亚"),
+        ("CA", "加拿大"),
+        ("KR", "韩国"),
+        ("OTHER", "其他地区"),
+    ]
+
+    static let chinaProvinces: [(name: String, cities: [String])] = [
+        ("不具体到省份", []),
+        ("北京市", ["北京市"]),
+        ("上海市", ["上海市"]),
+        ("天津市", ["天津市"]),
+        ("重庆市", ["重庆市"]),
+        ("广东省", ["广州市", "深圳市", "珠海市", "佛山市", "东莞市", "中山市", "惠州市", "汕头市", "湛江市"]),
+        ("浙江省", ["杭州市", "宁波市", "温州市", "嘉兴市", "湖州市", "绍兴市", "金华市", "台州市"]),
+        ("江苏省", ["南京市", "苏州市", "无锡市", "常州市", "南通市", "徐州市", "扬州市", "镇江市"]),
+        ("四川省", ["成都市", "绵阳市", "德阳市", "宜宾市", "南充市", "泸州市", "乐山市"]),
+        ("湖北省", ["武汉市", "宜昌市", "襄阳市", "荆州市", "黄石市", "十堰市"]),
+        ("湖南省", ["长沙市", "株洲市", "湘潭市", "衡阳市", "岳阳市", "常德市"]),
+        ("福建省", ["福州市", "厦门市", "泉州市", "漳州市", "莆田市", "龙岩市"]),
+        ("山东省", ["济南市", "青岛市", "烟台市", "潍坊市", "临沂市", "济宁市", "威海市"]),
+        ("安徽省", ["合肥市", "芜湖市", "蚌埠市", "马鞍山市", "安庆市", "黄山市"]),
+        ("河南省", ["郑州市", "洛阳市", "开封市", "南阳市", "新乡市", "安阳市"]),
+        ("河北省", ["石家庄市", "唐山市", "保定市", "廊坊市", "秦皇岛市", "邯郸市", "雄安新区"]),
+        ("陕西省", ["西安市", "咸阳市", "宝鸡市", "延安市", "榆林市", "汉中市"]),
+        ("辽宁省", ["沈阳市", "大连市", "鞍山市", "抚顺市", "锦州市", "丹东市"]),
+        ("吉林省", ["长春市", "吉林市", "延边州", "四平市", "通化市"]),
+        ("黑龙江省", ["哈尔滨市", "齐齐哈尔市", "大庆市", "牡丹江市", "佳木斯市"]),
+        ("江西省", ["南昌市", "九江市", "赣州市", "景德镇市", "上饶市"]),
+        ("广西壮族自治区", ["南宁市", "桂林市", "柳州市", "北海市", "玉林市"]),
+        ("云南省", ["昆明市", "大理州", "丽江市", "曲靖市", "西双版纳州"]),
+        ("贵州省", ["贵阳市", "遵义市", "六盘水市", "安顺市"]),
+        ("山西省", ["太原市", "大同市", "运城市", "长治市", "晋中市"]),
+        ("海南省", ["海口市", "三亚市", "儋州市", "文昌市"]),
+        ("甘肃省", ["兰州市", "天水市", "酒泉市", "敦煌市"]),
+        ("内蒙古自治区", ["呼和浩特市", "包头市", "鄂尔多斯市", "呼伦贝尔市"]),
+        ("新疆维吾尔自治区", ["乌鲁木齐市", "喀什地区", "伊犁州", "克拉玛依市"]),
+        ("宁夏回族自治区", ["银川市", "吴忠市", "中卫市"]),
+        ("青海省", ["西宁市", "海东市", "海西州"]),
+        ("西藏自治区", ["拉萨市", "日喀则市", "林芝市"]),
+    ]
+
+    static func cities(forProvince provinceName: String) -> [String] {
+        chinaProvinces.first(where: { $0.name == provinceName })?.cities ?? []
+    }
+
+    var countryName: String {
+        Self.countryOptions.first(where: { $0.code == regionCode })?.name ?? regionCode
+    }
+
+    var displayLabel: String {
+        if regionCode == "AUTO" {
+            return "未指定（跟随系统时区）"
+        }
+        if regionCode == "CN" {
+            let cleanProv = province.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanCity = city.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cleanProv.isEmpty || cleanProv == "不具体到省份" {
+                return "中国大陆"
+            }
+            if cleanCity.isEmpty || cleanCity == cleanProv {
+                return "中国大陆 · \(cleanProv)"
+            }
+            return "中国大陆 · \(cleanProv) · \(cleanCity)"
+        }
+        let custom = customLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if regionCode == "OTHER" {
+            return custom.isEmpty ? "其他地区" : custom
+        }
+        return custom.isEmpty ? countryName : "\(countryName) · \(custom)"
+    }
+
+    var promptContextString: String? {
+        regionCode == "AUTO" ? nil : displayLabel
+    }
+
+    static func currentTemporalContext(location: UserLocation, now: Date = Date()) -> String {
+        let tz = TimeZone.current
+        let dateFmt = DateFormatter()
+        dateFmt.locale = Locale(identifier: "zh_CN")
+        dateFmt.timeZone = tz
+        dateFmt.dateFormat = "yyyy年M月d日 EEEE HH:mm:ss"
+        let formatted = dateFmt.string(from: now)
+
+        let offsetSec = tz.secondsFromGMT(for: now)
+        let sign = offsetSec >= 0 ? "+" : "-"
+        let absSec = abs(offsetSec)
+        let hours = absSec / 3600
+        let mins = (absSec % 3600) / 60
+        let offsetStr = mins == 0 ? "UTC\(sign)\(hours)" : String(format: "UTC%@%d:%02d", sign, hours, mins)
+
+        var lines = [
+            "当前本地日期与时间：\(formatted)（时区：\(tz.identifier), \(offsetStr)）"
+        ]
+        if let loc = location.promptContextString {
+            lines.append("用户所在地区：\(loc)")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
 struct SystemPromptPreset: Identifiable, Codable, Equatable {
     var id: String
     var name: String
@@ -740,17 +957,35 @@ struct SystemPromptPreset: Identifiable, Codable, Equatable {
         self.updatedAt = updatedAt
     }
 
-    static func resolveVariables(_ template: String, model: String) -> String {
+    static func resolveVariables(_ template: String, model: String, location: UserLocation = UserLocation()) -> String {
         let now = Date()
+        let tz = TimeZone.current
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "zh_CN")
+        dateFormatter.timeZone = tz
         dateFormatter.dateFormat = "yyyy-MM-dd"
+
         let timeFormatter = DateFormatter()
         timeFormatter.locale = Locale(identifier: "zh_CN")
+        timeFormatter.timeZone = tz
         timeFormatter.dateFormat = "HH:mm"
+
+        let weekdayFormatter = DateFormatter()
+        weekdayFormatter.locale = Locale(identifier: "zh_CN")
+        weekdayFormatter.timeZone = tz
+        weekdayFormatter.dateFormat = "EEEE"
+
+        let dateStr = dateFormatter.string(from: now)
+        let timeStr = timeFormatter.string(from: now)
+        let weekdayStr = weekdayFormatter.string(from: now)
+
         return template
-            .replacingOccurrences(of: "{{date}}", with: dateFormatter.string(from: now))
-            .replacingOccurrences(of: "{{time}}", with: timeFormatter.string(from: now))
+            .replacingOccurrences(of: "{{datetime}}", with: "\(dateStr) \(timeStr) \(weekdayStr)")
+            .replacingOccurrences(of: "{{date}}", with: dateStr)
+            .replacingOccurrences(of: "{{time}}", with: timeStr)
+            .replacingOccurrences(of: "{{weekday}}", with: weekdayStr)
+            .replacingOccurrences(of: "{{timezone}}", with: tz.identifier)
+            .replacingOccurrences(of: "{{location}}", with: location.promptContextString ?? tz.identifier)
             .replacingOccurrences(of: "{{model}}", with: model)
     }
 }
@@ -784,25 +1019,54 @@ enum ChatBackgroundPreset: String, Codable, CaseIterable, Identifiable {
     case warm
     case mist
     case sage
+    case twilight
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .default: return "极简纯色"
-        case .warm: return "暖光晕"
-        case .mist: return "雾霭蓝"
-        case .sage: return "鼠尾草"
+        case .warm: return "晨曦暖沙"
+        case .mist: return "暮蓝微雾"
+        case .sage: return "松林浅雾"
+        case .twilight: return "静谧暮紫"
         }
     }
 
     func tintColor(for scheme: ColorScheme) -> Color? {
+        ambientGradientColors(for: scheme)?.first
+    }
+
+    /// 多段柔和氛围渐变色，贯穿全屏至顶部状态栏与灵动岛。
+    func ambientGradientColors(for scheme: ColorScheme) -> [Color]? {
         switch self {
-        case .default: return nil
-        case .warm: return Color(red: 1.0, green: 0.75, blue: 0.47).opacity(scheme == .dark ? 0.16 : 0.20)
-        case .mist: return Color(red: 0.40, green: 0.62, blue: 1.0).opacity(scheme == .dark ? 0.14 : 0.16)
-        case .sage: return Color(red: 0.44, green: 0.75, blue: 0.53).opacity(scheme == .dark ? 0.14 : 0.17)
+        case .default:
+            return nil
+        case .warm:
+            return scheme == .dark
+                ? [Color(red: 0.24, green: 0.14, blue: 0.08).opacity(0.62), Color(red: 0.12, green: 0.08, blue: 0.05).opacity(0.32), .clear]
+                : [Color(red: 0.99, green: 0.89, blue: 0.77).opacity(0.55), Color(red: 0.99, green: 0.95, blue: 0.90).opacity(0.28), .clear]
+        case .mist:
+            return scheme == .dark
+                ? [Color(red: 0.09, green: 0.16, blue: 0.28).opacity(0.65), Color(red: 0.06, green: 0.10, blue: 0.18).opacity(0.34), .clear]
+                : [Color(red: 0.84, green: 0.90, blue: 0.98).opacity(0.56), Color(red: 0.92, green: 0.95, blue: 0.99).opacity(0.28), .clear]
+        case .sage:
+            return scheme == .dark
+                ? [Color(red: 0.08, green: 0.20, blue: 0.16).opacity(0.62), Color(red: 0.05, green: 0.12, blue: 0.10).opacity(0.32), .clear]
+                : [Color(red: 0.84, green: 0.94, blue: 0.90).opacity(0.54), Color(red: 0.92, green: 0.97, blue: 0.95).opacity(0.26), .clear]
+        case .twilight:
+            return scheme == .dark
+                ? [Color(red: 0.16, green: 0.11, blue: 0.26).opacity(0.62), Color(red: 0.09, green: 0.07, blue: 0.15).opacity(0.32), .clear]
+                : [Color(red: 0.90, green: 0.87, blue: 0.98).opacity(0.52), Color(red: 0.95, green: 0.94, blue: 0.99).opacity(0.26), .clear]
         }
+    }
+
+    func previewSwatchColors(for scheme: ColorScheme) -> [Color] {
+        let base = SolaTheme.canvasBackground(for: scheme)
+        if let stops = ambientGradientColors(for: scheme), let top = stops.first {
+            return [top.opacity(0.95), base]
+        }
+        return [base, base]
     }
 }
 
@@ -966,6 +1230,7 @@ struct PersistedSettings: Codable, Equatable {
     var mcpConfig: McpServiceConfig
     var modelParams: ModelParameters
     var biometricLockEnabled: Bool
+    var userLocation: UserLocation
 
     static let `default` = PersistedSettings(
         apiConfigs: [.defaultDeepSeek()],
@@ -989,7 +1254,8 @@ struct PersistedSettings: Codable, Equatable {
         syncConfig: .default,
         mcpConfig: .default,
         modelParams: .default,
-        biometricLockEnabled: UserDefaults.standard.bool(forKey: "sola.biometricLock")
+        biometricLockEnabled: UserDefaults.standard.bool(forKey: "sola.biometricLock"),
+        userLocation: UserLocation()
     )
 
     init(
@@ -1014,7 +1280,8 @@ struct PersistedSettings: Codable, Equatable {
         syncConfig: WebDavSyncConfig,
         mcpConfig: McpServiceConfig,
         modelParams: ModelParameters,
-        biometricLockEnabled: Bool
+        biometricLockEnabled: Bool,
+        userLocation: UserLocation = UserLocation()
     ) {
         self.apiConfigs = apiConfigs
         self.activeApiId = activeApiId
@@ -1038,6 +1305,7 @@ struct PersistedSettings: Codable, Equatable {
         self.mcpConfig = mcpConfig
         self.modelParams = modelParams
         self.biometricLockEnabled = biometricLockEnabled
+        self.userLocation = userLocation
     }
 
     init(from decoder: Decoder) throws {
@@ -1065,5 +1333,6 @@ struct PersistedSettings: Codable, Equatable {
         mcpConfig = try c.decodeIfPresent(McpServiceConfig.self, forKey: .mcpConfig) ?? .default
         modelParams = try c.decodeIfPresent(ModelParameters.self, forKey: .modelParams) ?? .default
         biometricLockEnabled = try c.decodeIfPresent(Bool.self, forKey: .biometricLockEnabled) ?? false
+        userLocation = try c.decodeIfPresent(UserLocation.self, forKey: .userLocation) ?? UserLocation()
     }
 }

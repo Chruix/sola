@@ -2,6 +2,144 @@ import Foundation
 import SwiftUI
 import UIKit
 
+/// 独立的 60Hz 自适应流式显示缓冲器，隔离单条正在生成的消息重绘，避免整个消息列表每帧全量刷新。
+@MainActor
+final class ActiveStreamState: ObservableObject {
+    @Published var messageId: UUID?
+    @Published var displayedContent: String = ""
+    @Published var displayedThinking: String = ""
+    @Published var displayedSearchStatus: String?
+    @Published var displayedSources: [WebSearchResult] = []
+    @Published var thinkingDurationSec: Int?
+    @Published var scrollTick: UInt64 = 0
+
+    private var queuedThinking: String = ""
+    private var queuedContent: String = ""
+    private var firstThinkingAt: Date?
+    private var durationLocked = false
+    private var pacerTask: Task<Void, Never>?
+    private var lastScrollTickAt: CFTimeInterval = 0
+
+    func begin(messageId: UUID) {
+        pacerTask?.cancel()
+        self.messageId = messageId
+        displayedContent = ""
+        displayedThinking = ""
+        displayedSearchStatus = nil
+        displayedSources = []
+        thinkingDurationSec = nil
+        queuedThinking = ""
+        queuedContent = ""
+        firstThinkingAt = nil
+        durationLocked = false
+        lastScrollTickAt = CACurrentMediaTime()
+        startPacer()
+    }
+
+    func enqueueThinking(_ delta: String) {
+        guard !delta.isEmpty else { return }
+        if firstThinkingAt == nil {
+            firstThinkingAt = Date()
+        }
+        queuedThinking += delta
+    }
+
+    func enqueueText(_ delta: String) {
+        guard !delta.isEmpty else { return }
+        if !durationLocked, let tStart = firstThinkingAt {
+            durationLocked = true
+            thinkingDurationSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
+        }
+        displayedSearchStatus = nil
+        queuedContent += delta
+    }
+
+    func setSearchStatus(_ status: String?) {
+        displayedSearchStatus = status
+    }
+
+    func setSearchSources(_ sources: [WebSearchResult]) {
+        displayedSources = sources
+    }
+
+    func drainImmediately() {
+        pacerTask?.cancel()
+        pacerTask = nil
+        if !queuedThinking.isEmpty {
+            displayedThinking += queuedThinking
+            queuedThinking = ""
+        }
+        if !queuedContent.isEmpty {
+            if !durationLocked, let tStart = firstThinkingAt {
+                durationLocked = true
+                thinkingDurationSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
+            }
+            displayedContent += queuedContent
+            queuedContent = ""
+            displayedSearchStatus = nil
+        }
+        scrollTick &+= 1
+    }
+
+    func reset() {
+        pacerTask?.cancel()
+        pacerTask = nil
+        messageId = nil
+        displayedContent = ""
+        displayedThinking = ""
+        displayedSearchStatus = nil
+        displayedSources = []
+        thinkingDurationSec = nil
+        queuedThinking = ""
+        queuedContent = ""
+        firstThinkingAt = nil
+        durationLocked = false
+    }
+
+    private func startPacer() {
+        pacerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 16_000_000) // ~60fps 细腻揭示
+                guard let self, !Task.isCancelled else { break }
+                var emitted = false
+
+                if !self.queuedThinking.isEmpty {
+                    let step = Self.adaptiveStep(backlog: self.queuedThinking.count)
+                    let cut = self.queuedThinking.index(self.queuedThinking.startIndex, offsetBy: min(step, self.queuedThinking.count))
+                    self.displayedThinking += self.queuedThinking[..<cut]
+                    self.queuedThinking.removeSubrange(..<cut)
+                    emitted = true
+                }
+
+                if self.queuedThinking.isEmpty && !self.queuedContent.isEmpty {
+                    let step = Self.adaptiveStep(backlog: self.queuedContent.count)
+                    let cut = self.queuedContent.index(self.queuedContent.startIndex, offsetBy: min(step, self.queuedContent.count))
+                    self.displayedContent += self.queuedContent[..<cut]
+                    self.queuedContent.removeSubrange(..<cut)
+                    emitted = true
+                }
+
+                if emitted {
+                    let now = CACurrentMediaTime()
+                    if now - self.lastScrollTickAt >= 0.09 {
+                        self.lastScrollTickAt = now
+                        self.scrollTick &+= 1
+                    }
+                }
+            }
+        }
+    }
+
+    private static func adaptiveStep(backlog: Int) -> Int {
+        switch backlog {
+        case 0...6: return 1
+        case 7...22: return 2
+        case 23...60: return max(3, backlog / 10)
+        default: return max(6, backlog / 6)
+        }
+    }
+}
+
 @MainActor
 final class SolaStore: ObservableObject {
     @Published var settings: PersistedSettings
@@ -35,6 +173,7 @@ final class SolaStore: ObservableObject {
     @Published var isRefreshingMetadata = false
 
     let speech = SpeechService()
+    let streamState = ActiveStreamState()
     private let isUITest: Bool
     private var refreshedMetadataApiIds = Set<String>()
 
@@ -152,6 +291,10 @@ final class SolaStore: ObservableObject {
 
     func onAccentColor(for scheme: ColorScheme) -> Color {
         settings.accentPalette.onAccentColor(for: scheme)
+    }
+
+    func controlTint(for scheme: ColorScheme) -> Color {
+        settings.accentPalette.controlTint(for: scheme)
     }
 
     var allModelOptions: [(api: ApiConfig, model: String)] {
@@ -770,6 +913,27 @@ final class SolaStore: ObservableObject {
         streamingTask = nil
         compareStreamTask?.cancel()
         compareStreamTask = nil
+        if let activeMsgId = streamState.messageId {
+            let sid: UUID? = ephemeralMode ? nil : activeSessionId
+            streamState.drainImmediately()
+            let contentSnapshot = streamState.displayedContent
+            let thinkingSnapshot = streamState.displayedThinking
+            let secSnapshot = streamState.thinkingDurationSec
+            updateMessage(sessionId: sid, messageId: activeMsgId) { msg in
+                if !msg.versions.isEmpty {
+                    let i = msg.activeVersionIndex
+                    if msg.versions[i].content.count < contentSnapshot.count { msg.versions[i].content = contentSnapshot }
+                    if msg.versions[i].thinking.count < thinkingSnapshot.count { msg.versions[i].thinking = thinkingSnapshot }
+                    if msg.versions[i].thinkingDurationSec == nil { msg.versions[i].thinkingDurationSec = secSnapshot }
+                    msg.syncActiveVersion()
+                } else {
+                    if msg.content.count < contentSnapshot.count { msg.content = contentSnapshot }
+                    if msg.thinking.count < thinkingSnapshot.count { msg.thinking = thinkingSnapshot }
+                    if msg.thinkingDurationSec == nil { msg.thinkingDurationSec = secSnapshot }
+                }
+            }
+        }
+        streamState.reset()
         finalizeAnyStreamingMessage()
     }
 
@@ -784,7 +948,10 @@ final class SolaStore: ObservableObject {
 
     private func buildSystemPromptForRun(sessionId: UUID?, userQuery: String, model: String) async -> String {
         let presetTemplate = activePreset?.content ?? settings.modelParams.systemPrompt
-        var system = SystemPromptPreset.resolveVariables(presetTemplate, model: model)
+        var system = SystemPromptPreset.resolveVariables(presetTemplate, model: model, location: settings.userLocation)
+
+        let temporalBlock = UserLocation.currentTemporalContext(location: settings.userLocation)
+        system += "\n\n[当前实时上下文]\n\(temporalBlock)\n当用户询问今天、现在、当前时间、星期几、近期或本地相关问题时，请严格以上述实时时间与地区为准。"
 
         if voiceMode {
             system += "\n\n[实时语音对话模式] 你正在与用户进行实时语音交流，请用自然口语化的中文回复，控制在 2~4 句简洁表达，避免输出 Markdown 标题、表格、列表符号或冗长代码块（除非用户明确要求）。"
@@ -856,42 +1023,36 @@ final class SolaStore: ObservableObject {
             }
 
             var firstThinkingAt: Date?
-            var thinkingDurationSet = false
-            var pendingThinking = ""
-            var pendingText = ""
-            var lastFlushTime = CACurrentMediaTime()
+            var fullThinking = ""
+            var fullContent = ""
+            var latestUsage: TokenUsage?
+            var latestSources: [WebSearchResult] = []
+            var lastCommitTime = CACurrentMediaTime()
 
-            @MainActor func flushBufferedDeltas() {
-                guard !pendingThinking.isEmpty || !pendingText.isEmpty else { return }
-                let thinkChunk = pendingThinking
-                let textChunk = pendingText
-                pendingThinking = ""
-                pendingText = ""
-                lastFlushTime = CACurrentMediaTime()
+            self.streamState.begin(messageId: assistantId)
 
-                var computedSec: Int?
-                if !textChunk.isEmpty, let tStart = firstThinkingAt, !thinkingDurationSet {
-                    thinkingDurationSet = true
-                    computedSec = max(1, Int(Date().timeIntervalSince(tStart).rounded()))
-                }
+            @MainActor func commitSnapshotToStore(force: Bool = false) {
+                let now = CACurrentMediaTime()
+                guard force || (now - lastCommitTime >= 1.2) else { return }
+                lastCommitTime = now
+                let secSnapshot = self.streamState.thinkingDurationSec
                 self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
                     if appendAsNewVersion, !msg.versions.isEmpty {
                         let i = msg.activeVersionIndex
-                        if !thinkChunk.isEmpty { msg.versions[i].thinking += thinkChunk }
-                        if let computedSec { msg.versions[i].thinkingDurationSec = computedSec }
-                        if !textChunk.isEmpty {
-                            msg.versions[i].content += textChunk
-                            msg.searchStatus = nil
-                        }
+                        msg.versions[i].thinking = fullThinking
+                        msg.versions[i].content = fullContent
+                        if let secSnapshot { msg.versions[i].thinkingDurationSec = secSnapshot }
+                        if let latestUsage { msg.versions[i].usage = latestUsage }
+                        if !latestSources.isEmpty { msg.versions[i].searchSources = latestSources }
                         msg.syncActiveVersion()
                     } else {
-                        if !thinkChunk.isEmpty { msg.thinking += thinkChunk }
-                        if let computedSec { msg.thinkingDurationSec = computedSec }
-                        if !textChunk.isEmpty {
-                            msg.content += textChunk
-                            msg.searchStatus = nil
-                        }
+                        msg.thinking = fullThinking
+                        msg.content = fullContent
+                        if let secSnapshot { msg.thinkingDurationSec = secSnapshot }
+                        if let latestUsage { msg.usage = latestUsage }
+                        if !latestSources.isEmpty { msg.searchSources = latestSources }
                     }
+                    msg.searchStatus = self.streamState.displayedSearchStatus
                 }
             }
 
@@ -911,58 +1072,43 @@ final class SolaStore: ObservableObject {
                     switch event {
                     case .thinkingDelta(let delta):
                         if firstThinkingAt == nil { firstThinkingAt = Date() }
-                        pendingThinking += delta
-                        if CACurrentMediaTime() - lastFlushTime >= 0.04 {
-                            flushBufferedDeltas()
-                        }
+                        fullThinking += delta
+                        self.streamState.enqueueThinking(delta)
+                        commitSnapshotToStore()
                     case .textDelta(let delta):
-                        pendingText += delta
+                        fullContent += delta
+                        self.streamState.enqueueText(delta)
                         if streamingSpeechStarted {
                             self.speech.enqueueStreamingTextDelta(delta)
                         }
-                        if CACurrentMediaTime() - lastFlushTime >= 0.04 {
-                            flushBufferedDeltas()
-                        }
+                        commitSnapshotToStore()
                     case .usage(let usage):
-                        flushBufferedDeltas()
-                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            if appendAsNewVersion, !msg.versions.isEmpty {
-                                msg.versions[msg.activeVersionIndex].usage = usage
-                                msg.syncActiveVersion()
-                            } else {
-                                msg.usage = usage
-                            }
-                        }
+                        latestUsage = usage
                     case .title(let title):
-                        flushBufferedDeltas()
                         if let sid = targetSessionId, let idx = self.sessions.firstIndex(where: { $0.id == sid }) {
                             self.sessions[idx].title = title
                         }
                     case .searchStatus(let status):
-                        flushBufferedDeltas()
-                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            msg.searchStatus = status
-                        }
+                        self.streamState.setSearchStatus(status)
                     case .searchSources(let sources):
-                        flushBufferedDeltas()
-                        self.updateMessage(sessionId: targetSessionId, messageId: assistantId) { msg in
-                            if appendAsNewVersion, !msg.versions.isEmpty {
-                                msg.versions[msg.activeVersionIndex].searchSources = sources
-                                msg.syncActiveVersion()
-                            } else {
-                                msg.searchSources = sources
-                            }
-                        }
+                        latestSources = sources
+                        self.streamState.setSearchSources(sources)
                     }
                 }
-                flushBufferedDeltas()
+                self.streamState.drainImmediately()
+                commitSnapshotToStore(force: true)
+                self.streamState.reset()
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: streamingSpeechStarted)
             } catch is CancellationError {
-                flushBufferedDeltas()
+                self.streamState.drainImmediately()
+                commitSnapshotToStore(force: true)
+                self.streamState.reset()
                 if streamingSpeechStarted { self.speech.stopSpeaking() }
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: nil, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: false)
             } catch {
-                flushBufferedDeltas()
+                self.streamState.drainImmediately()
+                commitSnapshotToStore(force: true)
+                self.streamState.reset()
                 if streamingSpeechStarted { self.speech.stopSpeaking() }
                 self.finishMessage(sessionId: targetSessionId, messageId: assistantId, error: error.localizedDescription, fallbackStart: firstThinkingAt ?? streamStart, isVersion: appendAsNewVersion, streamingSpeechStarted: false)
             }

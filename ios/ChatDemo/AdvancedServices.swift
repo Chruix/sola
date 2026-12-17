@@ -171,7 +171,8 @@ enum BuiltInWebSearchService {
             return WebSearchResult(
                 title: title,
                 url: "https://zh.wikipedia.org/wiki/\(pageEncoded)",
-                snippet: snippet
+                snippet: snippet,
+                siteName: "维基百科"
             )
         }
     }
@@ -222,7 +223,9 @@ private final class RSSItemParser: NSObject, XMLParserDelegate {
                 .replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if !url.isEmpty && !title.isEmpty {
-                results.append(WebSearchResult(title: title, url: url, snippet: desc))
+                let host = URL(string: url)?.host
+                let cleanSite = host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+                results.append(WebSearchResult(title: title, url: url, snippet: desc, siteName: cleanSite))
             }
         }
         currentTag = ""
@@ -267,7 +270,9 @@ enum CustomSearchService {
             guard let urlStr = item["url"] as? String, !urlStr.isEmpty else { return nil }
             let title = (item["title"] as? String) ?? URL(string: urlStr)?.host ?? urlStr
             let snippet = (item["snippet"] as? String) ?? (item["description"] as? String) ?? ""
-            return WebSearchResult(title: title, url: urlStr, snippet: snippet)
+            let siteName = (item["site_name"] as? String) ?? (item["siteName"] as? String)
+            let publishedAt = (item["published_at"] as? String) ?? (item["page_age"] as? String)
+            return WebSearchResult(title: title, url: urlStr, snippet: snippet, siteName: siteName, publishedAt: publishedAt)
         }
     }
 

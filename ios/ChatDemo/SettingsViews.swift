@@ -105,7 +105,7 @@ struct SettingsRootSheet: View {
                             NavigationLink {
                                 AboutSettingsView()
                             } label: {
-                                SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 13)")
+                                SolaSettingsRow(title: "关于 Sola", icon: "info.circle", detail: "0.2.0 (build 14)")
                             }
                         }
                     }
@@ -177,7 +177,7 @@ struct ChatAndInputSettingsView: View {
     @State private var showCustomLevels = false
 
     var body: some View {
-        let accent = store.accentColor(for: colorScheme)
+        let toggleTint = store.controlTint(for: colorScheme)
 
         Form {
             Section {
@@ -189,11 +189,27 @@ struct ChatAndInputSettingsView: View {
                         store.saveSettings()
                     }
                 ))
-                .tint(accent)
+                .tint(toggleTint)
             } header: {
                 Text("输入交互")
             } footer: {
                 Text("开启时按下键盘「发送」直接发出消息（可通过全屏编辑器多行输入）；关闭时回车插入换行。")
+            }
+
+            Section {
+                NavigationLink {
+                    LocationSettingsView(store: store)
+                } label: {
+                    LabeledContent("所在地区与实时时间") {
+                        Text(store.settings.userLocation.displayLabel)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } header: {
+                Text("实时时空上下文")
+            } footer: {
+                Text("Sola 会自动把设备当前本地日期、精确时间、星期与您设置的地区实时注入对话，解决时效性问答与本地生活查询不准的问题。")
             }
 
             Section("模型能力与搜索") {
@@ -240,12 +256,102 @@ struct ChatAndInputSettingsView: View {
     }
 }
 
+struct LocationSettingsView: View {
+    @ObservedObject var store: SolaStore
+
+    var body: some View {
+        let loc = store.settings.userLocation
+        let provinces = UserLocation.chinaProvinces.map(\.name)
+        let cities = UserLocation.cities(forProvince: loc.province)
+
+        Form {
+            Section("国家 / 地区") {
+                Picker("国家 / 地区", selection: Binding(
+                    get: { store.settings.userLocation.regionCode },
+                    set: { newCode in
+                        Haptics.selection()
+                        store.settings.userLocation.regionCode = newCode
+                        if newCode != "CN" {
+                            store.settings.userLocation.province = ""
+                            store.settings.userLocation.city = ""
+                        }
+                        store.saveSettings()
+                    }
+                )) {
+                    ForEach(UserLocation.countryOptions, id: \.code) { opt in
+                        Text(opt.name).tag(opt.code)
+                    }
+                }
+
+                if loc.regionCode == "CN" {
+                    Picker("省份 / 直辖市", selection: Binding(
+                        get: { store.settings.userLocation.province },
+                        set: { newProv in
+                            Haptics.selection()
+                            store.settings.userLocation.province = newProv
+                            let available = UserLocation.cities(forProvince: newProv)
+                            if available.count == 1 {
+                                store.settings.userLocation.city = available[0]
+                            } else if !available.contains(store.settings.userLocation.city) {
+                                store.settings.userLocation.city = ""
+                            }
+                            store.saveSettings()
+                        }
+                    )) {
+                        ForEach(provinces, id: \.self) { prov in
+                            Text(prov).tag(prov == "不具体到省份" ? "" : prov)
+                        }
+                    }
+
+                    if !cities.isEmpty && cities.count > 1 {
+                        Picker("城市", selection: Binding(
+                            get: { store.settings.userLocation.city },
+                            set: { newCity in
+                                Haptics.selection()
+                                store.settings.userLocation.city = newCity
+                                store.saveSettings()
+                            }
+                        )) {
+                            Text("不具体到城市").tag("")
+                            ForEach(cities, id: \.self) { city in
+                                Text(city).tag(city)
+                            }
+                        }
+                    }
+                } else if loc.regionCode != "AUTO" {
+                    TextField("城市或详细位置（可选，如 Tokyo / London）", text: Binding(
+                        get: { store.settings.userLocation.customLabel },
+                        set: {
+                            store.settings.userLocation.customLabel = $0
+                            store.saveSettings()
+                        }
+                    ))
+                    .autocorrectionDisabled()
+                }
+            }
+
+            Section {
+                Text(UserLocation.currentTemporalContext(location: store.settings.userLocation))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            } header: {
+                Text("当前注入模型的实时上下文")
+            } footer: {
+                Text("日期与时间始终实时读取系统时钟与当前时区；地区信息仅保存在本机并随每次对话发往当前选定模型。")
+            }
+        }
+        .navigationTitle("所在地区设置")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct DataAndSecuritySettingsView: View {
     @ObservedObject var store: SolaStore
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let accent = store.accentColor(for: colorScheme)
+        let toggleTint = store.controlTint(for: colorScheme)
 
         Form {
             Section {
@@ -257,7 +363,7 @@ struct DataAndSecuritySettingsView: View {
                         store.saveSettings()
                     }
                 ))
-                .tint(accent)
+                .tint(toggleTint)
             } header: {
                 Text("访问保护")
             } footer: {
@@ -721,6 +827,8 @@ struct AppearanceSettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let toggleTint = store.controlTint(for: colorScheme)
+
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -772,28 +880,59 @@ struct AppearanceSettingsView: View {
                                 pickerIndicator: true
                             )
                         }
-                        SolaRowDivider()
-                        Menu {
-                            Picker("聊天背景", selection: Binding(
-                                get: { store.settings.chatBackground },
-                                set: {
-                                    store.settings.chatBackground = $0
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("聊天氛围背景")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 16)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            ForEach(ChatBackgroundPreset.allCases) { bg in
+                                let selected = store.settings.chatBackground == bg
+                                let swatch = bg.previewSwatchColors(for: colorScheme)
+                                Button {
+                                    Haptics.selection()
+                                    store.settings.chatBackground = bg
                                     store.saveSettings()
+                                } label: {
+                                    VStack(spacing: 8) {
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .fill(
+                                                LinearGradient(
+                                                    colors: swatch,
+                                                    startPoint: .top,
+                                                    endPoint: .bottom
+                                                )
+                                            )
+                                            .frame(width: 72, height: 92)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                    .strokeBorder(
+                                                        selected ? toggleTint : SolaTheme.hairlineSeparator(for: colorScheme),
+                                                        lineWidth: selected ? 2 : 0.6
+                                                    )
+                                            )
+                                            .overlay(alignment: .bottomTrailing) {
+                                                if selected {
+                                                    Image(systemName: "checkmark.circle.fill")
+                                                        .font(.system(size: 16))
+                                                        .foregroundStyle(toggleTint)
+                                                        .padding(6)
+                                                }
+                                            }
+                                        Text(bg.label)
+                                            .font(.caption.weight(selected ? .semibold : .regular))
+                                            .foregroundStyle(selected ? .primary : .secondary)
+                                    }
                                 }
-                            )) {
-                                ForEach(ChatBackgroundPreset.allCases) { bg in
-                                    Text(bg.label).tag(bg)
-                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(bg.label)
                             }
-                        } label: {
-                            SolaSettingsRow(
-                                title: "聊天背景",
-                                icon: "sparkles.rectangle.stack",
-                                detail: store.settings.chatBackground.label,
-                                chevron: false,
-                                pickerIndicator: true
-                            )
                         }
+                        .padding(.horizontal, 4)
                     }
                 }
 
@@ -807,31 +946,43 @@ struct AppearanceSettingsView: View {
                             if idx > 0 { SolaRowDivider() }
                             let active = store.settings.accentPalette == palette
                             let paletteColor = palette.accentColor(for: colorScheme)
+                            let tintColor = palette.controlTint(for: colorScheme)
                             Button {
                                 Haptics.selection()
                                 store.settings.accentPalette = palette
                                 store.saveSettings()
                             } label: {
                                 HStack(spacing: 14) {
-                                    Circle()
-                                        .fill(paletteColor)
-                                        .frame(width: 22, height: 22)
-                                        .overlay(Circle().strokeBorder(Color.secondary.opacity(0.3), lineWidth: 0.5))
-                                    Text(palette.label)
-                                        .font(.system(size: 17))
-                                        .foregroundStyle(.primary)
+                                    ZStack {
+                                        Circle()
+                                            .fill(paletteColor)
+                                            .frame(width: 24, height: 24)
+                                            .overlay(Circle().strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5))
+                                        Circle()
+                                            .strokeBorder(tintColor.opacity(0.65), lineWidth: 1.5)
+                                            .frame(width: 30, height: 30)
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(palette.label)
+                                            .font(.system(size: 17))
+                                            .foregroundStyle(.primary)
+                                        Text(palette.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                     Spacer()
                                     if active {
                                         Image(systemName: "checkmark")
                                             .font(.body.weight(.semibold))
-                                            .foregroundStyle(paletteColor)
+                                            .foregroundStyle(tintColor)
                                     }
                                 }
                                 .padding(.horizontal, 18)
-                                .frame(minHeight: 52)
+                                .frame(minHeight: 58)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(palette.label)
                         }
                     }
                 }
@@ -1147,7 +1298,7 @@ struct ModelParamsView: View {
                         store.saveSettings()
                     }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
             } header: {
                 Text("生成与记忆参数")
             } footer: {
@@ -1201,7 +1352,7 @@ struct McpSettingsView: View {
                         store.saveSettings()
                     }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
                 TextField("MCP JSON-RPC 端点 (https://...)", text: Binding(
                     get: { store.settings.mcpConfig.endpoint },
                     set: { store.settings.mcpConfig.endpoint = $0; store.saveSettings() }
@@ -1386,12 +1537,12 @@ struct VoiceSettingsView: View {
                     get: { store.settings.voiceService.handsFreeVoice },
                     set: { Haptics.selection(); store.settings.voiceService.handsFreeVoice = $0; store.saveSettings() }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
                 Toggle("文字聊天回复完成后自动朗读", isOn: Binding(
                     get: { store.settings.autoRead },
                     set: { Haptics.selection(); store.settings.autoRead = $0; store.saveSettings() }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
             }
 
             Section("TTS 朗读引擎") {
@@ -1460,7 +1611,7 @@ struct PrivacySettingsView: View {
                         store.saveSettings()
                     }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
             } footer: {
                 Text("开启后，每次冷启动或从后台切回前台时需验证面容 ID 或设备密码解锁。")
             }
@@ -1483,7 +1634,7 @@ struct SyncSettingsView: View {
                     get: { store.settings.syncConfig.enabled },
                     set: { store.settings.syncConfig.enabled = $0; store.saveSettings() }
                 ))
-                .tint(store.accentColor(for: colorScheme))
+                .tint(store.controlTint(for: colorScheme))
             } footer: {
                 Text("使用 PBKDF2-SHA256 + AES-256-GCM（SOL1 格式）在本地加密后再上传，与 Web 端加密格式完全互通。")
             }
@@ -1657,7 +1808,7 @@ struct AboutSettingsView: View {
         Form {
             Section {
                 LabeledContent("应用名称") { Text("Sola（素语）") }
-                LabeledContent("版本") { Text("0.2.0 (build 13)") }
+                LabeledContent("版本") { Text("0.2.0 (build 14)") }
                 LabeledContent("技术架构") { Text("100% 原生 SwiftUI + Metal + WidgetKit + Liquid Glass") }
                 LabeledContent("数据策略") { Text("纯本地存储，不设账号系统与云端中继") }
             }

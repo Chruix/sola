@@ -236,8 +236,49 @@ private enum MarkdownParser {
     }
 }
 
-private func inlineMarkdownText(_ raw: String) -> Text {
-    let withMath = LatexConverter.renderInlineMathInText(raw)
+private func resolveCitationsInInlineText(_ raw: String, sources: [WebSearchResult]) -> String {
+    guard raw.contains("[citation:") else { return raw }
+    guard let regex = try? NSRegularExpression(pattern: #"\[citation:\s*([0-9,\s]+)\]"#) else {
+        return raw
+    }
+    let ns = raw as NSString
+    let matches = regex.matches(in: raw, range: NSRange(location: 0, length: ns.length))
+    guard !matches.isEmpty else { return raw }
+
+    var out = ""
+    var cursor = 0
+    for match in matches {
+        let fullRange = match.range
+        if fullRange.location > cursor {
+            out += ns.substring(with: NSRange(location: cursor, length: fullRange.location - cursor))
+        }
+        let numsStr = match.numberOfRanges > 1 ? ns.substring(with: match.range(at: 1)) : ""
+        let indices = numsStr
+            .split(separator: ",")
+            .compactMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        if indices.isEmpty {
+            out += ns.substring(with: fullRange)
+        } else {
+            let rendered = indices.map { idx -> String in
+                let zero = idx - 1
+                if zero >= 0 && zero < sources.count, !sources[zero].url.isEmpty {
+                    return " [[\(idx)]](\(sources[zero].url))"
+                }
+                return " [\(idx)]"
+            }.joined()
+            out += rendered
+        }
+        cursor = fullRange.location + fullRange.length
+    }
+    if cursor < ns.length {
+        out += ns.substring(from: cursor)
+    }
+    return out
+}
+
+private func inlineMarkdownText(_ raw: String, sources: [WebSearchResult] = []) -> Text {
+    let withCitations = resolveCitationsInInlineText(raw, sources: sources)
+    let withMath = LatexConverter.renderInlineMathInText(withCitations)
     if let attributed = try? AttributedString(
         markdown: withMath,
         options: AttributedString.MarkdownParsingOptions(
@@ -316,6 +357,7 @@ struct MarkdownView: View {
     let content: String
     var fontScale: CGFloat = 1.0
     var isStreaming: Bool = false
+    var sources: [WebSearchResult] = []
     var onPreviewCode: ((String, Bool) -> Void)? = nil
 
     @Environment(\.colorScheme) private var colorScheme
@@ -326,7 +368,7 @@ struct MarkdownView: View {
             ForEach(blocks) { block in
                 switch block {
                 case .text(_, let raw):
-                    inlineMarkdownText(raw)
+                    inlineMarkdownText(raw, sources: sources)
                         .font(.system(size: 17 * fontScale))
                         .lineSpacing(5)
                         .foregroundStyle(.primary)
@@ -334,7 +376,7 @@ struct MarkdownView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                 case .heading(_, let level, let raw):
-                    inlineMarkdownText(raw)
+                    inlineMarkdownText(raw, sources: sources)
                         .font(headingFont(level: level))
                         .foregroundStyle(.primary)
                         .padding(.top, 4)
@@ -346,7 +388,7 @@ struct MarkdownView: View {
                         Text("•")
                             .font(.system(size: 17 * fontScale, weight: .bold))
                             .foregroundStyle(.secondary)
-                        inlineMarkdownText(raw)
+                        inlineMarkdownText(raw, sources: sources)
                             .font(.system(size: 17 * fontScale))
                             .lineSpacing(5)
                             .foregroundStyle(.primary)
@@ -359,7 +401,7 @@ struct MarkdownView: View {
                         Text("\(num).")
                             .font(.system(size: 16 * fontScale, weight: .medium))
                             .foregroundStyle(.secondary)
-                        inlineMarkdownText(raw)
+                        inlineMarkdownText(raw, sources: sources)
                             .font(.system(size: 17 * fontScale))
                             .lineSpacing(5)
                             .foregroundStyle(.primary)
@@ -373,7 +415,7 @@ struct MarkdownView: View {
                             .font(.system(size: 16 * fontScale))
                             .foregroundStyle(checked ? Color.accentColor : Color.secondary)
                             .padding(.top, 2)
-                        inlineMarkdownText(raw)
+                        inlineMarkdownText(raw, sources: sources)
                             .font(.system(size: 17 * fontScale))
                             .lineSpacing(5)
                             .foregroundStyle(checked ? .secondary : .primary)
@@ -386,7 +428,7 @@ struct MarkdownView: View {
                         Capsule()
                             .fill(Color.secondary.opacity(0.32))
                             .frame(width: 3.5)
-                        inlineMarkdownText(raw)
+                        inlineMarkdownText(raw, sources: sources)
                             .font(.system(size: 16 * fontScale))
                             .lineSpacing(4)
                             .foregroundStyle(.secondary)
@@ -417,6 +459,11 @@ struct MarkdownView: View {
                     Divider()
                         .padding(.vertical, 4)
                 }
+            }
+        }
+        .transaction { tx in
+            if isStreaming {
+                tx.animation = nil
             }
         }
     }
@@ -617,6 +664,7 @@ struct MessageRowView: View {
     let onSelectText: (String) -> Void
     let onOpenImage: (UIImage, String) -> Void
     let onPreviewCode: (String, Bool) -> Void
+    var onOpenSources: ([WebSearchResult]) -> Void = { _ in }
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var thinkingExpanded = false
@@ -724,16 +772,22 @@ struct MessageRowView: View {
             if let searchStatus = message.searchStatus, !searchStatus.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "globe")
-                        .font(.footnote.weight(.medium))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(.secondary)
                     Text(searchStatus)
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     StreamingPulseDot()
-                        .scaleEffect(0.75)
+                        .scaleEffect(0.68)
                 }
-                .padding(.vertical, 2)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(SolaTheme.subtleSurface(for: colorScheme), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                )
             }
 
             if !displayThinking.isEmpty {
@@ -751,12 +805,13 @@ struct MessageRowView: View {
                     content: displayContent,
                     fontScale: fontScale,
                     isStreaming: displayStreaming,
+                    sources: displaySources,
                     onPreviewCode: onPreviewCode
                 )
             }
 
-            if !displaySources.isEmpty && !displayStreaming {
-                searchSourcesStrip(sources: displaySources)
+            if !displaySources.isEmpty {
+                searchSourcesSummaryBar(sources: displaySources, isStreaming: displayStreaming)
             }
 
             if let error = displayError, !error.isEmpty {
@@ -810,20 +865,16 @@ struct MessageRowView: View {
                     thinkingExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     if streaming && !hasContent {
                         StreamingPulseDot()
-                            .scaleEffect(0.72)
-                    } else {
-                        Image(systemName: "atom")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(accentColor)
+                            .scaleEffect(0.68)
                     }
                     Text(thinkingHeaderLabel(durationSec: durationSec, streaming: streaming, hasContent: hasContent))
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(.secondary)
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
@@ -833,19 +884,21 @@ struct MessageRowView: View {
             .buttonStyle(.plain)
 
             if isOpen {
-                HStack(alignment: .top, spacing: 10) {
-                    Capsule()
-                        .fill(accentColor.opacity(0.45))
-                        .frame(width: 2)
-                    Text(text)
-                        .font(.footnote)
-                        .lineSpacing(3)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .transition(.opacity)
+                Text(text)
+                    .font(.footnote)
+                    .lineSpacing(4)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(SolaTheme.subtleSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                    )
+                    .transition(.opacity)
             }
         }
         .clipped()
@@ -853,38 +906,85 @@ struct MessageRowView: View {
     }
 
     private func thinkingHeaderLabel(durationSec: Int?, streaming: Bool, hasContent: Bool) -> String {
-        if streaming && !hasContent { return "正在深度思考..." }
-        if let sec = durationSec { return "已深度思考（用时 \(sec) 秒）" }
+        if streaming && !hasContent { return "正在思考…" }
+        if let sec = durationSec { return "已思考 \(sec) 秒" }
         return "已深度思考"
     }
 
-    private func searchSourcesStrip(sources: [WebSearchResult]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(sources.enumerated()), id: \.element.id) { idx, src in
-                    if let url = URL(string: src.url) {
-                        Link(destination: url) {
-                            HStack(spacing: 5) {
-                                Text("\(idx + 1)")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(Color.primary.opacity(0.08), in: Capsule())
-                                Text(url.host ?? src.title)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.primary)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(SolaTheme.cardSurface(for: colorScheme), in: Capsule())
+    private func searchSourcesSummaryBar(sources: [WebSearchResult], isStreaming: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Haptics.light()
+                onOpenSources(sources)
+            } label: {
+                HStack(spacing: 8) {
+                    HStack(spacing: -6) {
+                        ForEach(Array(sources.prefix(3).enumerated()), id: \.element.id) { idx, src in
+                            DomainMonogramBadge(siteName: src.displaySiteName, seedIndex: idx, size: 20)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(SolaTheme.canvasBackground(for: colorScheme), lineWidth: 1.5)
+                                )
                         }
                     }
+                    Text("已参考 \(sources.count) 个网页来源")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.primary)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(SolaTheme.subtleSurface(for: colorScheme), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                )
+            }
+            .buttonStyle(.plain)
+
+            if !isStreaming {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(sources.enumerated()), id: \.element.id) { idx, src in
+                            if let url = URL(string: src.url) {
+                                Link(destination: url) {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(spacing: 5) {
+                                            DomainMonogramBadge(siteName: src.displaySiteName, seedIndex: idx, size: 15)
+                                            Text(src.displaySiteName)
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 4)
+                                            Text("[\(idx + 1)]")
+                                                .font(.caption2.monospacedDigit())
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        Text(src.title)
+                                            .font(.caption.weight(.medium))
+                                            .foregroundStyle(.primary)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                    }
+                                    .frame(width: 176, alignment: .leading)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 9)
+                                    .background(SolaTheme.subtleSurface(for: colorScheme), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                            .strokeBorder(SolaTheme.hairlineSeparator(for: colorScheme), lineWidth: 0.5)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
             }
-            .padding(.vertical, 2)
         }
+        .padding(.top, 2)
     }
 
     private func metadataSummaryLine(model: String?, usage: TokenUsage?) -> String? {
@@ -1028,5 +1128,113 @@ struct MessageRowView: View {
         } label: {
             Label("生成分享图", systemImage: "photo")
         }
+    }
+}
+
+struct DomainMonogramBadge: View {
+    let siteName: String
+    let seedIndex: Int
+    var size: CGFloat = 20
+
+    private static let tints: [Color] = [
+        Color(red: 0.24, green: 0.42, blue: 0.72),
+        Color(red: 0.16, green: 0.50, blue: 0.42),
+        Color(red: 0.72, green: 0.44, blue: 0.18),
+        Color(red: 0.66, green: 0.28, blue: 0.34),
+        Color(red: 0.42, green: 0.34, blue: 0.66),
+    ]
+
+    private var initial: String {
+        let trimmed = siteName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let ch = trimmed.first else { return "W" }
+        return String(ch).uppercased()
+    }
+
+    var body: some View {
+        let bg = Self.tints[abs(seedIndex + siteName.count) % Self.tints.count]
+        Text(initial)
+            .font(.system(size: size * 0.52, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(bg, in: Circle())
+    }
+}
+
+/// 隔离观察单条流式消息的高频更新，彻底避免其余历史消息行在每次字符揭示时跟着重绘。
+struct StreamingMessageRowWrapper: View {
+    @ObservedObject var streamState: ActiveStreamState
+    let baseMessage: ChatMessage
+    let isLastAssistant: Bool
+    let isSpeakingThis: Bool
+    let fontScale: CGFloat
+    let accentColor: Color
+    let onAccentColor: Color
+    let allModelOptions: [(api: ApiConfig, model: String)]
+
+    let onCopy: () -> Void
+    let onSpeak: () -> Void
+    let onRegenerate: () -> Void
+    let onRetryWithModel: (String, String) -> Void
+    let onSwitchVersion: (Int) -> Void
+    let onAdoptCompareWinner: (Bool) -> Void
+    let onBranchNewSession: () -> Void
+    let onToggleBookmark: () -> Void
+    let onShareCard: () -> Void
+    let onQuickFollowUp: (String) -> Void
+    let onBeginEditMessage: (ChatMessage) -> Void
+    let onSelectText: (String) -> Void
+    let onOpenImage: (UIImage, String) -> Void
+    let onPreviewCode: (String, Bool) -> Void
+    let onOpenSources: ([WebSearchResult]) -> Void
+
+    private var liveMessage: ChatMessage {
+        var msg = baseMessage
+        if streamState.messageId == baseMessage.id {
+            if streamState.displayedContent.count >= msg.content.count {
+                msg.content = streamState.displayedContent
+            }
+            if streamState.displayedThinking.count >= msg.thinking.count {
+                msg.thinking = streamState.displayedThinking
+            }
+            if let sec = streamState.thinkingDurationSec {
+                msg.thinkingDurationSec = sec
+            }
+            if let status = streamState.displayedSearchStatus {
+                msg.searchStatus = status
+            } else if !streamState.displayedContent.isEmpty {
+                msg.searchStatus = nil
+            }
+            if !streamState.displayedSources.isEmpty {
+                msg.searchSources = streamState.displayedSources
+            }
+        }
+        return msg
+    }
+
+    var body: some View {
+        MessageRowView(
+            message: liveMessage,
+            isLastAssistant: isLastAssistant,
+            isSpeakingThis: isSpeakingThis,
+            fontScale: fontScale,
+            accentColor: accentColor,
+            onAccentColor: onAccentColor,
+            allModelOptions: allModelOptions,
+            onCopy: onCopy,
+            onSpeak: onSpeak,
+            onRegenerate: onRegenerate,
+            onRetryWithModel: onRetryWithModel,
+            onSwitchVersion: onSwitchVersion,
+            onAdoptCompareWinner: onAdoptCompareWinner,
+            onBranchNewSession: onBranchNewSession,
+            onToggleBookmark: onToggleBookmark,
+            onShareCard: onShareCard,
+            onQuickFollowUp: onQuickFollowUp,
+            onBeginEditMessage: onBeginEditMessage,
+            onSelectText: onSelectText,
+            onOpenImage: onOpenImage,
+            onPreviewCode: onPreviewCode,
+            onOpenSources: onOpenSources
+        )
     }
 }

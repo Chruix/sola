@@ -20,27 +20,35 @@ struct OrbColors {
             )
         case .terracotta:
             return OrbColors(
-                deep: scheme == .dark ? SIMD4(0.27, 0.09, 0.04, 1) : SIMD4(0.38, 0.14, 0.06, 1),
-                mid: SIMD4(0.85, 0.38, 0.20, 1),
-                luminous: SIMD4(0.99, 0.93, 0.89, 1),
-                rim: SIMD4(0.96, 0.62, 0.40, 1),
-                rimColor: Color(red: 0.96, green: 0.62, blue: 0.40).opacity(0.34)
+                deep: scheme == .dark ? SIMD4(0.24, 0.08, 0.09, 1) : SIMD4(0.36, 0.12, 0.14, 1),
+                mid: SIMD4(0.84, 0.42, 0.45, 1),
+                luminous: SIMD4(0.99, 0.94, 0.94, 1),
+                rim: SIMD4(0.94, 0.65, 0.67, 1),
+                rimColor: Color(red: 0.94, green: 0.65, blue: 0.67).opacity(0.32)
             )
         case .sage:
             return OrbColors(
-                deep: scheme == .dark ? SIMD4(0.07, 0.18, 0.14, 1) : SIMD4(0.11, 0.26, 0.21, 1),
-                mid: SIMD4(0.31, 0.62, 0.52, 1),
-                luminous: SIMD4(0.91, 0.97, 0.95, 1),
-                rim: SIMD4(0.64, 0.86, 0.78, 1),
-                rimColor: Color(red: 0.64, green: 0.86, blue: 0.78).opacity(0.32)
+                deep: scheme == .dark ? SIMD4(0.06, 0.17, 0.14, 1) : SIMD4(0.10, 0.25, 0.20, 1),
+                mid: SIMD4(0.28, 0.64, 0.54, 1),
+                luminous: SIMD4(0.92, 0.98, 0.96, 1),
+                rim: SIMD4(0.62, 0.86, 0.78, 1),
+                rimColor: Color(red: 0.62, green: 0.86, blue: 0.78).opacity(0.32)
             )
         case .mist:
             return OrbColors(
-                deep: scheme == .dark ? SIMD4(0.10, 0.15, 0.21, 1) : SIMD4(0.15, 0.22, 0.31, 1),
-                mid: SIMD4(0.42, 0.55, 0.70, 1),
-                luminous: SIMD4(0.93, 0.96, 0.99, 1),
-                rim: SIMD4(0.71, 0.80, 0.90, 1),
-                rimColor: Color(red: 0.71, green: 0.80, blue: 0.90).opacity(0.32)
+                deep: scheme == .dark ? SIMD4(0.08, 0.13, 0.23, 1) : SIMD4(0.13, 0.21, 0.35, 1),
+                mid: SIMD4(0.41, 0.56, 0.82, 1),
+                luminous: SIMD4(0.94, 0.96, 1.0, 1),
+                rim: SIMD4(0.68, 0.78, 0.94, 1),
+                rimColor: Color(red: 0.68, green: 0.78, blue: 0.94).opacity(0.32)
+            )
+        case .violet:
+            return OrbColors(
+                deep: scheme == .dark ? SIMD4(0.14, 0.10, 0.24, 1) : SIMD4(0.22, 0.17, 0.36, 1),
+                mid: SIMD4(0.56, 0.48, 0.82, 1),
+                luminous: SIMD4(0.96, 0.95, 1.0, 1),
+                rim: SIMD4(0.77, 0.71, 0.94, 1),
+                rimColor: Color(red: 0.77, green: 0.71, blue: 0.94).opacity(0.32)
             )
         case .monochrome:
             return OrbColors(

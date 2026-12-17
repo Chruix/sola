@@ -425,7 +425,9 @@ enum APIClient {
                 let targetUrl = (argsDict["url"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 continuation.yield(.searchStatus("正在读取网页内容…"))
                 if let page = try? await CustomSearchService.readWebPage(urlString: targetUrl), !page.text.isEmpty {
-                    collectedSources.append(WebSearchResult(title: page.title.isEmpty ? targetUrl : page.title, url: targetUrl, snippet: String(page.text.prefix(120))))
+                    let host = URL(string: targetUrl)?.host
+                    let cleanSite = host.map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 }
+                    collectedSources.append(WebSearchResult(title: page.title.isEmpty ? targetUrl : page.title, url: targetUrl, snippet: String(page.text.prefix(120)), siteName: cleanSite))
                     resultText = "标题: \(page.title)\nURL: \(targetUrl)\n正文:\n\(page.text)"
                 } else {
                     resultText = "无法读取网页 \(targetUrl) 的正文内容。"
@@ -779,6 +781,8 @@ enum APIClient {
         var dataLines: [String] = []
         var openAIToolCalls: [Int: PendingToolCall] = [:]
         var anthropicToolBlocks: [Int: PendingToolCall] = [:]
+        var serverToolBlocks: [Int: (name: String, argsJSON: String)] = [:]
+        var nativeSearchSources: [WebSearchResult] = []
         var emittedText = false
 
         func dispatchEvent() throws {
@@ -800,6 +804,8 @@ enum APIClient {
                 protocolType: protocolType,
                 openAIToolCalls: &openAIToolCalls,
                 anthropicToolBlocks: &anthropicToolBlocks,
+                serverToolBlocks: &serverToolBlocks,
+                nativeSearchSources: &nativeSearchSources,
                 emittedText: &emittedText,
                 continuation: continuation
             )
@@ -854,6 +860,8 @@ enum APIClient {
         protocolType: ApiProtocol,
         openAIToolCalls: inout [Int: PendingToolCall],
         anthropicToolBlocks: inout [Int: PendingToolCall],
+        serverToolBlocks: inout [Int: (name: String, argsJSON: String)],
+        nativeSearchSources: inout [WebSearchResult],
         emittedText: inout Bool,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) throws {
@@ -872,17 +880,128 @@ enum APIClient {
             throw APIClientError(message: errStr)
         }
 
+        func appendUniqueSources(_ incoming: [WebSearchResult]) {
+            guard !incoming.isEmpty else { return }
+            var seen = Set(nativeSearchSources.map(\.url))
+            var added = false
+            for src in incoming where !src.url.isEmpty {
+                if !seen.contains(src.url) {
+                    seen.insert(src.url)
+                    nativeSearchSources.append(src)
+                    added = true
+                } else if let idx = nativeSearchSources.firstIndex(where: { $0.url == src.url }) {
+                    // 用更丰富的元数据（如 siteName / snippet / siteIcon）补全已有条目
+                    if nativeSearchSources[idx].snippet.isEmpty && !src.snippet.isEmpty {
+                        nativeSearchSources[idx].snippet = src.snippet
+                        added = true
+                    }
+                    if (nativeSearchSources[idx].siteName ?? "").isEmpty, let sn = src.siteName, !sn.isEmpty {
+                        nativeSearchSources[idx].siteName = sn
+                        added = true
+                    }
+                    if (nativeSearchSources[idx].siteIcon ?? "").isEmpty, let si = src.siteIcon, !si.isEmpty {
+                        nativeSearchSources[idx].siteIcon = si
+                        added = true
+                    }
+                }
+            }
+            if added {
+                continuation.yield(.searchSources(nativeSearchSources))
+            }
+        }
+
+        func parseSearchItems(from raw: Any?) -> [WebSearchResult] {
+            let dictList: [[String: Any]]
+            if let arr = raw as? [[String: Any]] {
+                dictList = arr
+            } else if let single = raw as? [String: Any] {
+                if let nested = single["results"] as? [[String: Any]] {
+                    dictList = nested
+                } else if let nestedContent = single["content"] as? [[String: Any]] {
+                    dictList = nestedContent
+                } else {
+                    dictList = [single]
+                }
+            } else {
+                return []
+            }
+            return dictList.compactMap { item in
+                let urlStr = ((item["url"] as? String) ?? (item["link"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !urlStr.isEmpty else { return nil }
+                let title = ((item["title"] as? String) ?? (item["page_title"] as? String) ?? URL(string: urlStr)?.host ?? urlStr)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let snippet = ((item["snippet"] as? String) ?? (item["summary"] as? String) ?? (item["content"] as? String) ?? (item["text"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let siteName = ((item["site_name"] as? String) ?? (item["siteName"] as? String) ?? (item["source"] as? String))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let siteIcon = ((item["site_icon"] as? String) ?? (item["siteIcon"] as? String) ?? (item["favicon"] as? String))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let publishedAt = ((item["page_age"] as? String) ?? (item["published_at"] as? String) ?? (item["date"] as? String))?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return WebSearchResult(
+                    title: title.isEmpty ? urlStr : title,
+                    url: urlStr,
+                    snippet: String(snippet.prefix(240)),
+                    siteName: (siteName?.isEmpty == false) ? siteName : nil,
+                    siteIcon: (siteIcon?.isEmpty == false) ? siteIcon : nil,
+                    publishedAt: (publishedAt?.isEmpty == false) ? publishedAt : nil
+                )
+            }
+        }
+
+        func extractQueryField(from partialJSON: String) -> String? {
+            if let data = partialJSON.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let q = (obj["query"] as? String) ?? (obj["q"] as? String),
+               !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return q.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let range = partialJSON.range(of: #""(?:query|q)"\s*:\s*"([^"\\]+)"#, options: .regularExpression) {
+                let matched = String(partialJSON[range])
+                if let valRange = matched.range(of: #":\s*"([^"]+)"#, options: .regularExpression) {
+                    let rawVal = String(matched[valRange]).drop(while: { $0 != "\"" }).dropFirst().dropLast()
+                    let trimmed = String(rawVal).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { return trimmed }
+                }
+            }
+            return nil
+        }
+
         switch protocolType {
         case .deepseek, .anthropic:
             let type = (json["type"] as? String) ?? eventName
             switch type {
             case "content_block_start":
-                if let index = json["index"] as? Int,
-                   let block = json["content_block"] as? [String: Any],
-                   (block["type"] as? String) == "tool_use" {
+                guard let index = json["index"] as? Int,
+                      let block = json["content_block"] as? [String: Any],
+                      let blockType = block["type"] as? String else { return }
+
+                if blockType == "tool_use" {
                     let id = (block["id"] as? String) ?? "tool_\(index)"
                     let name = (block["name"] as? String) ?? ""
                     anthropicToolBlocks[index] = PendingToolCall(id: id, name: name, argumentsJSON: "")
+                } else if blockType == "server_tool_use" {
+                    let name = (block["name"] as? String) ?? ""
+                    serverToolBlocks[index] = (name: name, argsJSON: "")
+                    if let input = block["input"] as? [String: Any],
+                       let q = (input["query"] as? String) ?? (input["q"] as? String),
+                       !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        continuation.yield(.searchStatus("正在联网搜索「\(String(q.trimmingCharacters(in: .whitespacesAndNewlines).prefix(22)))」…"))
+                    } else if name.contains("read") || name.contains("fetch") {
+                        continuation.yield(.searchStatus("正在阅读参考网页…"))
+                    } else {
+                        continuation.yield(.searchStatus("正在联网搜索…"))
+                    }
+                } else if blockType == "web_search_tool_result" {
+                    let parsed = parseSearchItems(from: block["content"] ?? block["results"])
+                    appendUniqueSources(parsed)
+                    if !parsed.isEmpty {
+                        continuation.yield(.searchStatus("已检索到 \(nativeSearchSources.count) 个相关来源…"))
+                    }
+                } else if blockType == "web_fetch_tool_result" {
+                    let parsed = parseSearchItems(from: block["content"] ?? block["result"])
+                    appendUniqueSources(parsed)
                 }
             case "content_block_delta":
                 guard let delta = json["delta"] as? [String: Any] else { return }
@@ -895,7 +1014,18 @@ enum APIClient {
                 } else if deltaType == "input_json_delta",
                           let index = json["index"] as? Int,
                           let partial = delta["partial_json"] as? String {
-                    anthropicToolBlocks[index]?.argumentsJSON += partial
+                    if anthropicToolBlocks[index] != nil {
+                        anthropicToolBlocks[index]?.argumentsJSON += partial
+                    } else if var srv = serverToolBlocks[index] {
+                        srv.argsJSON += partial
+                        serverToolBlocks[index] = srv
+                        if let q = extractQueryField(from: srv.argsJSON) {
+                            continuation.yield(.searchStatus("正在联网搜索「\(String(q.prefix(22)))」…"))
+                        }
+                    }
+                } else if deltaType == "citations_delta", let citation = delta["citation"] as? [String: Any] {
+                    let parsed = parseSearchItems(from: citation)
+                    appendUniqueSources(parsed)
                 } else if deltaType == "title_delta", let title = delta["text"] as? String, !title.isEmpty {
                     continuation.yield(.title(title))
                 }

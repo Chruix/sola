@@ -34,7 +34,7 @@ private struct AppRootContainer: View {
         ZStack {
             RootView(store: store)
                 .preferredColorScheme(store.preferredColorScheme)
-                .tint(store.accentColor(for: resolvedScheme))
+                .tint(store.controlTint(for: resolvedScheme))
 
             if store.isLocked {
                 BiometricLockOverlay(authenticating: authenticating) {
